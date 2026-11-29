@@ -162,7 +162,7 @@ This software uses the following open source packages and services:
 
 * [Graha Anveshana](https://github.com/sudharamachandranrajeev/graha-anveshana) – the sibling app for homes
 * [Artha](https://github.com/sudharamachandranrajeev/artha) – Brahma's personal-finance app
-* [Udyoga](https://github.com/sudharamachandranrajeev/udyoga) – Brahma's career app
+* [Udyoga](https://github.com/sudharamachandranrajeev/udyoga-career-manager) – Brahma's career app
 * [Vidya](https://github.com/sudharamachandranrajeev/vidya) – Brahma's learning app
 * [brahma](https://github.com/sudharamachandranrajeev/brahma) – the shared core
 
