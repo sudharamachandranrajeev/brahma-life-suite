@@ -169,7 +169,7 @@ This software uses the following open source packages and services:
 * [artha](https://github.com/sudharamachandranrajeev/artha) – personal finance, accounting and investments
 * [graha-anveshana](https://github.com/sudharamachandranrajeev/graha-anveshana) – property search
 * [vahana-anveshana](https://github.com/sudharamachandranrajeev/vahana-anveshana) – car search
-* [udyoga](https://github.com/sudharamachandranrajeev/udyoga) – career and job hunting
+* [udyoga](https://github.com/sudharamachandranrajeev/udyoga-career-manager) – career and job hunting
 * [vidya](https://github.com/sudharamachandranrajeev/vidya) – learning, flashcards and focus
 
 ## License

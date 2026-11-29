@@ -183,7 +183,7 @@ This software uses the following open source packages and services:
 * [brahma](https://github.com/sudharamachandranrajeev/brahma) – the shared core of the Brahma apps
 * [graha-anveshana](https://github.com/sudharamachandranrajeev/graha-anveshana) – property search
 * [vahana-anveshana](https://github.com/sudharamachandranrajeev/vahana-anveshana) – car search
-* [udyoga](https://github.com/sudharamachandranrajeev/udyoga) – career and job hunting
+* [udyoga](https://github.com/sudharamachandranrajeev/udyoga-career-manager) – career and job hunting
 * [vidya](https://github.com/sudharamachandranrajeev/vidya) – learning, flashcards and focus
 
 ## License
