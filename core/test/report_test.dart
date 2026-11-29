@@ -108,7 +108,9 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          home: Scaffold(appBar: AppBar(actions: const [FeedbackButton(screen: 'Search')])),
+          home: Scaffold(
+            appBar: AppBar(actions: const [FeedbackButton(screen: 'Search')]),
+          ),
         ),
       ),
     );
