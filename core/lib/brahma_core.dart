@@ -30,6 +30,7 @@ export 'src/money/currencies.dart';
 export 'src/money/money.dart';
 export 'src/security/app_lock.dart';
 export 'src/security/crypto.dart';
+export 'src/security/key_backup.dart';
 export 'src/security/key_vault.dart';
 export 'src/sentinel/core_checks.dart';
 export 'src/sentinel/device_checks.dart';

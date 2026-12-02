@@ -103,6 +103,40 @@ void main() {
     expect((await checkServer(url)).info!.needsSetup, isFalse);
   }, skip: skip);
 
+  test('a device whose keychain lost its keys gets them back from the key backup', () async {
+    final dir = await Directory.systemTemp.createTemp('brahma-key-backup-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/brahma.sqlite.keybackup');
+    final vault = KeyVault(MemorySecretStore(), _app);
+    final key = await vault.databaseKey();
+    final d = AccountService(
+      vault,
+      deviceId: 'd' * 32,
+      platform: 'linux',
+      keyBackup: DatabaseKeyBackup(vault, file: () async => file),
+    );
+    await d.signIn(server: url, email: 'me@home.test', password: 'correct horse battery');
+    expect(file.existsSync(), isTrue, reason: 'signing in makes the backup');
+    final session = await vault.session();
+
+    // The keychain entry is gone; the database file and its backup remain.
+    final emptied = KeyVault(MemorySecretStore(), _app);
+    await expectLater(emptied.databaseKey(create: false), throwsA(isA<DatabaseKeyMissing>()));
+    final backup = DatabaseKeyBackup(emptied, file: () async => file);
+    expect(await backup.server(), url);
+
+    await expectLater(
+      backup.recover(server: url, email: 'me@home.test', password: 'wrong horse battery'),
+      throwsA(anything),
+    );
+    expect((emptied.store as MemorySecretStore).values, isEmpty, reason: 'a failed try writes nothing');
+
+    await backup.recover(server: url, email: 'Me@Home.test', password: 'correct horse battery');
+    expect(await emptied.databaseKey(create: false), key);
+    expect(await emptied.dataKey(), await vault.dataKey());
+    expect(await emptied.session(), session);
+  }, skip: skip);
+
   test('a device follows its account to a moved server, and only there', () async {
     Future<(Process, String)> serve(Directory d) async {
       final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
