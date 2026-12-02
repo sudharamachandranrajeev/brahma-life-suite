@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../db/store.dart';
 import '../security/crypto.dart';
+import '../security/key_backup.dart';
 import '../security/key_vault.dart';
 import 'account_api.dart';
 import 'pairing.dart';
@@ -15,9 +18,19 @@ class RecoveryKeyNeeded implements Exception {
 /// Sync account lifecycle. The password never leaves this class: the server
 /// gets a derived login secret, and the data key is only stored wrapped.
 class AccountService {
-  AccountService(this.vault, {required this.deviceId, this.deviceName = '', this.platform = ''});
+  AccountService(
+    this.vault, {
+    required this.deviceId,
+    this.deviceName = '',
+    this.platform = '',
+    this.keyBackup,
+  });
 
   final KeyVault vault;
+
+  /// Where the database key's sealed copy goes once signed in; null in
+  /// tests with no database file.
+  final DatabaseKeyBackup? keyBackup;
   final String deviceId;
 
   /// Shown to the other device when pairing, inside the sealed request
@@ -297,6 +310,49 @@ class AccountService {
     }
     await vault.setSession({...s, 'server': '${api.server}'});
     _api = api;
+    await backUpDatabaseKey();
+  }
+
+  /// Seals the database key with the data key beside the database (see
+  /// [DatabaseKeyBackup]), when signed in. A failure is logged, not thrown:
+  /// the next start or sign-in tries again, and sync works without it.
+  Future<void> backUpDatabaseKey() async {
+    final backup = keyBackup, s = await vault.session(), dek = await vault.dataKey();
+    if (backup == null || s == null || dek == null) return;
+    try {
+      await backup.save(dek, s['server']! as String);
+    } on Object catch (e) {
+      debugPrint('Could not back up the database key: $e');
+    }
+  }
+
+  /// For a device whose keychain lost its keys: signs in and opens the
+  /// account's data key with [password], or with [recoveryKey] when the
+  /// password was reset elsewhere. Returns the keys [_finish] would keep;
+  /// the device is already registered, so nothing changes on the server.
+  static Future<({List<int> dataKey, Map<String, Object?> session})> recoverAccount({
+    required String server,
+    required String email,
+    required String password,
+    String recoveryKey = '',
+  }) async {
+    final keys = await VaultCrypto.fromPassword(email, password);
+    final mail = email.trim().toLowerCase();
+    final api = await AccountApi.connect(server);
+    final ownerId = await api.login(mail, keys.authSecret);
+    final v = await api.vault(ownerId);
+    if (v == null) throw SyncException('This account has no synced data yet');
+    final dek = recoveryKey.trim().isEmpty
+        ? await VaultCrypto.unwrapKey(v.wrappedPassword, keys.kek, _password)
+        : await VaultCrypto.unwrapKey(
+            v.wrappedRecovery,
+            await VaultCrypto.recoveryKek(recoveryKey.trim()),
+            _recovery,
+          );
+    return (
+      dataKey: dek,
+      session: {'server': api.server.toString(), 'email': mail, 'userId': ownerId, 'secret': keys.authSecret},
+    );
   }
 
   Future<void> signOut() async {
@@ -330,5 +386,6 @@ class AccountService {
     _pendingKeys = null;
     _pendingEmail = null;
     _pendingOwner = null;
+    await backUpDatabaseKey();
   }
 }

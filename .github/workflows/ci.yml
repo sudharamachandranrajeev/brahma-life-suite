@@ -43,6 +43,11 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+      - name: Keychain values survive a GNOME Keyring restart
+        if: matrix.package == 'core'
+        run: |
+          sudo apt-get install -y -qq gnome-keyring dbus >/dev/null
+          test/linux_keyring/run.sh
       - name: Linux build
         if: matrix.package == 'app'
         run: flutter build linux --release

@@ -3,6 +3,7 @@ import 'dart:io';
 import '../db/store.dart';
 import '../db/synced_database.dart';
 import '../identity.dart';
+import '../security/key_backup.dart';
 import '../security/key_vault.dart';
 import '../sync/account_service.dart';
 import 'links.dart';
@@ -16,6 +17,7 @@ class CoreSession {
         deviceId: store.deviceId,
         deviceName: deviceName,
         platform: Platform.operatingSystem,
+        keyBackup: DatabaseKeyBackup(keys),
       );
 
   final KeyVault keys;
@@ -40,7 +42,10 @@ class CoreSession {
     final db = openDatabase(await keys.databaseKey(create: !exists));
     try {
       final store = await Store.open(db);
-      return build(store, await PlatformLinks(app).deviceName());
+      final session = build(store, await PlatformLinks(app).deviceName());
+      // Devices signed in before backups existed get theirs now.
+      await session.account.backUpDatabaseKey();
+      return session;
     } catch (_) {
       await db.close();
       rethrow;

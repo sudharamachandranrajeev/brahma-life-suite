@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../identity.dart';
@@ -13,16 +14,65 @@ abstract interface class SecretStore {
 }
 
 /// Android Keystore, Windows Credential Manager (DPAPI), libsecret on Linux.
+///
+/// Every value is stored base64-encoded behind [encodedTag]. On Linux the
+/// plugin keeps all of an app's values in one JSON text, and a password-less
+/// GNOME keyring saves that text raw but reads it back unescaping `\`: a
+/// value holding a quote or a backslash (any JSON, such as the sync session)
+/// made the whole entry, database key included, unreadable after the next
+/// keyring restart. Encoded values contain neither.
 class DeviceSecretStore implements SecretStore {
   const DeviceSecretStore();
   static const _storage = FlutterSecureStorage();
 
+  /// Marks an encoded value; a value without it was written before encoding.
+  static const encodedTag = 'b64:';
+
+  /// What is handed to the platform keychain for [value].
+  static String encode(String value) => '$encodedTag${base64.encode(utf8.encode(value))}';
+
+  /// The value behind [stored]; one written before encoding is returned as is.
+  static String decode(String stored) => stored.startsWith(encodedTag)
+      ? utf8.decode(base64.decode(stored.substring(encodedTag.length)))
+      : stored;
+
+  /// Re-encodes values written before encoding, once per process, before
+  /// the first use: the keyring still holds them in memory, so this saves a
+  /// session the file could no longer give back after a restart.
+  static Future<void>? _upgraded;
+  static Future<void> _ready() => _upgraded ??= _upgrade().catchError((Object e) {
+    _upgraded = null; // A locked keyring: try again on the next use.
+    throw e;
+  });
+
+  static Future<void> _upgrade() async {
+    for (final MapEntry(:key, :value) in (await _storage.readAll()).entries) {
+      if (!value.startsWith(encodedTag)) await _storage.write(key: key, value: encode(value));
+    }
+  }
+
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) async {
+    await _ready();
+    final stored = await _storage.read(key: key);
+    return stored == null ? null : decode(stored);
+  }
+
   @override
-  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) async {
+    await _ready();
+    await _storage.write(key: key, value: encode(value));
+  }
+
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) async {
+    await _ready();
+    await _storage.delete(key: key);
+  }
+
+  /// Forgets that the upgrade ran, so a test can start from a new keychain.
+  @visibleForTesting
+  static void resetForTest() => _upgraded = null;
 }
 
 class MemorySecretStore implements SecretStore {
@@ -54,18 +104,24 @@ class KeyVault {
   Future<String> databaseKey({bool create = true}) async {
     final existing = await store.read(_dbKey);
     if (existing != null) return existing;
-    if (!create) {
-      throw CryptoException(
-        'The database key is missing from the system keychain. Unlock or restore the keychain, '
-        'then start ${app.name} again.',
-      );
-    }
+    if (!create) throw DatabaseKeyMissing(this);
     final key = VaultCrypto.randomBytes(32).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     await store.write(_dbKey, key);
     if (await store.read(_dbKey) != key) {
       throw CryptoException('The system keychain did not keep the database key');
     }
     return key;
+  }
+
+  /// Puts [key] back as the database key after the keychain lost it (see
+  /// DatabaseKeyBackup). Refuses when a key is there: that one opens the
+  /// database, and replacing it could lock the data out.
+  Future<void> restoreDatabaseKey(String key) async {
+    if (await store.read(_dbKey) != null) throw CryptoException('${app.name} already has its database key');
+    await store.write(_dbKey, key);
+    if (await store.read(_dbKey) != key) {
+      throw CryptoException('The system keychain did not keep the database key');
+    }
   }
 
   Future<List<int>?> dataKey() async {
@@ -105,4 +161,17 @@ class KeyVault {
     await store.delete(_dataKey);
     await store.delete(_session);
   }
+}
+
+/// The database exists but the keychain has no key for it. A fresh key could
+/// never open the old file, so nothing is created; DatabaseKeyBackup can put
+/// the key back from the sync account.
+class DatabaseKeyMissing extends CryptoException {
+  DatabaseKeyMissing(this.vault)
+    : super(
+        'The database key is missing from the system keychain. Unlock or restore the keychain, '
+        'then start ${vault.app.name} again.',
+      );
+
+  final KeyVault vault;
 }
