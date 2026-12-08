@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::SyncError;
 use crate::api::{Remote, VaultRecord, WorkerApi};
 use crate::crypto::{self, Key};
-use crate::engine::SyncEngine;
+use crate::engine::{SyncEngine, SyncResult};
 use crate::links::{PairingLink, server_text};
 use crate::pairing::{self, JoinRequest, JoinTicket, PairingGrant};
 use crate::store::SyncStore;
@@ -397,8 +397,24 @@ impl<S: SecretStore> Account<S> {
             store.set_local_setting("sync.registered", &s.server)?;
         }
         let api = self.api.take().expect("signed_in_api kept it");
-        // The engine owns this connection; the next run makes a new one.
+        // The engine owns this connection; `run` gives it back afterwards.
         Ok(Some(SyncEngine::new(store, api, *dek, &s.user_id)))
+    }
+
+    /// One sync run, like `engine(store)?.run()`, that stays signed in: the
+    /// next run reuses this connection and its token instead of signing in
+    /// again (the server allows only a few sign-ins a minute per account).
+    /// After an error the connection is dropped, so the next run starts
+    /// afresh. `None` when not signed in.
+    pub fn run(&mut self, store: &mut SyncStore) -> Result<Option<SyncResult>, SyncError> {
+        let Some(mut engine) = self.engine(store)? else {
+            return Ok(None);
+        };
+        let result = engine.run();
+        if result.is_ok() {
+            self.api = Some(engine.remote);
+        }
+        result.map(Some)
     }
 
     /// Follows the account to a server that moved, staying signed in. The

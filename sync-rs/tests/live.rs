@@ -131,7 +131,7 @@ fn account() -> Account<MemorySecretStore> {
 }
 
 fn sync(a: &mut Account<MemorySecretStore>, s: &mut SyncStore) -> brahma_sync::SyncResult {
-    a.engine(s).unwrap().expect("signed in").run().unwrap()
+    a.run(s).unwrap().expect("signed in")
 }
 
 fn vals(v: Value) -> Map<String, Value> {
@@ -186,6 +186,23 @@ fn rust_devices_sync_pair_recover_and_follow_a_moved_server() {
     assert_eq!(sync(&mut a, &mut a_store).pulled, 1);
     assert_eq!(a_store.rows(MONEY).unwrap()[0].text("source"), "artha");
     assert_eq!(b_store.rows(WEALTH).unwrap()[0].text("updated"), "t1");
+
+    // Runs after the first stay signed in: the server sees no new sign-in.
+    let logins = || -> i64 {
+        rusqlite::Connection::open(s1.dir.path().join("brahma.db"))
+            .unwrap()
+            .query_row(
+                "SELECT COALESCE(SUM(n), 0) FROM rate WHERE key LIKE 'login-mail:%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let before = logins();
+    for _ in 0..5 {
+        sync(&mut a, &mut a_store);
+    }
+    assert_eq!(logins(), before, "each run signed in again");
 
     // C joins by pairing with A: no password typed, the codes match.
     let link = a.offer_pairing("samriddhi").unwrap();
