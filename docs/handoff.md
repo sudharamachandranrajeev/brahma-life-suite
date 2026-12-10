@@ -2,7 +2,7 @@
 
 Another app on the same computer can pass career items to Udyoga. For
 example, an app that reads your social network messages can pass on the
-messages a recruiter sent you. Any helper app can do this. The other app writes small files into a shared folder. Udyoga reads
+messages a recruiter sent you. Any app can do this. The other app writes small files into a shared folder. Udyoga reads
 them and adds the items to **Conversations**.
 
 Nothing goes over the network. The folder is on your own computer. Udyoga
@@ -98,7 +98,6 @@ line, in UTF-8. Udyoga ignores empty lines.
 | `application_status` | Imported onto an application (see [Career signals](#career-signals)). |
 | `invite_accepted`    | Imported as a contact (see [Career signals](#career-signals)). |
 | `profile_view`       | Imported as a contact (see [Career signals](#career-signals)). |
-| `social_advert`      | Saved as a social lead (see [Social adverts](#social-adverts)). |
 
 Udyoga skips any other kind. It also skips any line where `v` is not `1`.
 It does not guess what those lines mean. They stay in the file under
@@ -129,7 +128,7 @@ their own fields.
 ## Career signals
 
 A helper app can also pass on what a social network shows about your job
-search. A helper app might, for example, read your LinkedIn applied jobs, notifications
+search. For example, it can read your LinkedIn applied jobs, notifications
 and profile views two or three times a day. These signals use the same
 files and the same version, `v: 1`. Udyoga ignores fields it does not
 know.
@@ -157,8 +156,8 @@ What each kind needs, or the line is refused under `rejected/`:
   `title`) and a `status`. An unknown `status` is read as `unknown`.
 - `invite_accepted` and `profile_view`: a `peer` with a `name`.
 
-The helper app decides what to pass on. For example, it might pass every job alert, every
-status and every accepted invitation, but a profile view only when the
+The helper app decides what to pass on. A typical helper passes every job
+alert, every status and every accepted invitation, but a profile view only when the
 viewer works at an employer in your career file.
 
 ### What Udyoga does with a signal
@@ -194,30 +193,6 @@ viewer works at an employer in your career file.
 Each signal is imported once. Udyoga keeps each status's timeline entry
 under an id made from the signal's `id`, so the same status read twice,
 or on two devices, is one entry.
-
-## Social adverts
-
-A helper app can pass on a care job advert you saw on a social network,
-so Udyoga can check it. One line per advert:
-
-```json
-{"v":1,"kind":"social_advert","id":"fb-123","source":"facebook","url":"https://www.facebook.com/groups/1/posts/2","text":"Care assistants wanted…","image":"media/fb-123.png","helper":{"verdict":"caution","signs":["WhatsApp only"]}}
-```
-
-| Field    | Required | Meaning |
-| -------- | -------- | ------- |
-| `id`     | yes      | The helper's own id for the advert. |
-| `text`   | one of these two | The advert's words, as shown. |
-| `image`  | one of these two | A screenshot, as a path inside the hand-off folder (`.png`, `.jpg` or `.webp`, up to 10 MB). |
-| `source` | no       | `facebook`, `instagram`, `tiktok`, `telegram`, `whatsapp` or `other`. Taken from `url` when missing. |
-| `url`    | no       | The post's link. Udyoga keeps it as a link and never opens it itself. |
-| `helper` | no       | The helper app's own view. Udyoga keeps it beside its own check and shows both. |
-
-Udyoga runs its own advert check on `text` and saves the advert as a
-social lead, with a copy of the screenshot as evidence. An advert with the
-same words as a saved one updates that lead. Udyoga stores nothing about
-the people in the post beyond the advert itself. A path that leaves the
-folder (`..`, a drive or a leading `/`) is refused as a bad line.
 
 ## Idempotency
 
