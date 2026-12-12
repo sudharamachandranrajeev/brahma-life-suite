@@ -62,6 +62,14 @@ extension FillDrafts on CareerBook {
     );
   }
 
+  /// The kept draft for thread [threadId], or ''.
+  Future<String> keptDraftFor(String threadId) async {
+    for (final d in objs(await pref<List<Object?>>(savedDraftsKey, const []))) {
+      if (str(d['kind']) == 'conversation' && str(d['ref']) == threadId) return str(d['text']);
+    }
+    return '';
+  }
+
   /// Every saved draft a fill can use, newest first: the paste-ready notes
   /// and messages from the LinkedIn studio's [studioReports] latest
   /// connection-note and inbox results, then the kept conversation and

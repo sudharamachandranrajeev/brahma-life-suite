@@ -32,6 +32,9 @@ class JobsPage extends ConsumerStatefulWidget {
 class _JobsPageState extends ConsumerState<JobsPage> {
   var status = 'new';
   var byFit = true;
+
+  /// Only jobs that fit the new-entrant track (domain/new_entrant.dart).
+  var newEntrant = false;
   final search = TextEditingController();
 
   /// The search box asks the job sites for a role, rather than filtering
@@ -150,6 +153,15 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                   onSelected: (v) => setState(() => byFit = v),
                 ),
               ),
+              FilterChip(
+                key: const Key('jobs-new-entrant'),
+                label: const Text('New entrant (£33,400+)'),
+                tooltip:
+                    'UK jobs at the new-entrant pay floor in a code still open to new applicants. You must also '
+                    'meet a new-entrant condition.',
+                selected: newEntrant,
+                onSelected: (v) => setState(() => newEntrant = v),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -173,6 +185,7 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                   all.where((j) => j.status == status).length;
               final jobs = all
                   .where((j) => j.status == status)
+                  .where((j) => !newEntrant || fitsNewEntrant(j))
                   .where(
                     (j) => q.isEmpty || '${j.title} ${j.company} ${j.location}'.toLowerCase().contains(q),
                   )

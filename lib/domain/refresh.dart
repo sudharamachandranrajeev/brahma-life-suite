@@ -8,9 +8,11 @@ import 'advisor.dart';
 import 'ats.dart';
 import 'book.dart';
 import 'career_file_sync.dart';
+import 'cqc.dart';
 import 'employers.dart';
 import 'feeds.dart';
 import 'insights.dart';
+import 'licence_watch.dart';
 import 'json.dart';
 import 'profile.dart';
 import 'recipes.dart';
@@ -97,6 +99,7 @@ class Refresher {
     this.client, {
     this.advisor,
     this.sponsors,
+    this.cqc,
     this.secrets,
     this.watch,
     this.siteWatch,
@@ -125,6 +128,10 @@ class Refresher {
   /// The UK sponsor register, refreshed when the UK is a target; null
   /// leaves it alone.
   final SponsorStore? sponsors;
+
+  /// CQC's monthly file, where this device may fetch it during a refresh
+  /// (desktops; phones fetch it on Wi-Fi only, from their own task).
+  final CqcStore? cqc;
 
   /// The live route tables, re-read when a week old; null leaves them.
   final RouteRefresh? routes;
@@ -226,9 +233,19 @@ class Refresher {
 
     if (sponsors != null && p.searchCountries.contains('GB')) {
       try {
-        await sponsors!.refreshIfDue(now: now);
+        if (await sponsors!.refreshIfDue(now: now)) {
+          final changes = sponsors!.lastChanges;
+          if (changes != null) await book.noteLicenceChanges(changes, today: today);
+        }
       } on Object catch (e) {
         report.problems.add('Sponsor register: ${describeError(e)}');
+      }
+      if (cqc != null) {
+        try {
+          await cqc!.refreshIfDue(now: now);
+        } on Object catch (e) {
+          report.problems.add('CQC data: ${describeError(e)}');
+        }
       }
     }
 

@@ -56,6 +56,24 @@ class ResumePage extends ConsumerWidget {
               label: const Text('Word document'),
             ),
             OutlinedButton.icon(
+              key: const Key('cv-pdf'),
+              onPressed: () => saveBytes(context, '$file.pdf', doc.toPdf(), mime: 'application/pdf'),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('PDF'),
+            ),
+            if (canShareFiles) ...[
+              OutlinedButton.icon(
+                onPressed: () => shareBytes(context, '$file.pdf', doc.toPdf(), mime: 'application/pdf'),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Share PDF'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => shareBytes(context, '$file.docx', doc.toDocx(), mime: _docxMime),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Share Word'),
+              ),
+            ],
+            OutlinedButton.icon(
               onPressed: () => saveBytes(context, '$file.txt', utf8.encode(doc.toText()), mime: 'text/plain'),
               icon: const Icon(Icons.text_snippet_outlined),
               label: const Text('Plain text'),

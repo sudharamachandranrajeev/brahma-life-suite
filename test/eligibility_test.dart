@@ -110,12 +110,15 @@ void main() {
       ]);
     });
 
-    test('the NHS "sponsorship welcome" line is an offer, not a refusal', () {
-      final f = one(nhsAdvert, EligibilityKind.sponsorshipOffered, country: 'GB');
+    test('the NHS "sponsorship welcome" line is standard wording: neither an offer nor a refusal', () {
+      final f = one(nhsAdvert, EligibilityKind.sponsorshipBoilerplate, country: 'GB');
       expect(
         f.quote,
         startsWith('Applications from job seekers who require current Skilled worker sponsorship'),
       );
+      expect(f.severity, Severity.info);
+      expect(f.note, contains('does not say this job can be sponsored'));
+      none(nhsAdvert, EligibilityKind.sponsorshipOffered, country: 'GB');
       none(nhsAdvert, EligibilityKind.noSponsorship, country: 'GB');
     });
 

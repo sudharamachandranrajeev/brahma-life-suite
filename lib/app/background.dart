@@ -17,6 +17,8 @@ import 'package:workmanager/workmanager.dart';
 import '../domain/advisor.dart';
 import '../domain/ats.dart';
 import '../domain/background.dart';
+import '../domain/cqc.dart';
+import '../domain/polite.dart';
 import '../domain/recipes.dart';
 import '../domain/site_watch.dart';
 import '../domain/refresh.dart';
@@ -28,11 +30,83 @@ import 'session.dart';
 /// WorkManager's name for the periodic refresh.
 const backgroundTaskName = 'udyoga.refresh';
 
+/// WorkManager's name for the CQC data download on Android, which waits
+/// for an unmetered network (Wi-Fi) so it never uses mobile data.
+const cqcTaskName = 'udyoga.cqc';
+
 /// Android runs this in a fresh engine when WorkManager starts the job,
 /// whether or not the app is open.
 @pragma('vm:entry-point')
 void backgroundDispatcher() {
-  Workmanager().executeTask((task, _) async => await refreshOnce() == 0);
+  Workmanager().executeTask(
+    (task, input) async =>
+        task == cqcTaskName ? await cqcOnce(force: input?['force'] == true) == 0 : await refreshOnce() == 0,
+  );
+}
+
+/// The CQC download with no window (Android, on Wi-Fi): with the person's
+/// consent, loads this month's file when it is new, or now when [force].
+Future<int> cqcOnce({bool force = false}) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final AppSession session;
+  try {
+    session = await AppSession.open(KeyVault(const DeviceSecretStore(), udyogaIdentity));
+  } on Object catch (e) {
+    debugPrint('Udyoga CQC download: could not open the database: $e');
+    return 2;
+  }
+  final client = http.Client();
+  try {
+    final dir = (await getApplicationSupportDirectory()).path;
+    final store = CqcStore(
+      session.db,
+      PoliteFetcher(session.db, client),
+      Directory('$dir${Platform.pathSeparator}cqc'),
+    );
+    if (!(await store.status()).consent) return 0;
+    if (force) {
+      await store.load(await store.currentFile());
+    } else {
+      await store.refreshIfDue();
+    }
+    return 0;
+  } on Object catch (e) {
+    debugPrint('Udyoga CQC download failed: $e');
+    return 1;
+  } finally {
+    client.close();
+    await session.db.close();
+  }
+}
+
+/// On Android, puts the CQC download in WorkManager's hands, on Wi-Fi
+/// only: a weekly look for a new monthly file and, with [now], one run as
+/// soon as there is Wi-Fi. [on] false takes both away.
+Future<void> scheduleCqcDownload({required bool on, bool now = false}) async {
+  final wm = Workmanager();
+  await wm.initialize(backgroundDispatcher);
+  if (!on) {
+    await wm.cancelByUniqueName(cqcTaskName);
+    await wm.cancelByUniqueName('$cqcTaskName.now');
+    return;
+  }
+  final wifi = Constraints(networkType: NetworkType.unmetered, requiresBatteryNotLow: true);
+  await wm.registerPeriodicTask(
+    cqcTaskName,
+    cqcTaskName,
+    frequency: const Duration(days: 7),
+    constraints: wifi,
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+  );
+  if (now) {
+    await wm.registerOneOffTask(
+      '$cqcTaskName.now',
+      cqcTaskName,
+      constraints: wifi,
+      inputData: {'force': true},
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+    );
+  }
 }
 
 /// One refresh with no window: opens the database with the key from the
@@ -65,6 +139,14 @@ Future<int> refreshOnce() async {
         client,
         advisor: advisor,
         sponsors: SponsorStore(Directory('$dir${Platform.pathSeparator}sponsors'), client, session.db),
+        // Phones fetch the CQC file from their own Wi-Fi-only task.
+        cqc: Platform.isAndroid
+            ? null
+            : CqcStore(
+                session.db,
+                PoliteFetcher(session.db, client),
+                Directory('$dir${Platform.pathSeparator}cqc'),
+              ),
         secrets: session.keys.store,
         watch: EmployerWatch(book, client),
         siteWatch: SiteWatch(session.db, client),

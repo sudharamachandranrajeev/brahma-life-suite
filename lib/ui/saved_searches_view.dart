@@ -117,6 +117,7 @@ Future<void> editSavedSearch(BuildContext context, WidgetRef ref, SavedSearch s)
   final notEmployers = TextEditingController(text: s.notEmployers.join(', '));
   final places = TextEditingController(text: s.places.map((a) => a.line).join('\n'));
   var exactOnly = s.exactOnly;
+  var newEntrant = s.newEntrant;
   // Like the app's other forms, the fields go with the dialog.
   await showFormDialog(
     context,
@@ -135,6 +136,18 @@ Future<void> editSavedSearch(BuildContext context, WidgetRef ref, SavedSearch s)
         ),
         value: exactOnly,
         onChanged: (v) => setState(() => exactOnly = v),
+      ),
+      SwitchListTile(
+        key: const Key('saved-search-new-entrant'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('New entrant jobs only'),
+        subtitle: const Text(
+          'UK jobs paying the new-entrant floor (£33,400 a year or more) in a code still open to new '
+          'applicants. You must also meet a new-entrant condition, such as working towards a professional '
+          'registration or chartered status.',
+        ),
+        value: newEntrant,
+        onChanged: (v) => setState(() => newEntrant = v),
       ),
       Field(notWords, 'Leave out jobs that say', hint: 'senior, bank, locum'),
       Field(notEmployers, 'Leave out employers or agencies'),
@@ -161,6 +174,7 @@ Future<void> editSavedSearch(BuildContext context, WidgetRef ref, SavedSearch s)
             name: name.text.trim(),
             titles: titles,
             exactOnly: exactOnly,
+            newEntrant: newEntrant,
             notWords: linesIn(notWords),
             notEmployers: linesIn(notEmployers),
             places: [for (final l in places.text.split('\n')) ?HomeArea.parse(l.trim())],

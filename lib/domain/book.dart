@@ -56,6 +56,12 @@ abstract final class PrefKeys {
   /// profile so reading a CV never wipes them.
   static const rights = 'udyoga.rights';
 
+  /// The candidate's own career narrative, the opening paragraph of the
+  /// general CV (a JSON string). Apart from the profile, like [rights], so
+  /// a version of Udyoga that does not know it never drops it when it saves
+  /// the profile.
+  static const narrative = 'udyoga.narrative';
+
   /// Which device runs the AI routine, and until when: {"device": id,
   /// "until": ISO time, "ran": ISO time of the last successful run}. Synced,
   /// so only one device spends on it.
@@ -127,6 +133,15 @@ abstract final class LocalKeys {
   /// Offline practice, the local AI and live captions on this device
   /// (InterviewDevice as JSON).
   static const interviewDevice = 'udyoga.interview.device';
+
+  /// 'on' when job pages show the area profile (census figures for the
+  /// workplace's neighbourhood, lib/domain/area_profile.dart); off by
+  /// default.
+  static const areaProfile = 'udyoga.area.profile';
+
+  /// Workplace postcodes the person typed for jobs whose advert gives
+  /// none, as JSON {job id: postcode}.
+  static const areaPostcodes = 'udyoga.area.postcodes';
 }
 
 /// Udyoga's write path and the reads screens share.
@@ -163,8 +178,15 @@ class CareerBook {
       stories: [for (final s in await stories()) CompanionBook.storyLine(s, roles: roles)],
       confirmed: [for (final q in await questions(status: 'answered')) '${q.topic}: ${q.answer}'],
       rights: await workRights(),
+      narrative: await narrative(),
     );
   }
+
+  /// The candidate's career narrative ('' when none).
+  Future<String> narrative() async => (await pref<String>(PrefKeys.narrative, '')).trim();
+
+  /// Saves the career narrative. Nothing is rescored: no match reads it.
+  Future<void> saveNarrative(String text) => setPref(PrefKeys.narrative, text.trim());
 
   /// Passports, rights to work and languages.
   Future<WorkRights> workRights() async =>

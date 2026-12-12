@@ -887,6 +887,15 @@ class DataSourcesPage extends ConsumerWidget {
             entry(ncsCredit, status: keys.ncs.isEmpty ? 'off' : 'on, your key'),
             entry(skillsEnglandCredit, status: keys.skillsEngland.isEmpty ? 'off' : 'on, your key'),
             const SizedBox(height: 12),
+            Text('UK employer checks', style: t.titleMedium),
+            entry(sponsorRegisterCredit),
+            entry(areaCensusCredit, status: 'opt-in, shipped with the app'),
+            entry(cqcDataCredit, status: 'opt-in'),
+            entry(
+              companiesHouseDataCredit,
+              status: ref.watch(companiesHouseProvider).value == null ? 'off' : 'on, your key',
+            ),
+            const SizedBox(height: 12),
             Text('Job sites', style: t.titleMedium),
             const Text('Ads from these sites carry their credit on each card.'),
             for (final c in feedCredits.values)

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../db/database.dart';
 import 'feeds.dart';
+import 'json.dart';
 
 /// The GOV.UK page of the register of licensed sponsors. Its attachment is
 /// renamed with each day's date, so the CSV link is read from here rather
@@ -18,9 +19,24 @@ const sponsorRegisterPage =
 
 /// An organisation on the register and the routes it may sponsor.
 class Sponsor {
-  const Sponsor({required this.name, this.town = '', this.routes = const {}});
+  const Sponsor({
+    required this.name,
+    this.town = '',
+    this.routes = const {},
+    this.rating = '',
+    this.county = '',
+  });
   final String name, town;
   final Set<String> routes;
+
+  /// The register's "Type & Rating" for its worker licence: "A" (may
+  /// assign certificates), "B" (on an action plan: may not assign new
+  /// certificates), or '' when the register does not say.
+  final String rating;
+  final String county;
+
+  /// B-rated: it cannot assign new certificates of sponsorship.
+  bool get bRated => rating == 'B';
 
   /// Licensed for Skilled Worker, which includes the Health and Care visa.
   bool get skilledWorker => routes.any((r) => r.toLowerCase().contains('skilled worker'));
@@ -82,6 +98,13 @@ class SponsorRegister {
 
   int get length => byKey.length;
 
+  /// A register of just [sponsors], each under all its names.
+  factory SponsorRegister.of(Iterable<Sponsor> sponsors) => SponsorRegister({
+    for (final s in sponsors)
+      for (final n in _namesOf(s.name))
+        if (sponsorKey(n).isNotEmpty) sponsorKey(n): s,
+  });
+
   /// The sponsor [employer] names, or null. Exact on the reduced name, so
   /// "Example Care" never matches "Example Care Homes".
   Sponsor? lookup(String employer) {
@@ -102,6 +125,8 @@ class SponsorRegister {
     final nameAt = head.indexWhere((h) => h.contains('organisation'));
     final townAt = head.indexWhere((h) => h.contains('town'));
     final routeAt = head.indexWhere((h) => h == 'route' || h.contains('route'));
+    final ratingAt = head.indexWhere((h) => h.contains('rating'));
+    final countyAt = head.indexWhere((h) => h.contains('county'));
     if (nameAt < 0) throw const FormatException('The sponsor register has no Organisation Name column');
     final out = <String, Sponsor>{};
     for (final r in rows.skip(1)) {
@@ -110,21 +135,31 @@ class SponsorRegister {
       if (name.isEmpty) continue;
       final town = townAt >= 0 && townAt < r.length ? r[townAt].trim() : '';
       final route = routeAt >= 0 && routeAt < r.length ? r[routeAt].trim() : '';
+      final rating = ratingAt >= 0 && ratingAt < r.length ? ratingOf(r[ratingAt]) : '';
+      final county = countyAt >= 0 && countyAt < r.length ? r[countyAt].trim() : '';
+      // The rating that matters is the worker licence's (Skilled Worker and
+      // Health and Care); a B there outweighs an A elsewhere.
+      final worker = route.toLowerCase().contains('skilled worker') || route.toLowerCase().contains('health');
       for (final n in _namesOf(name)) {
         final k = sponsorKey(n);
         if (k.isEmpty) continue;
         final was = out[k];
+        final had = was?.rating ?? '';
         out[k] = Sponsor(
           name: was?.name ?? name,
           town: was?.town ?? town,
+          county: was?.county ?? county,
           routes: {...?was?.routes, if (route.isNotEmpty) route},
+          rating: had.isEmpty ? rating : (worker && rating == 'B' ? 'B' : had),
         );
       }
     }
     return SponsorRegister(out);
   }
 
-  /// The compact cache: key, name, town, routes (joined by "|"), a line each.
+  /// The compact cache: key, name, town, routes (joined by "|"), rating
+  /// and county, a line each. Files from before the rating have four
+  /// columns and still read.
   String toTsv() => [
     for (final e in byKey.entries)
       [
@@ -132,14 +167,62 @@ class SponsorRegister {
         e.value.name,
         e.value.town,
         e.value.routes.join('|'),
+        e.value.rating,
+        e.value.county,
       ].map((v) => v.replaceAll(RegExp(r'[\t\n\r]'), ' ')).join('\t'),
   ].join('\n');
 
   factory SponsorRegister.fromTsv(String tsv) => SponsorRegister({
     for (final line in const LineSplitter().convert(tsv))
-      if (line.split('\t') case [final k, final name, final town, final routes, ...])
-        k: Sponsor(name: name, town: town, routes: routes.isEmpty ? const {} : routes.split('|').toSet()),
+      if (line.split('\t') case [final k, final name, final town, final routes, ...final rest])
+        k: Sponsor(
+          name: name,
+          town: town,
+          routes: routes.isEmpty ? const {} : routes.split('|').toSet(),
+          rating: rest.isNotEmpty ? rest[0] : '',
+          county: rest.length > 1 ? rest[1] : '',
+        ),
   });
+}
+
+/// "A" or "B" from the register's "Type & Rating" ("Worker (A rating)",
+/// "Worker (A (SME+))", "Worker (B rating)"); '' for anything else.
+String ratingOf(String typeAndRating) => RegExp(r'\(\s*([AB])\b').firstMatch(typeAndRating)?.group(1) ?? '';
+
+/// What changed for organisations between two copies of the register.
+class SponsorChanges {
+  const SponsorChanges({this.removed = const [], this.downgraded = const []});
+
+  /// On the old register, not on the new one: the licence may have been
+  /// revoked, surrendered or suspended.
+  final List<Sponsor> removed;
+
+  /// A-rated before, B-rated now.
+  final List<Sponsor> downgraded;
+
+  bool get isEmpty => removed.isEmpty && downgraded.isEmpty;
+
+  Json toJson() => {
+    'removed': [for (final s in removed) s.name],
+    'downgraded': [for (final s in downgraded) s.name],
+  };
+}
+
+/// The organisations that left [before] or dropped from A to B in [after].
+SponsorChanges diffRegisters(SponsorRegister before, SponsorRegister after) {
+  final removed = <Sponsor>[], downgraded = <Sponsor>[];
+  final seen = <String>{};
+  for (final e in before.byKey.entries) {
+    final now = after.byKey[e.key];
+    // One organisation has a key per trading name: report it once.
+    if (!seen.add(e.value.name)) continue;
+    if (now == null) {
+      removed.add(e.value);
+    } else if (e.value.rating == 'A' && now.rating == 'B') {
+      downgraded.add(now);
+    }
+  }
+  return SponsorChanges(removed: removed, downgraded: downgraded);
 }
 
 /// Rows of a CSV file (RFC 4180: quoted fields, doubled quotes, line
@@ -196,12 +279,17 @@ class SponsorStore {
 
   static const checkedKey = 'udyoga.sponsors.checked';
   static const urlKey = 'udyoga.sponsors.url';
+
   static const every = Duration(days: 1);
 
   File get _file => File('${dir.path}${Platform.pathSeparator}sponsors.tsv');
 
   SponsorRegister? _loaded;
   DateTime? _loadedAt;
+
+  /// What the last download in this run changed, or null (no download, or
+  /// no copy to compare with).
+  SponsorChanges? lastChanges;
 
   /// The cached register, or null before the first download.
   Future<SponsorRegister?> load() async {
@@ -251,6 +339,8 @@ class SponsorStore {
     final r = await client.get(url);
     if (r.statusCode != 200) throw FeedException('the register download answered ${r.statusCode}');
     final register = SponsorRegister.fromCsv(utf8.decode(r.bodyBytes, allowMalformed: true));
+    final before = await load();
+    lastChanges = before == null ? null : diffRegisters(before, register);
     await dir.create(recursive: true);
     final tmp = File('${_file.path}.part');
     await tmp.writeAsString(register.toTsv());

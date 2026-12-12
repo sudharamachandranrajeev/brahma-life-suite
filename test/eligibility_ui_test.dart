@@ -84,6 +84,43 @@ void main() {
     await app.close();
   });
 
+  testWidgets('a UK care job shows the sponsorship route for someone whose visa ends', (tester) async {
+    final app = AppHarness(tester)..phone();
+    late String id;
+    await app.open(
+      seed: (b) async {
+        await seedRights(b);
+        id = (await b.importPostings(
+          [
+            Posting(
+              source: 'reed',
+              sourceId: 'c1',
+              title: 'Care Assistant',
+              company: 'Example Lodge Care Home',
+              country: 'GB',
+              description:
+                  'Guaranteed 37.5 hours a week at £12.50 per hour. '
+                  'Visa Sponsorship is available for UK based candidates only.',
+            ),
+          ],
+          await b.profile(),
+          today: now,
+        )).single;
+      },
+    );
+    await app.run(home: JobPage(id));
+    await tester.ensureVisible(find.text('Sponsorship: this job may not qualify'));
+    await app.settle();
+    expect(find.textContaining('Rules checked on'), findsOneWidget);
+    expect(find.textContaining('Likely occupation code: 6135'), findsOneWidget);
+    expect(find.text('Sponsorship for people already in the UK'), findsOneWidget);
+    expect(find.textContaining('Switch from inside the UK only'), findsOneWidget);
+    expect(find.textContaining('£12.50 an hour is below'), findsOneWidget);
+    expect(find.textContaining('not legal advice'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await app.close();
+  });
+
   testWidgets('jobs the exclusions rule out are hidden, with a count', (tester) async {
     final app = AppHarness(tester)..desktop();
     await app.open(

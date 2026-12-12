@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- UK sponsorship checks (only when your profile says you need sponsorship): a **Sponsorship route** card on UK jobs with the likely occupation code, the rules for it and the date they were checked, what the advert's sponsorship wording means (an offer, NHS standard wording, a refusal, UK-based only, or with conditions) and whether the pay meets the minimum. Guide: [docs/sponsorship.md](docs/sponsorship.md).
+- Employer checks for care jobs: the sponsor register with its A or B rating, a note when a saved employer may have lost its licence, and optional CQC registration (a 25 MB download, Wi-Fi only on phones) and Companies House (your own key).
+- Care worker switch plan: dates, the three-month point, pay and hours checks and a checklist for switching to a care visa from inside the UK, on job pages, Profile and Today. Database schema 17.
+- Find care employers near you that can sponsor: by distance from a postcode, CQC rating, nursing homes only and areas to leave out, with your own notes on each employer's stance. Postcodes go to postcodes.io and each answer is kept on the device. Database schema 18.
+- New-entrant job filter, and career file `targets.excludeAreas` and `keyDates`.
+- Check a social media care advert (shared from another app on Android, pasted, or a screenshot read on the device) against signs of a scam, and keep the ones worth following as leads. Udyoga never opens the social sites itself.
+- Area profile (off until you turn it on in Settings): census figures for the people who live around a UK workplace, the five headline ethnic groups beside the local authority and the country, from Census 2021 (England, Wales, Northern Ireland) and Scotland's Census 2022, shipped with the app (about 550 KB). Never used to rank, filter or score jobs, never sent to an AI. Database schema 19.
+- General CV (Profile): for no job in particular, opened by an optional career narrative in your own words, skills that carry across roles first, and an optional right-to-work line. It replaces "CV from profile".
+- Every CV now saves as a PDF of real text as well as Word and plain text, and on Android shares as PDF or Word through the share sheet.
+- Find a job (GOV.UK) now opens jobs.service.gov.uk.
+
 ## 0.8.0 (2026-12-02)
 
 - Career file: `"checkIn": {"time": "18:30"}` in `settings/udyoga.json` now sets the daily check-in time on each device the file is applied on, and the reminders move to the new time. A time that is not a real 24-hour HH:MM time is ignored.

@@ -41,7 +41,8 @@ or a Claude or ChatGPT plan.
 - 🎯 **An honest fit score** – every job gets a score. Open it to see what matches, what is
   missing and how to talk about the gaps.
 - ✍️ **A CV and cover letter per job** – reworded for one advert from your real experience only,
-  with a keyword check (the words hiring software looks for). Export to .docx.
+  with a keyword check (the words hiring software looks for). Export to .docx or PDF. A general
+  CV for no job in particular opens with your career narrative, in your own words.
 - 📋 **Every application on a board** – one column per stage. Drag a card to move it on.
   Follow-ups come round by themselves, and the AI drafts the chaser.
 - 🎤 **Interview practice** – type your answer and see how long it would take to say. Get scores,
@@ -63,6 +64,13 @@ or a Claude or ChatGPT plan.
 - 🧑‍🤝‍🧑 **People in your field** – who you already know at the employers you are applying to,
   search links for people in the same role, named contacts from job adverts, and NHS and
   digital-health communities to join.
+- 🇬🇧 **UK sponsorship checks** – on UK jobs, the likely occupation code, what the advert's
+  sponsorship wording really means, and whether the pay meets the rules. For care jobs, whether
+  the employer is a licensed sponsor and registered with CQC, and a plan for switching to a care
+  visa from inside the UK. Find care employers near you that can sponsor, and check a care advert
+  from Facebook, Instagram, TikTok or WhatsApp for signs of a scam. Optionally, census figures
+  for the people who live around a workplace. A guide to the rules, not advice:
+  [docs/sponsorship.md](docs/sponsorship.md).
 - 🔒 **Private by design** – data is encrypted on the device. Sync is optional, and one account
   works in every Brahma app.
 
@@ -71,7 +79,7 @@ or a Claude or ChatGPT plan.
 
 | Area | What is included |
 | --- | --- |
-| Profile | CV import (PDF, .docx, text, up to eight versions merged), target roles, countries, places and ways of working |
+| Profile | CV import (PDF, .docx, text, up to eight versions merged), target roles, countries, places and ways of working; an optional career narrative; a general CV (transferable skills first, optional right-to-work line) as Word, PDF or text, shared from Android's share sheet |
 | Jobs | Five free job-site feeds, plus an optional AI web search of employer and public-sector sites |
 | Fit | Quick score on every job; full verdict with matched requirements, gaps and how serious each is |
 | Applications | Preparing, applied, screening, interview, offer, closed; list or board; *No reply* after six weeks; drafted chasers, thank-you notes and feedback requests; reminders to your calendar or an `.ics` file |
@@ -85,6 +93,7 @@ or a Claude or ChatGPT plan.
 | Growth | Certifications, courses and experience to get; *Ideas and wins* notes the AI reads in every request; LinkedIn data import (the ZIP LinkedIn sends you) |
 | LinkedIn studio | Eleven tools: profile score and rewrite, posts, comments, connection notes and follow-ups, inbox triage, replies, week plan, post audit, carousel PDF, repurposing; a five-check "sounds human" score |
 | Leads (optional) | Your own [n8n](https://n8n.io) workflow finds contacts from public search results: [docs/n8n](docs/n8n/README.md) |
+| UK sponsorship | Rules per occupation code with the date checked; advert wording sorted into offer, NHS standard wording, refusal or UK-only; sponsor register with A/B rating and licence-loss notices; optional CQC data (Wi-Fi only on phones) and Companies House key; care worker switch plan with dates, pay checks and a checklist; care employer finder by distance with stance notes; new-entrant job filter; social media advert check with saved leads; optional area profile (census figures for a workplace's neighbourhood, never used to rank jobs): [docs/sponsorship.md](docs/sponsorship.md) |
 | Updates | Checks for a new release at start, verifies it and installs it after asking |
 
 </details>

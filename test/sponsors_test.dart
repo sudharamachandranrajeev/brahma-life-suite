@@ -59,6 +59,49 @@ void main() {
       expect(again.lookup('Example Health')!.routes, register.lookup('Example Health')!.routes);
     });
 
+    test('reads the worker licence rating; a B for Skilled Worker wins', () {
+      expect(register.lookup('Example Health')!.rating, 'A');
+      expect(register.lookup('Example Health')!.county, 'Exampleshire');
+      final b = SponsorRegister.fromCsv(
+        '"Organisation Name","Town/City","County","Type & Rating","Route"\n'
+        '"Example Homecare Ltd","Farcity",,"Temporary Worker (A rating)","Creative Worker"\n'
+        '"Example Homecare Ltd","Farcity",,"Worker (B rating)","Skilled Worker"\n',
+      ).lookup('Example Homecare')!;
+      expect(b.rating, 'B');
+      expect(b.bRated, isTrue);
+      expect(ratingOf('Worker (A (SME+))'), 'A');
+      expect(ratingOf('Worker (A (Premium))'), 'A');
+      expect(ratingOf('Worker'), '');
+    });
+
+    test('a cache file from before the rating still reads', () {
+      final old = SponsorRegister.fromTsv(
+        'example health\tExample Health NHS Foundation Trust\tExampletown\tSkilled Worker',
+      );
+      expect(old.lookup('Example Health')!.rating, '');
+      expect(SponsorRegister.fromTsv(register.toTsv()).lookup('Example Health')!.rating, 'A');
+    });
+
+    test('a later register shows who left and who dropped to B', () {
+      final later = SponsorRegister.fromCsv(
+        csv
+            .replaceAll(RegExp(r'^"Smith & Daughters PLC".*\n', multiLine: true), '')
+            .replaceFirst(
+              '"The Example Care Group Ltd","Farcity",,"Worker (A rating)"',
+              '"The Example Care Group Ltd","Farcity",,"Worker (B rating)"',
+            ),
+      );
+      final d = diffRegisters(register, later);
+      expect([for (final s in d.removed) s.name], ['Smith & Daughters PLC']);
+      expect([for (final s in d.downgraded) s.name], ['The Example Care Group Ltd']);
+      expect(diffRegisters(register, register).isEmpty, isTrue);
+      // A trading name is one organisation, reported once.
+      final noSample = SponsorRegister.fromCsv(
+        csv.replaceAll(RegExp(r'^"Sample Analytics.*\n', multiLine: true), ''),
+      );
+      expect(diffRegisters(register, noSample).removed, hasLength(1));
+    });
+
     test('a file without the organisation column is refused', () {
       expect(() => SponsorRegister.fromCsv('a,b\n1,2'), throwsFormatException);
     });
@@ -76,6 +119,7 @@ void main() {
     late Directory dir;
     var gets = <String>[];
     var csvName = 'Worker_and_Temporary_Worker-2026-11-19.csv';
+    var body = csv;
 
     http.Client govUk() => MockClient((r) async {
       gets.add(r.url.path);
@@ -98,7 +142,7 @@ void main() {
           200,
         );
       }
-      if (r.url.path.endsWith('.csv')) return http.Response(csv, 200);
+      if (r.url.path.endsWith('.csv')) return http.Response(body, 200);
       return http.Response('not found', 404);
     });
 
@@ -108,6 +152,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       gets = [];
       csvName = 'Worker_and_Temporary_Worker-2026-11-19.csv';
+      body = csv;
     });
 
     test('finds the CSV through the GOV.UK content API', () async {
@@ -131,6 +176,17 @@ void main() {
 
       csvName = 'Worker_and_Temporary_Worker-2026-11-21.csv';
       expect(await store.refreshIfDue(now: now.add(const Duration(days: 2))), isTrue);
+    });
+
+    test('a new download remembers who left the register', () async {
+      final store = SponsorStore(dir, govUk(), db);
+      final now = DateTime(2026, 11, 19, 9);
+      await store.refreshIfDue(now: now);
+      expect(store.lastChanges, isNull, reason: 'nothing to compare the first copy with');
+      csvName = 'Worker_and_Temporary_Worker-2026-11-20.csv';
+      body = csv.replaceAll(RegExp(r'^"Smith & Daughters PLC".*\n', multiLine: true), '');
+      expect(await store.refreshIfDue(now: now.add(const Duration(days: 1))), isTrue);
+      expect([for (final s in store.lastChanges!.removed) s.name], ['Smith & Daughters PLC']);
     });
 
     test('a page without a CSV is an error, not an empty register', () async {

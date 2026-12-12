@@ -37,6 +37,11 @@ part 'database.g.dart';
     CareerFileDocs,
     CareerSavedSearches,
     CareerRoleInsights,
+    CqcLocations,
+    CareerSwitchPaths,
+    PostcodePoints,
+    CareerEmployerStances,
+    CareerSocialLeads,
     Prefs,
     Outbox,
     SyncCursors,
@@ -79,11 +84,14 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_file_docs',
     'career_saved_searches',
     'career_role_insights',
+    'career_switch_paths',
+    'career_employer_stances',
+    'career_social_leads',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -223,6 +231,56 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           if (!have.contains(c.name)) await m.addColumn(conversations, c);
         }
       }
+      if (from < 16) {
+        // CQC locations for the employer checks (device only, not synced).
+        // CREATE TABLE IF NOT EXISTS, so it can run again.
+        await m.createTable(cqcLocations);
+        for (final sql in _v16Indexes) {
+          await customStatement(sql);
+        }
+      }
+      if (from < 17) {
+        // Care worker switch plans (synced). CREATE TABLE IF NOT EXISTS, so
+        // it can run again.
+        await m.createTable(careerSwitchPaths);
+      }
+      if (from < 18) {
+        // The employer finder and the social advert check: CQC contact and
+        // position columns (the table fills them at the next CQC load),
+        // looked-up postcodes (device only), employer stances and social
+        // leads (synced), and the new-entrant switch on saved searches.
+        // Only what is missing, so it can run again.
+        Future<List<String>> have(String table) =>
+            customSelect('PRAGMA table_info($table)').map((r) => r.read<String>('name')).get();
+        final cqc = await have('cqc_locations');
+        for (final c in [
+          cqcLocations.website,
+          cqcLocations.phone,
+          cqcLocations.latitude,
+          cqcLocations.longitude,
+        ]) {
+          if (!cqc.contains(c.name)) await m.addColumn(cqcLocations, c);
+        }
+        final saved = await have('career_saved_searches');
+        if (!saved.contains(careerSavedSearches.newEntrant.name)) {
+          await m.addColumn(careerSavedSearches, careerSavedSearches.newEntrant);
+        }
+        await m.createTable(postcodePoints);
+        await m.createTable(careerEmployerStances);
+        await m.createTable(careerSocialLeads);
+        await customStatement(_v18Index);
+      }
+      if (from < 19) {
+        // The area profile: each looked-up postcode's census small area and
+        // local authority code (device only). Old rows keep null, so they
+        // are asked again when the card needs them. Only what is missing.
+        final have = await customSelect('PRAGMA table_info(postcode_points)')
+            .map((r) => r.read<String>('name'))
+            .get();
+        for (final c in [postcodePoints.districtCode, postcodePoints.censusArea]) {
+          if (!have.contains(c.name)) await m.addColumn(postcodePoints, c);
+        }
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -241,6 +299,19 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     ..._v5Indexes,
     ..._v8Indexes,
     _v14Index,
+    ..._v16Indexes,
+    _v18Index,
+  ];
+
+  /// Added in schema 18 (employer stances).
+  static const _v18Index =
+      'CREATE INDEX IF NOT EXISTS career_employer_stances_key ON career_employer_stances (employer_key)';
+
+  /// Added in schema 16 (CQC locations).
+  static const _v16Indexes = [
+    'CREATE INDEX IF NOT EXISTS cqc_locations_provider_key ON cqc_locations (provider_key)',
+    'CREATE INDEX IF NOT EXISTS cqc_locations_location_key ON cqc_locations (location_key)',
+    'CREATE INDEX IF NOT EXISTS cqc_locations_provider ON cqc_locations (provider_id)',
   ];
 
   /// Added in schema 14 (story uses).

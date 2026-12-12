@@ -37,6 +37,21 @@ const udyogaHints = <String, String>{
   'job.eligibility':
       'Lines in the advert that limit who can apply (visa, nationality, residence, vetting, language, local '
       'experience), checked against the rights and languages on your profile.',
+  'job.sponsorRoute':
+      'For UK jobs when you would need a visa: the likely occupation code, what the published rules say '
+      'about sponsoring it, the NHS band and the pay floors. Not legal advice.',
+  'today.switch':
+      'A care job you are tracking as a switch: the day the employer can issue your certificate, the last day '
+      'to apply, and anything that would stop the switch.',
+  'switch.plan':
+      'Dates and checks from the published rules for a care worker switch from inside the UK. Not '
+      'immigration advice.',
+  'today.licence':
+      'An employer you saved, watch or applied to has left the register of licensed sponsors or gone B-rated '
+      'since the last daily check. Check with the employer before you rely on its sponsorship.',
+  'settings.employerChecks':
+      'Optional checks for UK care jobs: CQC registration (a public file you download once, then monthly) '
+      'and Companies House (your own free key).',
   'profile.rights': 'Passports, rights to work and languages. Udyoga checks every advert against them.',
   'todos': 'Your own to-do list. Due and overdue ones show on Today.',
   // Explore

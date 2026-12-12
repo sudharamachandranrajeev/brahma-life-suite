@@ -22,6 +22,7 @@ import '../db/database.dart';
 import 'book.dart';
 import 'job_identity.dart';
 import 'json.dart';
+import 'new_entrant.dart';
 import 'profile.dart';
 import 'role_family.dart';
 import 'role_search.dart';
@@ -66,7 +67,11 @@ class SavedSearch {
     String? updated,
     this.lastLooked,
     this.seen = const [],
+    this.newEntrant = false,
   }) : updated = updated ?? created;
+
+  /// Only jobs that fit the new-entrant track (domain/new_entrant.dart).
+  final bool newEntrant;
 
   final String id;
 
@@ -135,7 +140,7 @@ class SavedSearch {
   /// The listed jobs in [jobs] it matches (deleted ones never).
   List<Job> matching(Iterable<Job> jobs, CandidateProfile p) => [
     for (final j in jobs)
-      if (!j.deleted && matches(j.title, j.company, p)) j,
+      if (!j.deleted && matches(j.title, j.company, p) && (!newEntrant || fitsNewEntrant(j))) j,
   ];
 
   /// How many of [jobs] it matches that are still new (not saved, applied
@@ -162,7 +167,9 @@ class SavedSearch {
     String? updated,
     String? lastLooked,
     List<String>? seen,
+    bool? newEntrant,
   }) => SavedSearch(
+    newEntrant: newEntrant ?? this.newEntrant,
     id: id,
     name: name ?? this.name,
     role: role ?? this.role,
@@ -197,6 +204,7 @@ class SavedSearch {
     updated: r.updated,
     lastLooked: r.lastLooked,
     seen: strs(decodeList(r.seen)),
+    newEntrant: r.newEntrant,
   );
 
   CareerSavedSearchesCompanion toRow() => CareerSavedSearchesCompanion.insert(
@@ -214,9 +222,19 @@ class SavedSearch {
     updated: updated,
     lastLooked: Value(lastLooked),
     seen: Value(jsonEncode(seen.length > maxSeen ? seen.sublist(seen.length - maxSeen) : seen)),
+    newEntrant: Value(newEntrant),
     deleted: const Value(false),
   );
 }
+
+/// True when [j] fits the new-entrant track.
+bool fitsNewEntrant(Job j) => newEntrantFit(
+  title: j.title,
+  salaryMin: j.salaryMin,
+  salaryMax: j.salaryMax,
+  currency: j.currency,
+  country: j.country,
+).fits;
 
 /// The id of the saved search made from profile search term [term]. The
 /// same on every device, so two devices moving the same profile over make
@@ -265,6 +283,7 @@ extension SavedSearchBook on CareerBook {
         updated: s.updated,
         lastLooked: stored.lastLooked,
         seen: stored.seen,
+        newEntrant: s.newEntrant,
       );
     } else {
       final p = _stored(await pref<Map<String, Object?>>(PrefKeys.profile, const {}));

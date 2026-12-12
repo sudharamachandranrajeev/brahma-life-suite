@@ -8,6 +8,7 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/book.dart';
 import '../domain/eligibility.dart';
+import '../domain/employer_check.dart';
 import '../domain/feeds.dart';
 import '../domain/matching.dart';
 import '../domain/profile.dart';
@@ -161,10 +162,73 @@ class SponsorBadge extends ConsumerWidget {
           '${s.name}${s.town.isEmpty ? '' : ', ${s.town}'}: on the UK register of licensed sponsors '
           '(${(s.routes.toList()..sort()).join(', ')}).',
       child: StatusPill(
-        short ? 'Licensed sponsor' : s.badge,
-        status: Status.good,
+        s.bRated
+            ? 'Licensed sponsor (B-rated)'
+            : short
+            ? 'Licensed sponsor'
+            : s.badge,
+        status: s.bRated ? Status.warning : Status.good,
         icon: Icons.verified_user_outlined,
       ),
+    );
+  }
+}
+
+/// The care employer checks for a UK job, as pills: CQC registration and
+/// rating, whether the employer can sponsor care workers, a red flag for a
+/// sponsor with no CQC registration, and Companies House when the person
+/// has a key. Care-only pills show for care jobs only.
+class EmployerChecksPills extends ConsumerWidget {
+  const EmployerChecksPills(this.job, {super.key});
+  final Job job;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (job.company.isEmpty || (job.country.isNotEmpty && job.country != 'GB')) {
+      return const SizedBox.shrink();
+    }
+    final c = ref.watch(employerCheckProvider((job.company, job.location, job.title))).value;
+    if (c == null) return const SizedBox.shrink();
+    final why = c.reasons.join('\n');
+    final cqc = c.cqc;
+    final company = c.company;
+    final pills = <Widget>[
+      if (c.redFlag)
+        const StatusPill(
+          'Sponsor but not CQC-registered',
+          status: Status.serious,
+          icon: Icons.report_outlined,
+        )
+      else if (cqc != null && cqc.found && c.careJob)
+        StatusPill(
+          cqc.kind.confirmed && cqc.careActivity
+              ? 'CQC registered for care${cqc.ratings.isEmpty ? '' : ' (${cqc.ratingText})'}'
+              : 'CQC: check the match',
+          status: cqc.kind.confirmed && cqc.careActivity ? Status.good : Status.info,
+          icon: Icons.health_and_safety_outlined,
+        ),
+      if (c.careJob && (c.licensed || cqc != null))
+        StatusPill(
+          c.canSponsorCare.label,
+          status: switch (c.canSponsorCare) {
+            CanSponsorCare.yes => Status.good,
+            CanSponsorCare.no => Status.serious,
+            CanSponsorCare.unclear => Status.warning,
+          },
+        ),
+      if (company != null)
+        StatusPill(
+          company.active
+              ? 'Companies House: active${company.created.length >= 4 ? ' since ${company.created.substring(0, 4)}' : ''}'
+              : 'Companies House: ${company.status}',
+          status: company.active ? null : Status.serious,
+          icon: Icons.business_outlined,
+        ),
+    ];
+    if (pills.isEmpty) return const SizedBox.shrink();
+    return Tooltip(
+      message: why.isEmpty ? 'From the sponsor register, CQC and Companies House.' : why,
+      child: Wrap(spacing: 6, runSpacing: 6, children: pills),
     );
   }
 }

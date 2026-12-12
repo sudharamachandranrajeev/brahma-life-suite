@@ -301,6 +301,7 @@ class CandidateProfile {
     this.stories = const [],
     this.confirmed = const [],
     this.rights = const WorkRights(),
+    this.narrative = '',
   });
 
   final String name, headline, email, phone, location;
@@ -336,6 +337,11 @@ class CandidateProfile {
   /// Passports, rights to work and languages with levels. Loaded with the
   /// profile from their own pref, never saved in it (see WorkRights).
   final WorkRights rights;
+
+  /// The candidate's own career narrative: the opening paragraph of the
+  /// general CV. Loaded with the profile from its own synced pref, never
+  /// saved in it (PrefKeys.narrative).
+  final String narrative;
 
   bool get isEmpty => name.isEmpty && currentRole.isEmpty && experience.isEmpty && cvText.isEmpty;
 
@@ -407,6 +413,7 @@ class CandidateProfile {
     if (stories.isNotEmpty) j['workStories'] = stories;
     if (confirmed.isNotEmpty) j['confirmedByCandidate'] = confirmed;
     if (!rights.isEmpty) j['workRights'] = rights.toJson();
+    if (narrative.isNotEmpty) j['careerNarrative'] = narrative;
     return j;
   }
 
@@ -436,6 +443,7 @@ class CandidateProfile {
     List<String>? stories,
     List<String>? confirmed,
     WorkRights? rights,
+    String? narrative,
   }) => CandidateProfile(
     name: name ?? this.name,
     headline: headline ?? this.headline,
@@ -462,6 +470,7 @@ class CandidateProfile {
     stories: stories ?? this.stories,
     confirmed: confirmed ?? this.confirmed,
     rights: rights ?? this.rights,
+    narrative: narrative ?? this.narrative,
   );
 
   /// The shape the AI fills in when reading a CV.

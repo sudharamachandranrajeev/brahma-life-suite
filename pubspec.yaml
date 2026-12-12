@@ -60,6 +60,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   drift_dev: ^2.35.1
   build_runner: ^2.16.2
+  # tool/gen_sponsor_rules.dart reads the rules YAML.
+  yaml: ^3.1.3
 
 flutter:
   uses-material-design: true
@@ -67,6 +69,15 @@ flutter:
   # by tool/gen_soc_index.dart and loaded once on first use.
   assets:
     - assets/soc/soc2020_index.tsv.gz
+    # UK sponsorship rules per SOC code, made by tool/gen_sponsor_rules.dart
+    # from tool/data/uk_sponsor_rules.yaml.
+    - assets/rules/uk_sponsor_rules.json
+    # Census ethnic group counts for the opt-in area profile (England and
+    # Wales, Scotland, Northern Ireland; Open Government Licence v3.0), made
+    # by tool/gen_area_census.dart.
+    - assets/area/ew.tsv.gz
+    - assets/area/sc.tsv.gz
+    - assets/area/ni.tsv.gz
   # Inter for reading (built for screens, sharp at small sizes); Plus Jakarta
   # Sans for headings. Both SIL OFL 1.1, bundled so no font is fetched.
   fonts:

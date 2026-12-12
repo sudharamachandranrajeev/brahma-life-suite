@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'book.dart';
+import 'employer_finder.dart' show FinderAreas;
 import 'employers.dart';
 import 'json.dart';
 import 'profile.dart';
@@ -42,6 +43,15 @@ import 'work_rights.dart';
 /// {"targets": {"places": ["Exampleton", {"place": "Sampleby", "commuteTowns": []}], "radiusMiles": 20}}
 /// ```
 ///
+/// `targets.excludeAreas` (local authority names) fills the employer
+/// finder's "Exclude areas" until the person sets their own, and
+/// `targets.keyDates` ([{"date": "2027-01-15", "what": "Visa interview"}])
+/// become to-dos due on those days, so they show with the other deadlines:
+///
+/// ```json
+/// {"targets": {"excludeAreas": ["Exampleshire"], "keyDates": [{"date": "2027-01-15", "what": "Course starts"}]}}
+/// ```
+///
 /// Other keys are left alone.
 class CareerFileSettings {
   const CareerFileSettings({
@@ -60,7 +70,12 @@ class CareerFileSettings {
     this.watchEmployers = const [],
     this.siteWatches = const [],
     this.checkInTime,
+    this.excludeAreas,
   });
+
+  /// The finder's default "Exclude areas", or null when the file does not
+  /// say.
+  final List<String>? excludeAreas;
 
   /// Null when the file does not say.
   final List<String>? roles, keywords, places, countries, exclusions;
@@ -148,7 +163,19 @@ class CareerFileSettings {
             notes: str(o['notes']),
             due: isDay(str(o['due'])) ? str(o['due']) : null,
           ),
+        for (final d in _keyDates(t['keyDates'] ?? j['keyDates'])) d,
       ],
+      excludeAreas: switch (t['excludeAreas']) {
+        final List<Object?> v => [
+          for (final a in v)
+            if (str(a).trim().isNotEmpty) str(a).trim(),
+        ],
+        final String v when v.trim().isNotEmpty => [
+          for (final a in v.split(','))
+            if (a.trim().isNotEmpty) a.trim(),
+        ],
+        _ => null,
+      },
       checkInTime: clockTime(str(obj(j['checkIn'])['time'])),
     );
   }
@@ -190,6 +217,20 @@ class CareerFileSettings {
   bool get touchesRights => rightToWork != null || passport != null || languages != null;
 }
 
+/// Key dates as to-dos due on the day. Entries without a real day or a
+/// "what" are skipped; "title" or "label" stand in for "what".
+List<SeedTodo> _keyDates(Object? raw) => [
+  for (final o in objs(raw))
+    if (str(o['date'] ?? o['day'] ?? o['due']).trim() case final day when isDay(day))
+      if (str(o['what'] ?? o['title'] ?? o['label']).trim() case final what when what.isNotEmpty)
+        SeedTodo(
+          id: 'key-date-$day-${what.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+          title: what,
+          notes: 'A key date from the career file.',
+          due: day,
+        ),
+];
+
 /// Extra keys on a right-to-work entry (true/false flags) kept as notes.
 RightToWork _rightToWork(Json j) {
   final r = RightToWork.fromJson(j);
@@ -218,8 +259,12 @@ class CareerFileResult {
     this.employers = 0,
     this.siteWatches = 0,
     this.checkIn = false,
+    this.excludeAreas = false,
   });
   final String path;
+
+  /// The finder's "Exclude areas" were set from the file.
+  final bool excludeAreas;
   final bool profile, rights;
 
   /// The check-in time on this device changed.
@@ -310,7 +355,14 @@ class CareerFile {
       await book.setCheckInSettings(time: time);
       checkIn = true;
     }
+    // The file's areas are a default: the person's own choice wins.
+    var areas = false;
+    if (s.excludeAreas case final a? when await book.excludeAreas() == null) {
+      await book.setExcludeAreas(a);
+      areas = true;
+    }
     return CareerFileResult(
+      excludeAreas: areas,
       path: path,
       profile: profile,
       rights: rights,

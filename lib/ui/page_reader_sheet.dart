@@ -90,7 +90,7 @@ Future<List<PageRecord>?> _readScreenshot(
     ),
   );
   if (how == null || !context.mounted) return null;
-  if (how == 'ocr' && ocr is MlKitOcr && !await _mlKitConsent(context, ref)) return null;
+  if (how == 'ocr' && ocr is MlKitOcr && !await mlKitConsent(context, ref)) return null;
   if (!context.mounted) return null;
   final image = await _screenshot(context, browser);
   if (image == null || !context.mounted) return null;
@@ -108,7 +108,7 @@ Future<List<PageRecord>?> _readScreenshot(
 }
 
 /// Asks once whether ML Kit may be used, saying what it sends Google.
-Future<bool> _mlKitConsent(BuildContext context, WidgetRef ref) async {
+Future<bool> mlKitConsent(BuildContext context, WidgetRef ref) async {
   final db = ref.read(sessionProvider).db;
   if (await db.localSetting(mlKitConsentKey) == 'yes') return true;
   if (!context.mounted) return false;

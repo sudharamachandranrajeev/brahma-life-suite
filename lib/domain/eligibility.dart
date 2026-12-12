@@ -1,11 +1,13 @@
 import 'countries.dart';
 import 'profile.dart';
+import 'sponsorship_wording.dart';
 import 'work_rights.dart';
 
 /// What an advert says about who may apply.
 enum EligibilityKind {
   noSponsorship('No visa sponsorship'),
   sponsorshipOffered('Visa sponsorship offered'),
+  sponsorshipBoilerplate('Standard "sponsorship welcome" line'),
   nationalsOnly('Nationals or citizens only'),
   rightToWork('Must already have the right to work'),
   residence('Must already live there'),
@@ -195,65 +197,6 @@ String placeIn(String words) {
 }
 
 const _place = r'((?:[\w.\-]+\s*){1,5})';
-
-final _noSponsorship = [
-  _re(
-    r'\b(?:no|not\s+(?:be\s+)?(?:able|in\s+a\s+position)\s+to\s+(?:offer|provide|support|consider)|unable\s+to\s+(?:offer|provide|support|consider)'
-    r"|cannot\s+(?:offer|provide|support)|can(?:'|’)t\s+(?:offer|provide|support)"
-    r'|(?:do|does|will|are|is|would)\s+not\s+(?:be\s+)?(?:offer(?:ing)?|provid(?:e|ing)|support(?:ing)?|consider(?:ing)?)'
-    r"|(?:don|doesn|won)(?:'|’)t\s+(?:offer|provide|support))\s+(?:any\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|skilled\s+worker\s+|employment\s+|h-?1b\s+)?sponsorship",
-  ),
-  _re(r'\bsponsorship\s+(?:is|will)\s+not\s+(?:be\s+)?(?:available|offered|provided|possible|considered)'),
-  _re(r'\bsponsorship\s+(?:is\s+)?unavailable'),
-  _re(
-    r"\b(?:not|unable\s+to|cannot|can(?:'|’)t|will\s+not|won(?:'|’)t|do\s+not|does\s+not)\s+(?:be\s+able\s+to\s+)?sponsor\b",
-  ),
-  _re(r'\bnot\s+eligible\s+for\s+(?:visa\s+|skilled\s+worker\s+|tier\s*2\s+)?sponsorship'),
-  _re(
-    r'\bwithout\s+(?:the\s+need\s+for\s+|requiring\s+|needing\s+|the\s+need\s+of\s+)?(?:current\s+or\s+future\s+|now\s+or\s+in\s+the\s+future\s+|future\s+)?(?:visa\s+|employer\s+|employment\s+)?sponsorship',
-  ),
-  _re(
-    r'\b(?:does|do)\s+not\s+(?:hold|have)\s+an?\s+(?:visa\s+|skilled\s+worker\s+)?sponsor(?:ship)?\s+licen[cs]e',
-  ),
-  _re(
-    r'\b(?:unable|not\s+able)\s+to\s+(?:accept|consider)\s+(?:applications\s+from\s+)?(?:candidates|applicants|anyone|those|people|job\s?seekers|individuals)\s+(?:who|that)\s+(?:require|need|will\s+require)\s+(?:visa\s+|skilled\s+worker\s+)?sponsorship',
-  ),
-  _re(
-    r'\b(?:does|do)\s+not\s+meet\s+the\s+(?:eligibility\s+)?(?:criteria|requirements)\s+for\s+(?:visa\s+|skilled\s+worker\s+)?sponsorship',
-  ),
-  _re(r'\b(?:visa\s+)?sponsorship\s*(?:available)?\s*[:\-–]\s*no\b'),
-  _re(
-    r'\bnot\s+(?:open|available)\s+to\s+(?:candidates|applicants)\s+(?:who|that)\s+(?:require|need)\s+(?:visa\s+)?sponsorship',
-  ),
-  _re(
-    r'\b(?:requir|need)\w*\s+(?:visa\s+|skilled\s+worker\s+)?sponsorship\s+(?:will|would|can|cannot)\s*(?:not\s+)?be\s+(?:considered|accepted)',
-  ),
-  _re(r'\bnot\s+an?\s+(?:licensed|registered|approved)\s+(?:visa\s+)?sponsor'),
-];
-
-final _welcome = _re(
-  r'\b(?:require|need|requiring|needing)\s+(?:current\s+)?(?:skilled\s+worker\s+|visa\s+)?sponsorship\b.{0,120}?\b(?:are\s+welcome|welcome\s+to\s+apply|will\s+be\s+considered|are\s+encouraged|can\s+apply)',
-);
-
-final _maybeNoSponsorship = _re(
-  r'\bsponsorship\s+(?:may|might)\s+not\s+be\s+(?:available|offered|possible|provided)',
-);
-
-final _sponsorshipOffered = [
-  _re(
-    r'\b(?:visa\s+)?sponsorship\s+(?:is\s+|may\s+be\s+|can\s+be\s+|will\s+be\s+)?(?:available|offered|provided|considered|possible)\b',
-  ),
-  _re(
-    r'\b(?:we|the\s+trust|the\s+employer|the\s+company|the\s+board|this\s+(?:post|role|position))\s+(?:can|will|are\s+able\s+to|is\s+able\s+to|may|would)\s+(?:offer|provide|consider|support)\s+(?:visa\s+|skilled\s+worker\s+)?sponsorship',
-  ),
-  _re(
-    r'\b(?:require|need|requiring|needing)\s+(?:current\s+)?(?:skilled\s+worker\s+|visa\s+)?sponsorship\b.{0,120}?\b(?:welcome|will\s+be\s+considered|are\s+encouraged|can\s+apply)',
-  ),
-  _re(r'\b(?:licensed|registered|approved)\s+(?:visa\s+|skilled\s+worker\s+)?sponsor\b'),
-  _re(r'\b(?:visa|sponsorship)\s*[:\-–]\s*(?:yes|provided|available)\b'),
-  _re(r'\bvisa\s+(?:will\s+be\s+)?(?:provided|arranged)\b'),
-  _re(r'\b(?:offer|offers|offering|provide|provides)\s+(?:visa\s+|skilled\s+worker\s+)?sponsorship\b'),
-];
 
 final _nationalsOnly = [
   _re('\\b($_nat)\\s+(?:nationals?|citizens?)(?:\\s+and\\s+(?:permanent\\s+residents|PRs?))?\\s+only\\b'),
@@ -467,37 +410,25 @@ List<EligibilityFinding> scanPosting(String text, {String country = ''}) {
   }
 
   for (final s in sentencesOf(text)) {
-    // Sponsorship. "Those who need sponsorship are welcome" (the NHS's
-    // standard line) is an offer; otherwise any "no" wins over an offer in
-    // the same sentence ("unable to offer sponsorship").
-    final offer = EligibilityFinding(
-      kind: EligibilityKind.sponsorshipOffered,
-      severity: Severity.info,
-      quote: s,
-      subject: country,
-    );
-    if (_welcome.hasMatch(s)) {
-      add(offer);
-    } else if (_noSponsorship.any((r) => r.hasMatch(s))) {
-      add(
-        EligibilityFinding(
-          kind: EligibilityKind.noSponsorship,
-          severity: Severity.blocker,
-          quote: s,
-          subject: country,
-        ),
-      );
-    } else if (_maybeNoSponsorship.hasMatch(s)) {
-      add(
-        EligibilityFinding(
-          kind: EligibilityKind.noSponsorship,
-          severity: Severity.caution,
-          quote: s,
-          subject: country,
-        ),
-      );
-    } else if (_sponsorshipOffered.any((r) => r.hasMatch(s))) {
-      add(offer);
+    // Sponsorship: see sponsorship_wording.dart. The NHS standard line
+    // ("those who need sponsorship are welcome") is not an offer.
+    final wording = sponsorshipWordingOf(s);
+    EligibilityFinding sponsor(EligibilityKind kind, Severity severity, [String note = '']) =>
+        EligibilityFinding(kind: kind, severity: severity, quote: s, subject: country, note: note);
+    switch (wording) {
+      case SponsorshipWording.refusal:
+        add(sponsor(EligibilityKind.noSponsorship, Severity.blocker));
+      case SponsorshipWording.maybeNot:
+        add(sponsor(EligibilityKind.noSponsorship, Severity.caution));
+      case SponsorshipWording.conditional:
+      case SponsorshipWording.ukBasedOnly:
+        add(sponsor(EligibilityKind.sponsorshipOffered, Severity.caution, sponsorshipMeaning(wording)));
+      case SponsorshipWording.offer:
+        add(sponsor(EligibilityKind.sponsorshipOffered, Severity.info));
+      case SponsorshipWording.boilerplate:
+        add(sponsor(EligibilityKind.sponsorshipBoilerplate, Severity.info, sponsorshipMeaning(wording)));
+      case SponsorshipWording.none:
+        break;
     }
 
     for (final r in _nationalsOnly) {
@@ -810,10 +741,16 @@ EligibilityFinding _grade(
             : 'You have no right to work in ${_placeName(place)} on record.',
       );
     case EligibilityKind.sponsorshipOffered:
+    case EligibilityKind.sponsorshipBoilerplate:
       final b = basis();
+      if (b != null) return f.copyWith(severity: Severity.clear, note: '$b; sponsorship is not needed.');
+      // A conditional or UK-only offer stays a caution, except that a
+      // UK-only offer is a plain offer for someone who lives in the UK.
+      final inUk = p.country == 'GB';
+      final ukOnly = f.note == sponsorshipMeaning(SponsorshipWording.ukBasedOnly);
       return f.copyWith(
-        severity: b != null ? Severity.clear : Severity.info,
-        note: b != null ? '$b; sponsorship is not needed.' : 'A good sign if you need a visa.',
+        severity: ukOnly && inUk ? Severity.info : f.severity,
+        note: f.note.isEmpty ? sponsorshipMeaning(SponsorshipWording.offer) : f.note,
       );
     case EligibilityKind.nationalsOnly:
       if (place.isEmpty) {

@@ -10,6 +10,7 @@ import '../domain/visa_clock.dart';
 import '../domain/work_rights.dart';
 import 'common.dart';
 import 'kit/kit.dart';
+import 'switch_path_page.dart';
 
 /// Passports, rights to work (with the clock on any that end) and
 /// languages, on the Profile page.
@@ -76,6 +77,18 @@ class RightsCard extends ConsumerWidget {
               label: const Text('Add a right to work'),
             ),
           ),
+          if (r.rightToWork.any((w) => w.country == 'GB' && w.until != null))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('rights.switch'),
+                onPressed: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const SwitchPathPage())),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Care worker switch plan'),
+              ),
+            ),
         ],
       ),
     );

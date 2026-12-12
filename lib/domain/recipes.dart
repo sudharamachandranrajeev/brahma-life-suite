@@ -49,7 +49,19 @@ enum RecipeMode {
 
 /// Sites never read in the background, whatever a recipe says: they forbid
 /// it. Only what the user opens in Udyoga's browser is read there.
-const fetchDenied = ['linkedin.com', 'indeed.*', 'glassdoor.*'];
+const fetchDenied = [
+  'linkedin.com',
+  'indeed.*',
+  'glassdoor.*',
+  // Social networks: an advert from one is shared or pasted into Udyoga,
+  // never read by it (docs/sponsorship.md, the social advert check).
+  'facebook.com',
+  'fb.com',
+  'instagram.com',
+  'tiktok.com',
+  't.me',
+  'telegram.me',
+];
 
 /// LinkedIn fills are capped at this many a day, whatever a recipe says.
 const linkedInDailyCeiling = 15;

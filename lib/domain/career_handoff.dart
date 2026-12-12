@@ -17,13 +17,22 @@ import 'conversations.dart';
 import 'handoff_signals.dart';
 import 'json.dart';
 import 'linkedin_messages.dart' show closeInTime, similarText;
+import 'social_handoff.dart';
 
 /// The format version this Udyoga reads. Lines of other versions are
 /// skipped (left in the read file under done/), never guessed at.
 const handoffVersion = 1;
 
-/// Record kinds: messages, and the career signals in handoff_signals.dart.
-const handoffKinds = {'message', 'job_alert', 'application_status', 'invite_accepted', 'profile_view'};
+/// Record kinds: messages, the career signals in handoff_signals.dart and
+/// social adverts (social_handoff.dart).
+const handoffKinds = {
+  'message',
+  'job_alert',
+  'application_status',
+  'invite_accepted',
+  'profile_view',
+  socialAdvertKind,
+};
 
 /// How long read files (done/) and refused lines (rejected/) are kept.
 const handoffKeep = Duration(days: 30);
@@ -204,6 +213,11 @@ class SignalLine extends HandoffLine {
   final HandoffSignal signal;
 }
 
+class SocialAdvertLine extends HandoffLine {
+  const SocialAdvertLine(super.number, super.raw, this.advert);
+  final SocialAdvertRecord advert;
+}
+
 class SkippedLine extends HandoffLine {
   const SkippedLine(super.number, super.raw, this.why);
   final String why;
@@ -248,7 +262,9 @@ List<HandoffLine> readHandoffLines(String content) {
     }
     try {
       out.add(
-        signalKinds.contains(j['kind'])
+        j['kind'] == socialAdvertKind
+            ? SocialAdvertLine(n, raw, SocialAdvertRecord.fromJson(j))
+            : signalKinds.contains(j['kind'])
             ? SignalLine(n, raw, HandoffSignal.fromJson(j))
             : GoodLine(n, raw, HandoffRecord.fromJson(j)),
       );
@@ -387,8 +403,11 @@ extension CareerHandoffBook on CareerBook {
 /// under done/, refused lines under rejected/ (with the reason), and drops
 /// both after [handoffKeep].
 class HandoffFolder {
-  HandoffFolder(this.path);
+  HandoffFolder(this.path, {this.evidence});
   final String path;
+
+  /// Where social advert screenshots are copied to, or null to skip them.
+  final String? evidence;
 
   String _p(String sub, [String? name]) => [path, sub, ?name].join(Platform.pathSeparator);
 
@@ -430,12 +449,16 @@ class HandoffFolder {
     final sr = signals.isEmpty
         ? (imported: 0, skipped: 0)
         : await book.importHandoffSignals(signals, today: today);
+    final adverts = [for (final l in lines.whereType<SocialAdvertLine>()) l.advert];
+    final ar = adverts.isEmpty
+        ? (imported: 0, skipped: 0)
+        : await book.importSocialAdverts(adverts, folder: path, evidence: evidence, day: today);
     if (bad.isNotEmpty) await _reject(name, bad);
     await _move(f, name);
     return HandoffReport(
       files: 1,
-      imported: r.imported + sr.imported,
-      skipped: r.skipped + sr.skipped + skippedLines,
+      imported: r.imported + sr.imported + ar.imported,
+      skipped: r.skipped + sr.skipped + ar.skipped + skippedLines,
       rejected: bad.length,
     );
   }

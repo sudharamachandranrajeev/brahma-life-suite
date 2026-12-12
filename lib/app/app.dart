@@ -12,6 +12,7 @@ import 'navigation.dart';
 import 'post_reminders.dart';
 import 'providers.dart';
 import 'settings_page.dart';
+import 'share_intake.dart';
 
 class UdyogaApp extends StatelessWidget {
   const UdyogaApp({super.key, this.home = const _Root()});
@@ -113,28 +114,30 @@ class _RootState extends ConsumerState<_Root> {
 
   @override
   Widget build(BuildContext context) => LinkHandler(
-    child: UdyogaPalette(
-      child: AppShell(
-        destinations: allDestinations,
-        floating: true,
-        // The routine refresh: at start-up, then hourly while open (it runs
-        // only what is due), and
-        // the check-in reminders for the next two weeks are rescheduled,
-        // with the post plan's.
-        onStart: (ref) {
-          Future.microtask(() => ref.read(refreshTickerProvider)).ignore();
-          ref.syncReminders().ignore();
-          // A new check-in time (from the career file, say) reschedules them.
-          ref.read(checkInReminderWatchProvider);
-          ref.syncPostPlanReminders().ignore();
-          // Android: the periodic refresh that runs while the app is closed.
-          ref.syncBackground().ignore();
-          // Synced fill counts older than a week are not needed any more.
-          final s = ref.read(sessionProvider);
-          AssistFill(s.db, book: s.book).pruneOldFills().then((n) {
-            if (n > 0) ref.changed();
-          }).ignore();
-        },
+    child: ShareHandler(
+      child: UdyogaPalette(
+        child: AppShell(
+          destinations: allDestinations,
+          floating: true,
+          // The routine refresh: at start-up, then hourly while open (it runs
+          // only what is due), and
+          // the check-in reminders for the next two weeks are rescheduled,
+          // with the post plan's.
+          onStart: (ref) {
+            Future.microtask(() => ref.read(refreshTickerProvider)).ignore();
+            ref.syncReminders().ignore();
+            // A new check-in time (from the career file, say) reschedules them.
+            ref.read(checkInReminderWatchProvider);
+            ref.syncPostPlanReminders().ignore();
+            // Android: the periodic refresh that runs while the app is closed.
+            ref.syncBackground().ignore();
+            // Synced fill counts older than a week are not needed any more.
+            final s = ref.read(sessionProvider);
+            AssistFill(s.db, book: s.book).pruneOldFills().then((n) {
+              if (n > 0) ref.changed();
+            }).ignore();
+          },
+        ),
       ),
     ),
   );

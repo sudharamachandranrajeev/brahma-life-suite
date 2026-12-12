@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import 'json.dart';
+import 'pdf.dart';
 import 'profile.dart';
 import 'schema.dart';
 
@@ -48,6 +49,29 @@ class ResumeDoc {
       if (p.languages.isNotEmpty) (heading: 'Languages', items: p.languages),
     ],
   );
+
+  /// The general CV: from the profile, for no job in particular. The
+  /// candidate's career narrative opens it (else their personal statement),
+  /// skills that carry across roles come first, and [rightToWork], when set,
+  /// is its own short section. Like every CV here it has no photo and no
+  /// date of birth.
+  factory ResumeDoc.general(CandidateProfile p, {String rightToWork = ''}) {
+    final base = ResumeDoc.fromProfile(p);
+    return ResumeDoc(
+      name: base.name,
+      headline: base.headline,
+      contact: base.contact,
+      summary: p.narrative.isNotEmpty ? p.narrative : p.summary,
+      skills: transferableFirst(p.skills),
+      experience: base.experience,
+      education: base.education,
+      certifications: base.certifications,
+      sections: [
+        ...base.sections,
+        if (rightToWork.trim().isNotEmpty) (heading: 'Right to work', items: [rightToWork.trim()]),
+      ],
+    );
+  }
 
   factory ResumeDoc.fromJson(Json j) => ResumeDoc(
     name: str(j['name']),
@@ -140,6 +164,60 @@ class ResumeDoc {
       }
     }
     return b.toString().replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
+  /// A PDF of real text in one column, laid out like the Word document.
+  Uint8List toPdf() {
+    final out = <PdfText>[];
+    void add(String text, {double size = 10, bool bold = false, double before = 0, bool bullet = false}) =>
+        out.add((text: text, size: size, bold: bold, before: before, bullet: bullet));
+    void heading(String h) => add(h, size: 12.5, bold: true, before: 12);
+    add(name, size: 18, bold: true);
+    if (headline.isNotEmpty) add(headline, size: 12, before: 2);
+    if (contact.isNotEmpty) add(contact.join('  |  '), size: 9.5, before: 2);
+    if (summary.isNotEmpty) {
+      heading('Profile');
+      add(summary, before: 2);
+    }
+    if (skills.isNotEmpty) {
+      heading('Key skills');
+      for (final k in skills) {
+        add(k, bullet: true, before: 1);
+      }
+    }
+    if (experience.isNotEmpty) {
+      heading('Experience');
+      for (final e in experience) {
+        add([e.title, e.organisation].where((s) => s.isNotEmpty).join(', '), size: 11, bold: true, before: 6);
+        final meta = [e.location, _dates(e)].where((s) => s.isNotEmpty).join('  |  ');
+        if (meta.isNotEmpty) add(meta, size: 9.5);
+        for (final h in e.highlights) {
+          add(h, bullet: true, before: 1);
+        }
+      }
+    }
+    if (education.isNotEmpty) {
+      heading('Education');
+      for (final e in education) {
+        add(
+          [e.qualification, e.institution, e.year, e.grade].where((s) => s.isNotEmpty).join(', '),
+          before: 2,
+        );
+      }
+    }
+    if (certifications.isNotEmpty) {
+      heading('Certifications');
+      for (final c in certifications) {
+        add(c, bullet: true, before: 1);
+      }
+    }
+    for (final sec in sections) {
+      heading(sec.heading);
+      for (final i in sec.items) {
+        add(i, bullet: true, before: 1);
+      }
+    }
+    return textPdf(out, title: [name, 'CV'].where((s) => s.isNotEmpty).join(' – '));
   }
 
   /// A Word document: one column, real headings and bullets, no tables or
@@ -263,6 +341,64 @@ class ResumeDoc {
     }
     return ZipEncoder().encodeBytes(archive);
   }
+}
+
+/// A right-to-work line for the general CV that says no more than needed.
+const rightToWorkOnRequest = 'Right to work details available on request.';
+
+/// Words that mark a skill as one that carries across roles and sectors.
+const _transferable = [
+  'communicat',
+  'teamwork',
+  'team work',
+  'team player',
+  'collaborat',
+  'leadership',
+  'leading',
+  'problem solv',
+  'problem-solv',
+  'organis',
+  'organiz',
+  'time management',
+  'prioritis',
+  'prioritiz',
+  'planning',
+  'customer service',
+  'interpersonal',
+  'adaptab',
+  'flexib',
+  'attention to detail',
+  'report writing',
+  'presentation',
+  'negotiat',
+  'coaching',
+  'mentoring',
+  'decision',
+  'critical thinking',
+  'stakeholder',
+  'record keeping',
+  'record-keeping',
+  'microsoft office',
+  'it skills',
+  'digital literacy',
+  'multitask',
+  'multi-task',
+  'empathy',
+  'listening',
+  'resilien',
+  'conflict',
+  'training others',
+];
+
+/// [skills] with the ones that carry across roles first, each group in its
+/// own order.
+List<String> transferableFirst(List<String> skills) {
+  bool carries(String s) {
+    final l = s.toLowerCase();
+    return _transferable.any(l.contains);
+  }
+
+  return [...skills.where(carries), ...skills.where((s) => !carries(s))];
 }
 
 /// The tailoring answer: the CV for the job and notes on it.

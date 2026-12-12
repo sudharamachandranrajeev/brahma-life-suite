@@ -79,7 +79,7 @@ const countries = [
       Portal('Reed', 'https://www.reed.co.uk/jobs/{qs}-jobs-in-{ls}'),
       Portal('Totaljobs', 'https://www.totaljobs.com/jobs/{qs}/in-{ls}'),
       Portal('CV-Library', 'https://www.cv-library.co.uk/search-jobs?q={q}&geo={l}'),
-      Portal('Find a job (GOV.UK)', 'https://findajob.dwp.gov.uk/search?q={q}&w={l}'),
+      Portal('Find a job (GOV.UK)', 'https://www.jobs.service.gov.uk/jobs/search?keywords={q}&location={l}'),
       Portal('NHS Jobs', 'https://www.jobs.nhs.uk/candidate/search/results?keyword={q}&location={l}'),
       Portal('HSC Jobs (Northern Ireland)', 'https://jobs.hscni.net/Search?SearchCatID=0&keywords={q}'),
       Portal('NI Civil Service', 'https://irecruit-ext.hrconnect.nigov.net/jobs/vacancies.aspx'),

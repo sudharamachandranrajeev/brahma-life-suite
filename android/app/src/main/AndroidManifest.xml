@@ -62,6 +62,20 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="udyoga"/>
             </intent-filter>
+            <!-- Share a job advert (its words, a link or a screenshot) from
+                 Facebook, Instagram, TikTok, Telegram or WhatsApp to the
+                 social advert check. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- The installer needs a content: URI for the APK; a file: one is refused. -->

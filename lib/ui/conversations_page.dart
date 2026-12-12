@@ -864,6 +864,22 @@ class _ComposerState extends ConsumerState<Composer> {
   var sending = false;
 
   @override
+  void initState() {
+    super.initState();
+    // A draft kept for this thread (an employer enquiry, say) waits in the
+    // box for the person to check and send.
+    final id = widget.row.thread.id;
+    ref
+        .read(sessionProvider)
+        .book
+        .keptDraftFor(id)
+        .then((d) {
+          if (mounted && d.isNotEmpty && text.text.isEmpty) setState(() => text.text = d);
+        })
+        .catchError((_) {});
+  }
+
+  @override
   void dispose() {
     text.dispose();
     super.dispose();
