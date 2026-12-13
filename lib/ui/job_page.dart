@@ -8,6 +8,7 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/countries.dart';
 import '../domain/insights.dart';
+import '../domain/expiry.dart';
 import '../domain/json.dart';
 import '../domain/listing_check.dart';
 import '../domain/matching.dart';
@@ -44,6 +45,29 @@ const _severity = {
   'major': ('Major gap', Status.serious),
   'minor': ('Minor gap', Status.warning),
 };
+
+/// Notes that the job page was opened, once a day, for the archive's
+/// "viewed only" (domain/expiry.dart).
+class _NoteView extends ConsumerStatefulWidget {
+  const _NoteView(this.id, {required this.child});
+  final String id;
+  final Widget child;
+
+  @override
+  ConsumerState<_NoteView> createState() => _NoteViewState();
+}
+
+class _NoteViewState extends ConsumerState<_NoteView> {
+  @override
+  void initState() {
+    super.initState();
+    // Not a visible change, so no screens are rebuilt for it.
+    ref.read(sessionProvider).book.noteViewed(widget.id, today: today()).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 class JobPage extends ConsumerWidget {
   const JobPage(this.id, {super.key, this.heroTag});
@@ -84,12 +108,22 @@ class JobPage extends ConsumerWidget {
         PopupMenuButton<String>(
           onSelected: (v) => switch (v) {
             'notes' => _editNotes(context, ref, j),
+            'archive' => ref.mutate((s) => s.book.archiveJob(id, today: today())),
+            'duplicate' => ref.mutate(
+              (s) => s.book.archiveJob(id, today: today(), why: ExpiredWhy.duplicate),
+            ),
+            'restore' => ref.mutate((s) => s.book.restoreJob(id, today: today())),
             'delete' => _delete(context, ref, j),
             _ => null,
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'notes', child: Text('Notes')),
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'notes', child: Text('Notes')),
+            if (j.expired == null) ...const [
+              PopupMenuItem(value: 'archive', child: Text('Move to archive')),
+              PopupMenuItem(value: 'duplicate', child: Text('Archive as a duplicate')),
+            ] else
+              const PopupMenuItem(value: 'restore', child: Text('Restore from archive')),
+            const PopupMenuItem(value: 'delete', child: Text('Delete')),
           ],
         ),
       ],
@@ -113,7 +147,27 @@ class JobPage extends ConsumerWidget {
               ),
       ),
       children: [
-        _Header(j, fit: fit, heroTag: heroTag),
+        _NoteView(
+          id,
+          child: _Header(j, fit: fit, heroTag: heroTag),
+        ),
+        if (j.expired != null)
+          SectionCard(
+            key: const Key('job-archived'),
+            title: 'In the archive',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusLabel(Status.info, ArchivedJob(j, application).feedback),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => ref.mutate((s) => s.book.restoreJob(id, today: today())),
+                  icon: const Icon(Icons.unarchive_outlined),
+                  label: const Text('Restore'),
+                ),
+              ],
+            ),
+          ),
         if (checkListing(j, today: today()) case final check when !check.clear)
           SectionCard(
             title: check.problems.isEmpty ? 'Check before applying' : 'This job has closed',

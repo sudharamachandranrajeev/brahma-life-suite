@@ -18,9 +18,12 @@ import 'profile.dart';
 import 'recipes.dart';
 import 'role_search.dart';
 import 'route_refresh.dart';
+import 'polite.dart';
 import 'saved_searches.dart';
+import 'search_plans.dart';
 import 'site_watch.dart';
 import 'sponsors.dart';
+import 'expiry.dart';
 
 /// A new post the site watch found, for the report and the notification.
 typedef SiteHit = ({String title, String employer, String? closing, List<String> rules});
@@ -46,6 +49,24 @@ class RefreshReport {
   /// The new posts the site watch found (also counted in [added]).
   final siteHits = <SiteHit>[];
 
+  /// The search plans searched this run, by name.
+  final plansRun = <String>[];
+
+  /// The new jobs each plan found (also counted in [added]).
+  final planHits = <({SearchPlan plan, List<String> ids})>[];
+
+  /// The new jobs on immediate plans, for the notification.
+  int get immediateNew => {
+    for (final h in planHits)
+      if (h.plan.immediate) ...h.ids,
+  }.length;
+
+  /// Boards read in full this run, for the archive (domain/expiry.dart).
+  final complete = <CompleteList>[];
+
+  /// Jobs moved to the archive this run.
+  int expired = 0;
+
   String get summary => [
     if (added > 0) '$added new ${added == 1 ? 'job' : 'jobs'}' else 'No new jobs',
     if (siteHits.isNotEmpty) '${siteHits.length} from your site watch',
@@ -53,6 +74,7 @@ class RefreshReport {
     if (mapRefreshed) 'career map updated',
     if (routesRead) 'route tables updated',
     if (ghosted > 0) '$ghosted marked no reply',
+    if (expired > 0) '$expired closed and archived',
     if (problems.isNotEmpty) 'problems: ${problems.join('; ')}',
   ].join(' · ');
 }
@@ -107,10 +129,16 @@ class Refresher {
     this.routes,
     this.leaseOnly = false,
     this.feeds,
+    this.goneProbe,
   });
   final CareerBook book;
   final http.Client client;
   final Advisor? advisor;
+
+  /// Checks a few saved jobs' advert pages for the archive each refresh
+  /// (domain/expiry.dart); null checks none. The closing-date, age and
+  /// dropped-from-board signals run either way.
+  final GoneProbe? goneProbe;
 
   /// This device's keychain, for the USAJOBS and Jooble keys; null: none.
   final SecretStore? secrets;
@@ -147,10 +175,15 @@ class Refresher {
   /// Runs what is due; [force] runs the feeds (and, with [ai], the AI
   /// search) now regardless. A check that failed everywhere is not counted
   /// as done, so the next tick tries again.
+  ///
+  /// The job sites are asked once per search plan that is due (see
+  /// search_plans.dart), immediate plans first; [onlyPlan] runs just that
+  /// plan now ("Search now"), and nothing else on the feeds' side.
   Future<RefreshReport> run({
     required String today,
     bool force = false,
     bool ai = false,
+    String? onlyPlan,
     Progress? onProgress,
   }) async {
     final report = RefreshReport();
@@ -171,55 +204,106 @@ class Refresher {
     final db = book.db;
 
     final checked = DateTime.tryParse(await db.localSetting(LocalKeys.feedsChecked) ?? '');
-    if (force || checked == null || now.difference(checked) >= feedInterval) {
+    final plans = await book.searchPlans();
+    // The plans due now, immediate ones first. The default plan's first
+    // turn after an upgrade follows the old six-hourly check.
+    final due = <SearchPlan>[];
+    for (final pl in plans) {
+      if (onlyPlan != null) {
+        if (pl.id == onlyPlan) due.add(pl);
+        continue;
+      }
+      if (pl.paused) continue;
+      if (force) {
+        due.add(pl);
+        continue;
+      }
+      final last = (await book.planRun(pl.id)).ran ?? (pl.isDefault ? checked : null);
+      if (PlanRun(ran: last).dueFor(pl, now, background: leaseOnly)) due.add(pl);
+    }
+    // The employer and site watches and the recipes: on their own clock.
+    final extrasChecked = DateTime.tryParse(await db.localSetting(LocalKeys.extrasChecked) ?? '') ?? checked;
+    final extrasDue =
+        onlyPlan == null &&
+        (force || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
+    if (due.isNotEmpty || extrasDue) {
       onProgress?.call('Checking job sites…');
-      var (:added, :answered) = await _feeds(p, report, today, searches: searches, now: now);
-      if (watch != null) {
-        final watched = await book.watchedEmployers();
-        if (watched.isNotEmpty) {
-          onProgress?.call('Checking the employers you watch…');
-          final w = await watch!.run(p, watched);
-          report
-            ..found += w.postings.length
-            ..problems.addAll(w.problems);
-          added = [...added, ...await book.importPostings(w.postings, p, today: today)];
-          // The feeds count as checked when either part answered.
-          if (!answered && w.asked > w.failed) answered = true;
-        }
+      final added = <String>[];
+      var answered = false;
+      for (final pl in inRunOrder(due)) {
+        if (due.length > 1) onProgress?.call('Searching: ${pl.name}…');
+        final r = await _plan(
+          pl,
+          p,
+          report,
+          today,
+          searches: searches,
+          now: now,
+          force: force || onlyPlan != null,
+        );
+        added.addAll(r.added);
+        if (r.answered) answered = true;
       }
-      if (siteWatch != null) {
-        final rules = [
-          for (final r in await book.siteWatchRules())
-            if (r.on) r,
-        ];
-        if (rules.isNotEmpty) {
-          onProgress?.call('Checking the job sites you watch…');
-          final s = await siteWatch!.run(rules);
-          report
-            ..found += s.postings.length
-            ..problems.addAll(s.problems);
-          final fresh = await book.importPostings(s.postings, p, today: today);
-          for (final id in fresh) {
-            final j = await book.job(id);
-            report.siteHits.add((
-              title: j.title,
-              employer: j.company,
-              closing: j.closing,
-              rules: s.rulesFor['${j.source}:${j.sourceId}'] ?? const [],
-            ));
+      if (extrasDue) {
+        final before = added.length;
+        var asked = 0, failed = 0;
+        if (watch != null) {
+          final watched = await book.watchedEmployers();
+          if (watched.isNotEmpty) {
+            onProgress?.call('Checking the employers you watch…');
+            final w = await watch!.run(p, watched);
+            report
+              ..found += w.postings.length
+              ..problems.addAll(w.problems);
+            added.addAll(await book.importPostings(w.postings, p, today: today));
+            report.complete.addAll(w.complete);
+            asked += w.asked;
+            failed += w.failed;
           }
-          added = [...added, ...fresh];
-          if (!answered && s.asked > s.failed) answered = true;
         }
-      }
-      final fetch = await recipes?.call();
-      if (fetch != null && fetch.recipes.any((r) => r.mode == RecipeMode.fetch)) {
-        final r = await fetch.run(p, onProgress: onProgress);
-        report
-          ..found += r.postings.length
-          ..problems.addAll(r.problems);
-        added = [...added, ...await book.importPostings(r.postings, p, today: today)];
-        if (!answered && r.asked > r.failed) answered = true;
+        if (siteWatch != null) {
+          final rules = [
+            for (final r in await book.siteWatchRules())
+              if (r.on) r,
+          ];
+          if (rules.isNotEmpty) {
+            onProgress?.call('Checking the job sites you watch…');
+            final s = await siteWatch!.run(rules);
+            report
+              ..found += s.postings.length
+              ..problems.addAll(s.problems);
+            final fresh = await book.importPostings(s.postings, p, today: today);
+            for (final id in fresh) {
+              final j = await book.job(id);
+              report.siteHits.add((
+                title: j.title,
+                employer: j.company,
+                closing: j.closing,
+                rules: s.rulesFor['${j.source}:${j.sourceId}'] ?? const [],
+              ));
+            }
+            added.addAll(fresh);
+            asked += s.asked;
+            failed += s.failed;
+          }
+        }
+        final fetch = await recipes?.call();
+        if (fetch != null && fetch.recipes.any((r) => r.mode == RecipeMode.fetch)) {
+          final r = await fetch.run(p, onProgress: onProgress);
+          report
+            ..found += r.postings.length
+            ..problems.addAll(r.problems);
+          added.addAll(await book.importPostings(r.postings, p, today: today));
+          asked += r.asked;
+          failed += r.failed;
+        }
+        // The feeds count as checked when either part answered.
+        if (asked > failed) answered = true;
+        if (asked == 0 || asked > failed) {
+          await db.setLocalSetting(LocalKeys.extrasChecked, now.toIso8601String());
+          if (due.isEmpty) answered = true;
+        }
+        await _tagFound(added.sublist(before), plans, p, report);
       }
       report.added += added.length;
       if (answered) {
@@ -231,7 +315,18 @@ class Refresher {
       }
     }
 
-    if (sponsors != null && p.searchCountries.contains('GB')) {
+    try {
+      report.expired = (await book.expireJobs(
+        today: today,
+        complete: report.complete,
+        probe: goneProbe,
+        now: now,
+      )).expired;
+    } on Object catch (e) {
+      report.problems.add('Archive: ${describeError(e)}');
+    }
+
+    if (sponsors != null && [...p.searchCountries, for (final pl in plans) ...pl.countries].contains('GB')) {
       try {
         if (await sponsors!.refreshIfDue(now: now)) {
           final changes = sponsors!.lastChanges;
@@ -434,38 +529,151 @@ class Refresher {
     return out;
   }
 
-  /// Asks every feed in [plan]. A saved search's NOT words and employers
-  /// drop its results before they are added. [answered] is false only when
-  /// feeds were asked and every one failed.
-  Future<({List<String> added, bool answered})> _feeds(
+  /// The longest wait between two runs of the employer and site watches
+  /// and the recipes: the feeds' six hours, or as often as the most frequent
+  /// plan (an hour at the most often), so a busy plan also hears about new
+  /// jobs on the employers' own boards in good time.
+  static Duration extrasEvery(List<SearchPlan> plans) {
+    var every = feedInterval;
+    for (final pl in plans) {
+      if (pl.paused || pl.isDefault) continue;
+      final m = Duration(minutes: math.max(pl.everyMinutes, 60));
+      if (m < every) every = m;
+    }
+    return every;
+  }
+
+  /// The shortest gap between two asks of one feed for one plan, beyond the
+  /// plan's own timing, for feeds that ask for few calls or have a daily
+  /// quota (a "Search now" is not held back).
+  static const feedGaps = <String, Duration>{
+    'adzuna': Duration(hours: 1),
+    'jooble': Duration(hours: 1),
+    'usajobs': Duration(hours: 1),
+    'jobtech': Duration(hours: 1),
+    'nav': Duration(hours: 1),
+    'remotive': Duration(hours: 6),
+    'jobicy': Duration(hours: 6),
+    'arbeitnow': Duration(hours: 6),
+    'unvacancies': Duration(hours: 6),
+  };
+
+  /// Runs search plan [plan]: asks every feed in its [plan] of requests
+  /// (its own places, countries and titles; the profile's saved searches
+  /// when it searches the profile's roles), drops what is beyond its
+  /// commute limit and what a saved search's NOT words and employers rule
+  /// out, tags what is left with the plan, and records the run. Requests
+  /// go through a [ConditionalClient], so a site with nothing new answers
+  /// 304. [answered] is false only when feeds were asked and every one
+  /// failed.
+  Future<({List<String> added, bool answered})> _plan(
+    SearchPlan plan,
     CandidateProfile p,
     RefreshReport report,
     String today, {
-    List<SavedSearch> searches = const [],
-    DateTime? now,
+    required List<SavedSearch> searches,
+    required DateTime now,
+    bool force = false,
   }) async {
-    final all = feeds ?? allFeeds(client, await (await book.feedKeys()).withSecrets(secrets));
-    final turn = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ feedInterval.inMilliseconds;
+    final pp = plan.profileFor(p);
+    // The plan says where; a saved search says what.
+    final ss = plan.roles.isNotEmpty
+        ? const <SavedSearch>[]
+        : plan.places.isEmpty
+        ? searches
+        : [for (final s in searches) s.copyWith(places: const [])];
+    final scope = '${plan.id}|${plan.fingerprint}|${pp.searchTerms.join(',')}';
+    final all =
+        feeds ??
+        allFeeds(
+          ConditionalClient(client, book.db, scope: scope),
+          await (await book.feedKeys()).withSecrets(secrets),
+        );
+    final turn = now.millisecondsSinceEpoch ~/ feedInterval.inMilliseconds;
+    // The remote and worldwide search belongs to plans not tied to countries.
+    final wide = plan.isDefault || plan.countries.isEmpty;
     final postings = <Posting>[];
+    final problems = <String>[];
     var asked = 0, failed = 0;
-    for (final MapEntry(key: f, value: asks) in plan(p, all, searches, turn: turn).entries) {
+    for (final MapEntry(key: f, value: asks) in Refresher.plan(pp, all, ss, turn: turn).entries) {
+      final gapKey = 'udyoga.plan.feed.${plan.id}.${f.id}';
+      final gap = feedGaps[f.id];
+      if (!force && !plan.isDefault && gap != null) {
+        final last = DateTime.tryParse(await book.db.localSetting(gapKey) ?? '');
+        if (last != null && now.difference(last) < gap) continue;
+      }
+      var touched = false;
       for (final (:query, :search) in asks) {
+        if (!wide && query.country.isEmpty) continue;
         asked++;
+        touched = true;
         try {
           final got = await f.search(query);
           final q = search?.query;
-          postings.addAll(q == null ? got : got.where((x) => !RoleSearch.excluded(x.title, x.company, p, q)));
+          postings.addAll(
+            got
+                .where((x) => plan.withinCommute(x.location))
+                .where((x) => q == null || !RoleSearch.excluded(x.title, x.company, p, q)),
+          );
+        } on NotModified {
+          // Nothing new since the last read: an answer all the same.
         } on Object catch (e) {
           failed++;
-          report.problems.add('${f.name}: ${feedProblem(e)}');
+          problems.add('${f.name}: ${feedProblem(e)}');
         }
       }
+      if (touched && gap != null) await book.db.setLocalSetting(gapKey, now.toIso8601String());
     }
-    report.found += postings.length;
-    return (
-      added: await book.importPostings(postings, p, today: today),
-      answered: asked == 0 || failed < asked,
+    report
+      ..found += postings.length
+      ..problems.addAll([for (final x in problems) plan.isDefault ? x : '${plan.name}, $x'])
+      ..plansRun.add(plan.name);
+    final added = await book.importPostings(postings, p, today: today, plan: plan.id);
+    final answered = asked == 0 || failed < asked;
+    final before = await book.planRun(plan.id);
+    await book.recordPlanRun(
+      plan.id,
+      PlanRun(
+        ran: answered ? now.toUtc() : before.ran,
+        tried: now.toUtc(),
+        found: postings.length,
+        added: added.length,
+        problems: problems,
+      ),
     );
+    if (added.isNotEmpty) report.planHits.add((plan: plan, ids: added));
+    return (added: added, answered: answered);
+  }
+
+  /// Tags jobs found other than by a plan's own search (the watches, the
+  /// recipes) with each plan that covers them: its countries, and a place
+  /// within its reach.
+  Future<void> _tagFound(
+    List<String> ids,
+    List<SearchPlan> plans,
+    CandidateProfile p,
+    RefreshReport r,
+  ) async {
+    if (ids.isEmpty) return;
+    final hits = <String, List<String>>{};
+    for (final id in ids) {
+      final j = await book.job(id);
+      for (final pl in plans) {
+        if (pl.paused || !pl.covers(country: j.country, location: j.location, p: p)) continue;
+        await book.tagJobs([id], pl.id);
+        hits.putIfAbsent(pl.id, () => []).add(id);
+      }
+    }
+    for (final pl in plans) {
+      final got = hits[pl.id];
+      if (got == null) continue;
+      final had = r.planHits.indexWhere((h) => h.plan.id == pl.id);
+      if (had < 0) {
+        r.planHits.add((plan: pl, ids: got));
+      } else {
+        r.planHits[had] = (plan: pl, ids: [...r.planHits[had].ids, ...got]);
+      }
+    }
   }
 
   Future<void> _triage(CandidateProfile p, List<String> ids, RefreshReport report) async {

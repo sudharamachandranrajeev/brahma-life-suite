@@ -18,6 +18,7 @@ import '../domain/advisor.dart';
 import '../domain/ats.dart';
 import '../domain/background.dart';
 import '../domain/cqc.dart';
+import '../domain/expiry.dart';
 import '../domain/polite.dart';
 import '../domain/recipes.dart';
 import '../domain/site_watch.dart';
@@ -148,6 +149,7 @@ Future<int> refreshOnce() async {
                 Directory('$dir${Platform.pathSeparator}cqc'),
               ),
         secrets: session.keys.store,
+        goneProbe: politeGoneProbe(PoliteFetcher(session.db, client)),
         watch: EmployerWatch(book, client),
         siteWatch: SiteWatch(session.db, client),
         recipes: () => recipeFetchFor(session.db, client),

@@ -242,6 +242,54 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _plansMeta = const VerificationMeta('plans');
+  @override
+  late final GeneratedColumn<String> plans = GeneratedColumn<String>(
+    'plans',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _expiredMeta = const VerificationMeta('expired');
+  @override
+  late final GeneratedColumn<String> expired = GeneratedColumn<String>(
+    'expired',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expiredWhyMeta = const VerificationMeta('expiredWhy');
+  @override
+  late final GeneratedColumn<String> expiredWhy = GeneratedColumn<String>(
+    'expired_why',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _viewedMeta = const VerificationMeta('viewed');
+  @override
+  late final GeneratedColumn<String> viewed = GeneratedColumn<String>(
+    'viewed',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _restoredMeta = const VerificationMeta('restored');
+  @override
+  late final GeneratedColumn<String> restored = GeneratedColumn<String>(
+    'restored',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -268,6 +316,11 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     fitBy,
     assessment,
     notes,
+    plans,
+    expired,
+    expiredWhy,
+    viewed,
+    restored,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -362,6 +415,24 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     if (data.containsKey('notes')) {
       context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
     }
+    if (data.containsKey('plans')) {
+      context.handle(_plansMeta, plans.isAcceptableOrUnknown(data['plans']!, _plansMeta));
+    }
+    if (data.containsKey('expired')) {
+      context.handle(_expiredMeta, expired.isAcceptableOrUnknown(data['expired']!, _expiredMeta));
+    }
+    if (data.containsKey('expired_why')) {
+      context.handle(
+        _expiredWhyMeta,
+        expiredWhy.isAcceptableOrUnknown(data['expired_why']!, _expiredWhyMeta),
+      );
+    }
+    if (data.containsKey('viewed')) {
+      context.handle(_viewedMeta, viewed.isAcceptableOrUnknown(data['viewed']!, _viewedMeta));
+    }
+    if (data.containsKey('restored')) {
+      context.handle(_restoredMeta, restored.isAcceptableOrUnknown(data['restored']!, _restoredMeta));
+    }
     return context;
   }
 
@@ -404,6 +475,14 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
         data['${effectivePrefix}assessment'],
       )!,
       notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      plans: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}plans'])!,
+      expired: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}expired']),
+      expiredWhy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expired_why'],
+      )!,
+      viewed: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}viewed'])!,
+      restored: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}restored']),
     );
   }
 
@@ -456,6 +535,25 @@ class Job extends DataClass implements Insertable<Job> {
   /// The AI's assessment (FitAssessment), '' until asked.
   final String assessment;
   final String notes;
+
+  /// The search plans that found it, as a JSON list of plan ids ('' for
+  /// none yet). See domain/search_plans.dart.
+  final String plans;
+
+  /// The day the advert was judged closed (yyyy-MM-dd); null while live.
+  /// An expired job moves to the archive and is never deleted for it.
+  final String? expired;
+
+  /// Why it expired: closed | dropped | gone | age | duplicate | manual
+  /// (domain/expiry.dart).
+  final String expiredWhy;
+
+  /// The days the job page was opened, as a JSON list ('' for never).
+  final String viewed;
+
+  /// The day the person brought it back from the archive; a closing date or
+  /// age limit does not archive it again after that.
+  final String? restored;
   const Job({
     required this.id,
     required this.hlc,
@@ -481,6 +579,11 @@ class Job extends DataClass implements Insertable<Job> {
     required this.fitBy,
     required this.assessment,
     required this.notes,
+    required this.plans,
+    this.expired,
+    required this.expiredWhy,
+    required this.viewed,
+    this.restored,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -519,6 +622,15 @@ class Job extends DataClass implements Insertable<Job> {
     map['fit_by'] = Variable<String>(fitBy);
     map['assessment'] = Variable<String>(assessment);
     map['notes'] = Variable<String>(notes);
+    map['plans'] = Variable<String>(plans);
+    if (!nullToAbsent || expired != null) {
+      map['expired'] = Variable<String>(expired);
+    }
+    map['expired_why'] = Variable<String>(expiredWhy);
+    map['viewed'] = Variable<String>(viewed);
+    if (!nullToAbsent || restored != null) {
+      map['restored'] = Variable<String>(restored);
+    }
     return map;
   }
 
@@ -548,6 +660,11 @@ class Job extends DataClass implements Insertable<Job> {
       fitBy: Value(fitBy),
       assessment: Value(assessment),
       notes: Value(notes),
+      plans: Value(plans),
+      expired: expired == null && nullToAbsent ? const Value.absent() : Value(expired),
+      expiredWhy: Value(expiredWhy),
+      viewed: Value(viewed),
+      restored: restored == null && nullToAbsent ? const Value.absent() : Value(restored),
     );
   }
 
@@ -578,6 +695,11 @@ class Job extends DataClass implements Insertable<Job> {
       fitBy: serializer.fromJson<String>(json['fitBy']),
       assessment: serializer.fromJson<String>(json['assessment']),
       notes: serializer.fromJson<String>(json['notes']),
+      plans: serializer.fromJson<String>(json['plans']),
+      expired: serializer.fromJson<String?>(json['expired']),
+      expiredWhy: serializer.fromJson<String>(json['expiredWhy']),
+      viewed: serializer.fromJson<String>(json['viewed']),
+      restored: serializer.fromJson<String?>(json['restored']),
     );
   }
   @override
@@ -608,6 +730,11 @@ class Job extends DataClass implements Insertable<Job> {
       'fitBy': serializer.toJson<String>(fitBy),
       'assessment': serializer.toJson<String>(assessment),
       'notes': serializer.toJson<String>(notes),
+      'plans': serializer.toJson<String>(plans),
+      'expired': serializer.toJson<String?>(expired),
+      'expiredWhy': serializer.toJson<String>(expiredWhy),
+      'viewed': serializer.toJson<String>(viewed),
+      'restored': serializer.toJson<String?>(restored),
     };
   }
 
@@ -636,6 +763,11 @@ class Job extends DataClass implements Insertable<Job> {
     String? fitBy,
     String? assessment,
     String? notes,
+    String? plans,
+    Value<String?> expired = const Value.absent(),
+    String? expiredWhy,
+    String? viewed,
+    Value<String?> restored = const Value.absent(),
   }) => Job(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -661,6 +793,11 @@ class Job extends DataClass implements Insertable<Job> {
     fitBy: fitBy ?? this.fitBy,
     assessment: assessment ?? this.assessment,
     notes: notes ?? this.notes,
+    plans: plans ?? this.plans,
+    expired: expired.present ? expired.value : this.expired,
+    expiredWhy: expiredWhy ?? this.expiredWhy,
+    viewed: viewed ?? this.viewed,
+    restored: restored.present ? restored.value : this.restored,
   );
   Job copyWithCompanion(JobListingsCompanion data) {
     return Job(
@@ -688,6 +825,11 @@ class Job extends DataClass implements Insertable<Job> {
       fitBy: data.fitBy.present ? data.fitBy.value : this.fitBy,
       assessment: data.assessment.present ? data.assessment.value : this.assessment,
       notes: data.notes.present ? data.notes.value : this.notes,
+      plans: data.plans.present ? data.plans.value : this.plans,
+      expired: data.expired.present ? data.expired.value : this.expired,
+      expiredWhy: data.expiredWhy.present ? data.expiredWhy.value : this.expiredWhy,
+      viewed: data.viewed.present ? data.viewed.value : this.viewed,
+      restored: data.restored.present ? data.restored.value : this.restored,
     );
   }
 
@@ -717,7 +859,12 @@ class Job extends DataClass implements Insertable<Job> {
           ..write('fit: $fit, ')
           ..write('fitBy: $fitBy, ')
           ..write('assessment: $assessment, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('plans: $plans, ')
+          ..write('expired: $expired, ')
+          ..write('expiredWhy: $expiredWhy, ')
+          ..write('viewed: $viewed, ')
+          ..write('restored: $restored')
           ..write(')'))
         .toString();
   }
@@ -748,6 +895,11 @@ class Job extends DataClass implements Insertable<Job> {
     fitBy,
     assessment,
     notes,
+    plans,
+    expired,
+    expiredWhy,
+    viewed,
+    restored,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -776,7 +928,12 @@ class Job extends DataClass implements Insertable<Job> {
           other.fit == this.fit &&
           other.fitBy == this.fitBy &&
           other.assessment == this.assessment &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.plans == this.plans &&
+          other.expired == this.expired &&
+          other.expiredWhy == this.expiredWhy &&
+          other.viewed == this.viewed &&
+          other.restored == this.restored);
 }
 
 class JobListingsCompanion extends UpdateCompanion<Job> {
@@ -804,6 +961,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
   final Value<String> fitBy;
   final Value<String> assessment;
   final Value<String> notes;
+  final Value<String> plans;
+  final Value<String?> expired;
+  final Value<String> expiredWhy;
+  final Value<String> viewed;
+  final Value<String?> restored;
   final Value<int> rowid;
   const JobListingsCompanion({
     this.id = const Value.absent(),
@@ -830,6 +992,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     this.fitBy = const Value.absent(),
     this.assessment = const Value.absent(),
     this.notes = const Value.absent(),
+    this.plans = const Value.absent(),
+    this.expired = const Value.absent(),
+    this.expiredWhy = const Value.absent(),
+    this.viewed = const Value.absent(),
+    this.restored = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   JobListingsCompanion.insert({
@@ -857,6 +1024,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     this.fitBy = const Value.absent(),
     this.assessment = const Value.absent(),
     this.notes = const Value.absent(),
+    this.plans = const Value.absent(),
+    this.expired = const Value.absent(),
+    this.expiredWhy = const Value.absent(),
+    this.viewed = const Value.absent(),
+    this.restored = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -886,6 +1058,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     Expression<String>? fitBy,
     Expression<String>? assessment,
     Expression<String>? notes,
+    Expression<String>? plans,
+    Expression<String>? expired,
+    Expression<String>? expiredWhy,
+    Expression<String>? viewed,
+    Expression<String>? restored,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -913,6 +1090,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
       if (fitBy != null) 'fit_by': fitBy,
       if (assessment != null) 'assessment': assessment,
       if (notes != null) 'notes': notes,
+      if (plans != null) 'plans': plans,
+      if (expired != null) 'expired': expired,
+      if (expiredWhy != null) 'expired_why': expiredWhy,
+      if (viewed != null) 'viewed': viewed,
+      if (restored != null) 'restored': restored,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -942,6 +1124,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     Value<String>? fitBy,
     Value<String>? assessment,
     Value<String>? notes,
+    Value<String>? plans,
+    Value<String?>? expired,
+    Value<String>? expiredWhy,
+    Value<String>? viewed,
+    Value<String?>? restored,
     Value<int>? rowid,
   }) {
     return JobListingsCompanion(
@@ -969,6 +1156,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
       fitBy: fitBy ?? this.fitBy,
       assessment: assessment ?? this.assessment,
       notes: notes ?? this.notes,
+      plans: plans ?? this.plans,
+      expired: expired ?? this.expired,
+      expiredWhy: expiredWhy ?? this.expiredWhy,
+      viewed: viewed ?? this.viewed,
+      restored: restored ?? this.restored,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1048,6 +1240,21 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (plans.present) {
+      map['plans'] = Variable<String>(plans.value);
+    }
+    if (expired.present) {
+      map['expired'] = Variable<String>(expired.value);
+    }
+    if (expiredWhy.present) {
+      map['expired_why'] = Variable<String>(expiredWhy.value);
+    }
+    if (viewed.present) {
+      map['viewed'] = Variable<String>(viewed.value);
+    }
+    if (restored.present) {
+      map['restored'] = Variable<String>(restored.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1081,6 +1288,11 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
           ..write('fitBy: $fitBy, ')
           ..write('assessment: $assessment, ')
           ..write('notes: $notes, ')
+          ..write('plans: $plans, ')
+          ..write('expired: $expired, ')
+          ..write('expiredWhy: $expiredWhy, ')
+          ..write('viewed: $viewed, ')
+          ..write('restored: $restored, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21077,6 +21289,11 @@ typedef $$JobListingsTableCreateCompanionBuilder = JobListingsCompanion Function
   Value<String> fitBy,
   Value<String> assessment,
   Value<String> notes,
+  Value<String> plans,
+  Value<String?> expired,
+  Value<String> expiredWhy,
+  Value<String> viewed,
+  Value<String?> restored,
   Value<int> rowid,
 });
 typedef $$JobListingsTableUpdateCompanionBuilder = JobListingsCompanion Function({
@@ -21104,6 +21321,11 @@ typedef $$JobListingsTableUpdateCompanionBuilder = JobListingsCompanion Function
   Value<String> fitBy,
   Value<String> assessment,
   Value<String> notes,
+  Value<String> plans,
+  Value<String?> expired,
+  Value<String> expiredWhy,
+  Value<String> viewed,
+  Value<String?> restored,
   Value<int> rowid,
 });
 
@@ -21186,6 +21408,21 @@ class $$JobListingsTableFilterComposer extends Composer<_$AppDatabase, $JobListi
 
   ColumnFilters<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get plans =>
+      $composableBuilder(column: $table.plans, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => ColumnFilters(column));
 }
 
 class $$JobListingsTableOrderingComposer extends Composer<_$AppDatabase, $JobListingsTable> {
@@ -21267,6 +21504,21 @@ class $$JobListingsTableOrderingComposer extends Composer<_$AppDatabase, $JobLis
 
   ColumnOrderings<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get plans =>
+      $composableBuilder(column: $table.plans, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => ColumnOrderings(column));
 }
 
 class $$JobListingsTableAnnotationComposer extends Composer<_$AppDatabase, $JobListingsTable> {
@@ -21339,6 +21591,20 @@ class $$JobListingsTableAnnotationComposer extends Composer<_$AppDatabase, $JobL
       $composableBuilder(column: $table.assessment, builder: (column) => column);
 
   GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get plans => $composableBuilder(column: $table.plans, builder: (column) => column);
+
+  GeneratedColumn<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => column);
+
+  GeneratedColumn<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => column);
+
+  GeneratedColumn<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => column);
+
+  GeneratedColumn<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => column);
 }
 
 class $$JobListingsTableTableManager
@@ -21390,6 +21656,11 @@ class $$JobListingsTableTableManager
                 Value<String> fitBy = const Value.absent(),
                 Value<String> assessment = const Value.absent(),
                 Value<String> notes = const Value.absent(),
+                Value<String> plans = const Value.absent(),
+                Value<String?> expired = const Value.absent(),
+                Value<String> expiredWhy = const Value.absent(),
+                Value<String> viewed = const Value.absent(),
+                Value<String?> restored = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JobListingsCompanion(
                 id: id,
@@ -21416,6 +21687,11 @@ class $$JobListingsTableTableManager
                 fitBy: fitBy,
                 assessment: assessment,
                 notes: notes,
+                plans: plans,
+                expired: expired,
+                expiredWhy: expiredWhy,
+                viewed: viewed,
+                restored: restored,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21444,6 +21720,11 @@ class $$JobListingsTableTableManager
                 Value<String> fitBy = const Value.absent(),
                 Value<String> assessment = const Value.absent(),
                 Value<String> notes = const Value.absent(),
+                Value<String> plans = const Value.absent(),
+                Value<String?> expired = const Value.absent(),
+                Value<String> expiredWhy = const Value.absent(),
+                Value<String> viewed = const Value.absent(),
+                Value<String?> restored = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JobListingsCompanion.insert(
                 id: id,
@@ -21470,6 +21751,11 @@ class $$JobListingsTableTableManager
                 fitBy: fitBy,
                 assessment: assessment,
                 notes: notes,
+                plans: plans,
+                expired: expired,
+                expiredWhy: expiredWhy,
+                viewed: viewed,
+                restored: restored,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

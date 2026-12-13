@@ -93,6 +93,7 @@ or a Claude or ChatGPT plan.
 | Growth | Certifications, courses and experience to get; *Ideas and wins* notes the AI reads in every request; LinkedIn data import (the ZIP LinkedIn sends you) |
 | LinkedIn studio | Eleven tools: profile score and rewrite, posts, comments, connection notes and follow-ups, inbox triage, replies, week plan, post audit, carousel PDF, repurposing; a five-check "sounds human" score |
 | Leads (optional) | Your own [n8n](https://n8n.io) workflow finds contacts from public search results: [docs/n8n](docs/n8n/README.md) |
+| Search plans | Several searches side by side, each with its own places, countries, titles, commute limit and table, visa needs and timing, synced to every device; immediate plans first, with a notification; an archive of closed jobs with what you did about each: [docs/search-plans.md](docs/search-plans.md) |
 | UK sponsorship | Rules per occupation code with the date checked; advert wording sorted into offer, NHS standard wording, refusal or UK-only; sponsor register with A/B rating and licence-loss notices; optional CQC data (Wi-Fi only on phones) and Companies House key; care worker switch plan with dates, pay checks and a checklist; care employer finder by distance with stance notes; new-entrant job filter; social media advert check with saved leads; optional area profile (census figures for a workplace's neighbourhood, never used to rank jobs): [docs/sponsorship.md](docs/sponsorship.md) |
 | Updates | Checks for a new release at start, verifies it and installs it after asking |
 
@@ -236,7 +237,7 @@ flowchart LR
 ```
 
 - **On each device**, Udyoga keeps your profile, jobs and applications in an encrypted database.
-- **Job sites** are asked for openings every few hours while the app is open.
+- **Job sites** are asked for openings on each search plan's own timing (every few hours unless you choose otherwise).
 - **The AI** (Gemini, Claude or ChatGPT) gets the text it needs for each task, such as your
   profile and one job advert. Your keys stay in the encrypted settings.
 - **LinkedIn** is only opened through its own links and the ZIP you import. Udyoga never signs in

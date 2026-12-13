@@ -93,7 +93,7 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
   ];
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -292,6 +292,23 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
             .get();
         if (!have.contains(careerStories.imported.name)) {
           await m.addColumn(careerStories, careerStories.imported);
+        }
+      }
+      if (from < 21) {
+        // Search plans and the expired-job archive: which plans found each
+        // job, when and why its advert closed, the days it was opened and
+        // when it was restored. Only what is missing, so it can run again.
+        final have = await customSelect('PRAGMA table_info(job_listings)')
+            .map((r) => r.read<String>('name'))
+            .get();
+        for (final c in [
+          jobListings.plans,
+          jobListings.expired,
+          jobListings.expiredWhy,
+          jobListings.viewed,
+          jobListings.restored,
+        ]) {
+          if (!have.contains(c.name)) await m.addColumn(jobListings, c);
         }
       }
     },

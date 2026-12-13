@@ -28,6 +28,7 @@ class _FakeRefresher extends Refresher {
     required String today,
     bool force = false,
     bool ai = false,
+    String? onlyPlan,
     Progress? onProgress,
   }) async {
     runs++;

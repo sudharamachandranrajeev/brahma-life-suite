@@ -53,6 +53,11 @@ const fetchDenied = [
   'linkedin.com',
   'indeed.*',
   'glassdoor.*',
+  // Job boards whose robots.txt or terms do not allow programs: links
+  // only (countries.dart portals), never read.
+  'bayt.com',
+  'gulftalent.com',
+  'naukri.com',
   // Social networks: an advert from one is shared or pasted into Udyoga,
   // never read by it (docs/sponsorship.md, the social advert check).
   'facebook.com',

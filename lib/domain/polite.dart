@@ -43,6 +43,78 @@ abstract final class PoliteKeys {
   static String seen(String use) => 'udyoga.polite.seen.$use';
 }
 
+/// Conditional requests: remembers each answer's ETag and Last-Modified,
+/// per [scope] and URL, and sends them back as If-None-Match and
+/// If-Modified-Since, so a site with nothing new answers 304 with no body.
+/// Only GETs; never to a site Udyoga does not read ([isFetchDenied]). The
+/// remembered validators last [keepFor], so a full read happens at least
+/// daily whatever the site says. Kept on this device.
+class ConditionalClient extends http.BaseClient {
+  ConditionalClient(this.inner, this.db, {this.scope = '', DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+  final http.Client inner;
+  final AppDatabase db;
+
+  /// Keeps two searches that send the same request apart (two plans asking
+  /// the same site), so one's 304 never hides the jobs from the other.
+  final String scope;
+  final DateTime Function() _clock;
+
+  static const key = 'udyoga.polite.validators';
+  static const keepFor = Duration(days: 1);
+
+  /// The most validators kept; the oldest go first.
+  static const most = 400;
+
+  static String _id(String scope, Uri uri) => _fnv('$scope|$uri');
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (isFetchDenied(request.url.host)) throw FetchDenied(request.url.host);
+    if (request.method != 'GET') return inner.send(request);
+    final id = _id(scope, request.url);
+    final had = obj(decodeObject(await db.localSetting(key) ?? '')[id]);
+    final at = DateTime.tryParse(str(had['at']));
+    if (at != null && _clock().difference(at) < keepFor) {
+      if (str(had['etag']).isNotEmpty) request.headers['if-none-match'] = str(had['etag']);
+      if (str(had['modified']).isNotEmpty) request.headers['if-modified-since'] = str(had['modified']);
+    }
+    final r = await inner.send(request);
+    if (r.statusCode == 200) {
+      final etag = r.headers['etag'] ?? '';
+      final modified = r.headers['last-modified'] ?? '';
+      if (etag.isNotEmpty || modified.isNotEmpty) {
+        await _remember(id, {'etag': etag, 'modified': modified, 'at': _clock().toIso8601String()});
+      }
+    }
+    return r;
+  }
+
+  Future<void> _remember(String id, Json v) async {
+    final all = {...decodeObject(await db.localSetting(key) ?? '')}..remove(id);
+    final kept = all.entries.toList()
+      ..sort((a, b) => str(obj(a.value)['at']).compareTo(str(obj(b.value)['at'])));
+    final out = <String, Object?>{
+      for (final e in kept.skip(kept.length >= most ? kept.length - most + 1 : 0)) e.key: e.value,
+      id: v,
+    };
+    await db.setLocalSetting(key, jsonEncode(out));
+  }
+
+  /// The inner client belongs to the caller.
+  @override
+  void close() {}
+}
+
+String _fnv(String s) {
+  var h = 0x811c9dc5;
+  for (final c in utf8.encode(s)) {
+    h ^= c;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16).padLeft(8, '0');
+}
+
 /// How many times [use] ran on [day], and records one more. Kept on this
 /// device; the day is local.
 class DailyCounter {

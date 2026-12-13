@@ -25,7 +25,7 @@ class SavedSearchesRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final searches = ref.watch(savedSearchesProvider).value ?? const <SavedSearch>[];
     if (searches.isEmpty) return const SizedBox.shrink();
-    final jobs = ref.watch(jobsProvider).value ?? const [];
+    final jobs = ref.watch(liveJobsProvider).value ?? const [];
     final p = ref.watch(profileProvider).value ?? const CandidateProfile();
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),

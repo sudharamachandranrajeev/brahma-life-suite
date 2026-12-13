@@ -37,7 +37,7 @@ class _Summary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = today();
-    final jobs = ref.watch(jobsProvider).value ?? const <Job>[];
+    final jobs = ref.watch(liveJobsProvider).value ?? const <Job>[];
     final apps = ref.watch(applicationsProvider).value ?? const <JobApplication>[];
     final leads = ref.watch(leadsProvider).value ?? const <Lead>[];
     bool due(String? followUp) => followUp != null && followUp.compareTo(now) <= 0;

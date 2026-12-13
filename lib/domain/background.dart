@@ -275,6 +275,7 @@ class HeadlessRefresh {
         added: report.added,
         due: announceDue ? due.length : 0,
         watched: [for (final h in report.siteHits) siteHitLine(h)],
+        urgent: urgentLines(report),
       );
       if (body != null && notify != null) {
         try {
@@ -301,7 +302,14 @@ class HeadlessRefresh {
   /// The notification's text, or null when there is nothing to say.
   /// [watched] names the site watch's new posts, which are among [added];
   /// the first few are listed by name, so the candidate sees them at once.
-  static String? alertText({required int added, required int due, List<String> watched = const []}) {
+  /// [urgent] names the immediate search plans with new matches ("3 on
+  /// Near home"), said first.
+  static String? alertText({
+    required int added,
+    required int due,
+    List<String> watched = const [],
+    List<String> urgent = const [],
+  }) {
     final parts = [
       if (added > 0) '$added new ${added == 1 ? 'job' : 'jobs'} to look at',
       if (due > 0) '$due ${due == 1 ? 'to-do is' : 'to-dos are'} due',
@@ -309,12 +317,19 @@ class HeadlessRefresh {
     if (parts.isEmpty) return null;
     const shown = 3;
     return [
+      if (urgent.isNotEmpty) 'New on your immediate plans: ${urgent.join('; ')}.',
       '${parts.join(' and ')}.',
       if (watched.isNotEmpty)
         'Your site watch found: ${watched.take(shown).join('; ')}'
             '${watched.length > shown ? ' and ${watched.length - shown} more' : ''}.',
     ].join(' ');
   }
+
+  /// "3 on Near home" for each immediate plan with new matches in [r].
+  static List<String> urgentLines(RefreshReport r) => [
+    for (final h in r.planHits)
+      if (h.plan.immediate) '${h.ids.length} on ${h.plan.name}',
+  ];
 
   /// "Admin Assistant Band 3 (Example Trust, closes 2026-12-01)".
   static String siteHitLine(SiteHit h) {

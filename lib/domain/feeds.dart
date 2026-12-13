@@ -101,6 +101,12 @@ class FeedException implements Exception {
   String toString() => message;
 }
 
+/// The site answered 304: nothing changed since the last read of the same
+/// request (see ConditionalClient in polite.dart). Not a failure.
+class NotModified extends FeedException {
+  NotModified() : super('no change since the last check');
+}
+
 String? _date(Object? v) {
   final s = str(v);
   if (s.isEmpty) return null;
@@ -113,6 +119,7 @@ Future<Object?> _getJson(http.Client client, Uri uri, {Map<String, String> heade
   final r = await client
       .get(uri, headers: {'accept': 'application/json', ...headers})
       .timeout(const Duration(seconds: 30));
+  if (r.statusCode == 304) throw NotModified();
   if (r.statusCode == 401 || r.statusCode == 403) throw FeedException('the key was rejected');
   if (r.statusCode != 200) throw FeedException('error ${r.statusCode}');
   try {
@@ -310,6 +317,11 @@ class NhsJobsFeed extends JobFeed {
         final r = await client
             .get(uri, headers: {'accept': 'application/xml'})
             .timeout(const Duration(seconds: 30));
+        // Nothing new on the first page: the later ones are the same too.
+        if (r.statusCode == 304) {
+          if (page == 1) throw NotModified();
+          break;
+        }
         if (r.statusCode != 200) throw FeedException('error ${r.statusCode}');
         final found = parse(utf8.decode(r.bodyBytes));
         out.addAll(found.where((p) => holdsWords(p.title, q.keep ?? [term])));

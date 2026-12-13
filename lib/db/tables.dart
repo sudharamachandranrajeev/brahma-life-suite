@@ -51,6 +51,25 @@ class JobListings extends Table with SyncedRow {
   /// The AI's assessment (FitAssessment), '' until asked.
   TextColumn get assessment => text().withDefault(const Constant(''))();
   TextColumn get notes => text().withDefault(const Constant(''))();
+
+  /// The search plans that found it, as a JSON list of plan ids ('' for
+  /// none yet). See domain/search_plans.dart.
+  TextColumn get plans => text().withDefault(const Constant(''))();
+
+  /// The day the advert was judged closed (yyyy-MM-dd); null while live.
+  /// An expired job moves to the archive and is never deleted for it.
+  TextColumn get expired => text().nullable()();
+
+  /// Why it expired: closed | dropped | gone | age | duplicate | manual
+  /// (domain/expiry.dart).
+  TextColumn get expiredWhy => text().withDefault(const Constant(''))();
+
+  /// The days the job page was opened, as a JSON list ('' for never).
+  TextColumn get viewed => text().withDefault(const Constant(''))();
+
+  /// The day the person brought it back from the archive; a closing date or
+  /// age limit does not archive it again after that.
+  TextColumn get restored => text().nullable()();
 }
 
 /// An application and where it stands.
