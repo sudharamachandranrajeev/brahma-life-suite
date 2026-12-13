@@ -8,6 +8,7 @@ import 'employer_finder.dart' show FinderAreas;
 import 'employers.dart';
 import 'json.dart';
 import 'profile.dart';
+import 'search_plans.dart';
 import 'site_watch.dart';
 import 'todos.dart';
 import 'work_rights.dart';
@@ -52,6 +53,16 @@ import 'work_rights.dart';
 /// {"targets": {"excludeAreas": ["Exampleshire"], "keyDates": [{"date": "2027-01-15", "what": "Course starts"}]}}
 /// ```
 ///
+/// `targets.plans` holds search plans (lib/domain/search_plans.dart): each
+/// with its own places, countries, commute limit and timing. Without it the
+/// targets above are the one default plan:
+///
+/// ```json
+/// {"targets": {"plans": [{"id": "near-home", "name": "Near home", "priority": "immediate",
+///   "places": ["Exampleton"], "commuteMinutes": 60, "radiusMiles": 25, "countries": ["GB"],
+///   "needsSponsorship": false, "flagSponsors": true, "roles": "profile", "everyMinutes": 30}]}}
+/// ```
+///
 /// Other keys are left alone.
 class CareerFileSettings {
   const CareerFileSettings({
@@ -71,7 +82,12 @@ class CareerFileSettings {
     this.siteWatches = const [],
     this.checkInTime,
     this.excludeAreas,
+    this.plans = const [],
   });
+
+  /// Search plans from `targets.plans`; empty when the file has none, and
+  /// then the targets are the default plan.
+  final List<SearchPlan> plans;
 
   /// The finder's default "Exclude areas", or null when the file does not
   /// say.
@@ -177,6 +193,12 @@ class CareerFileSettings {
         _ => null,
       },
       checkInTime: clockTime(str(obj(j['checkIn'])['time'])),
+      plans: [
+        for (final o in objs(t['plans']))
+          if (SearchPlan.fromJson(o, origin: PlanOrigin.file) case final p
+              when p.id.isNotEmpty && !p.isDefault)
+            p,
+      ],
     );
   }
 
@@ -260,8 +282,12 @@ class CareerFileResult {
     this.siteWatches = 0,
     this.checkIn = false,
     this.excludeAreas = false,
+    this.plans = 0,
   });
   final String path;
+
+  /// Search plans added, updated or removed.
+  final int plans;
 
   /// The finder's "Exclude areas" were set from the file.
   final bool excludeAreas;
@@ -348,6 +374,8 @@ class CareerFile {
     final todos = await book.importTodos(s.todos, today: today);
     final employers = await book.importWatchedEmployers(s.watchEmployers);
     final watches = await book.importSiteWatchRules(s.siteWatches);
+    // A file without plans removes the plans an earlier version of it had.
+    final plans = await book.importPlans(s.plans);
     // The check-in time is kept on this device; the reminders are
     // rescheduled when the app sees it change (check_in_reminder.dart).
     var checkIn = false;
@@ -370,6 +398,7 @@ class CareerFile {
       employers: employers,
       siteWatches: watches,
       checkIn: checkIn,
+      plans: plans,
     );
   }
 }
