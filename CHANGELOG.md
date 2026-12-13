@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Search plans: several job searches side by side, each with its own places, countries, titles, commute limit and commute table, visa needs, priority and timing. Plans come from the career file (`targets.plans`) or are added on the Jobs page, and sync to every device. Each plan shows its new matches and when it last ran and runs next; tap one to see only its jobs, or use **Search now**. Without plans, the old single search runs as before. Guide: [docs/search-plans.md](docs/search-plans.md).
+- Timely search: while the app is open, a due plan is searched within five minutes; immediate plans go first and raise a notification for new matches. Requests send back `ETag` and `If-Modified-Since`, so sites with nothing new answer briefly. Job cards show how long ago the job was posted. Bayt, GulfTalent and Naukri join Indeed and LinkedIn as links only, never fetched.
+- Archive of closed jobs: a job whose closing date passed, that its employer's board no longer lists, whose advert page has gone, or that is too old moves to the archive, with a note of what you did ("Closed 12 Dec. You saved it but did not apply."). Filter by category, plan and month, and restore a job. Archived jobs sync and are never deleted for closing, and applications stay on the board. Today shows how many jobs closed this week before you opened them. Database schema 21.
+
 ## 0.9.0 (2026-12-13)
 
 - UK sponsorship checks (only when your profile says you need sponsorship): a **Sponsorship route** card on UK jobs with the likely occupation code, the rules for it and the date they were checked, what the advert's sponsorship wording means (an offer, NHS standard wording, a refusal, UK-based only, or with conditions) and whether the pay meets the minimum. Guide: [docs/sponsorship.md](docs/sponsorship.md).
