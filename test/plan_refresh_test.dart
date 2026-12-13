@@ -22,10 +22,10 @@ const today = '2026-12-01';
 /// A job site that answers each place with made-up postings, and records
 /// what it was asked.
 class _Feed extends JobFeed {
-  _Feed(this.id, {this.countries = const {'GB', 'AE', 'IN'}, this.byPlace = const {}});
+  _Feed(this.id, {this.byPlace = const {}});
   @override
   final String id;
-  final Set<String> countries;
+  final countries = const {'GB', 'AE', 'IN'};
 
   /// Place: the locations of the postings it answers with.
   final Map<String, List<String>> byPlace;
