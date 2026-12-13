@@ -6,6 +6,7 @@ import '../app/navigation.dart';
 import '../app/explore_providers.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/expiry.dart';
 import '../domain/conversations.dart';
 import '../domain/employers.dart';
 import '../domain/evidence.dart' show captureNudgeDue;
@@ -15,6 +16,7 @@ import '../domain/profile.dart';
 import '../domain/visa_clock.dart';
 import 'applications_page.dart';
 import 'coach_page.dart';
+import 'archive_page.dart';
 import 'common.dart';
 import 'contacts_page.dart';
 import 'eligibility_view.dart';
@@ -78,7 +80,7 @@ class TodayPage extends ConsumerWidget {
     final hasAi = ref.watch(advisorProvider).value != null;
     // Jobs the user's exclusions rule out never show.
     final jobs = notExcluded(
-      ref.watch(jobsProvider).value ?? const <Job>[],
+      ref.watch(liveJobsProvider).value ?? const <Job>[],
       ref.watch(profileProvider).value,
     );
     final todos = todosIn(ref.watch(growthProvider).value ?? const <GrowthItem>[]);
@@ -533,6 +535,20 @@ class TodayPage extends ConsumerWidget {
                   ),
               ],
             ),
+          ),
+        if (expiredUntouchedThisWeek(ref.watch(jobArchiveProvider).value ?? const [], now) case final n
+            when n > 0)
+          ListTile(
+            key: const Key('today-expired-week'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.inventory_2_outlined),
+            title: Text(
+              '$n ${n == 1 ? 'job' : 'jobs'} closed this week before you looked at ${n == 1 ? 'it' : 'them'}',
+            ),
+            subtitle: const Text('See them in the archive, and check your search plans run often enough.'),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ArchivePage(category: ArchiveCategory.untouched))),
           ),
         SectionCard(
           title: 'Best new matches',

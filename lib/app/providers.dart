@@ -28,6 +28,7 @@ import '../domain/companion_book.dart';
 import '../domain/companion_service.dart';
 import '../domain/conversations.dart';
 import '../domain/employers.dart';
+import '../domain/expiry.dart';
 import '../domain/feeds.dart';
 import '../domain/gemini.dart';
 import '../domain/insights.dart';
@@ -147,6 +148,23 @@ final jobsProvider = _rows<$JobListingsTable, Job>(
   (db) => db.jobListings,
   orderBy: [(j) => OrderingTerm.desc(j.found), (j) => OrderingTerm.desc(j.fit)],
 );
+
+/// The jobs not in the archive (domain/expiry.dart), for the lists; an
+/// expired job already applied for stays, as the application goes on.
+/// Look a job up by id in [jobsProvider], which has them all.
+final liveJobsProvider = FutureProvider<List<Job>>((ref) async {
+  final all = await ref.watch(jobsProvider.future);
+  return [
+    for (final j in all)
+      if (j.expired == null || j.status == 'applied') j,
+  ];
+});
+
+/// The expired-job archive, newest first.
+final jobArchiveProvider = FutureProvider<List<ArchivedJob>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.jobArchive();
+});
 
 final applicationsProvider = _rows<$JobApplicationsTable, JobApplication>(
   (db) => db.jobApplications,
@@ -623,6 +641,7 @@ class RefreshController extends Notifier<RefreshState> {
             siteWatch: SiteWatch(s.db, client),
             recipes: () => recipeFetchFor(s.db, client),
             routes: RouteRefresh(client, s.db),
+            goneProbe: politeGoneProbe(PoliteFetcher(s.db, client)),
           ).run(
             today: today(),
             force: force,

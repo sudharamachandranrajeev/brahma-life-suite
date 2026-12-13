@@ -255,7 +255,9 @@ extension SavedSearchBook on CareerBook {
       SavedSearch.fromRow(r),
   ];
 
-  Future<List<Job>> _listedJobs() => (db.select(db.jobListings)..where((j) => j.deleted.not())).get();
+  Future<List<Job>> _listedJobs() => (db.select(
+    db.jobListings,
+  )..where((j) => j.deleted.not() & (j.expired.isNull() | j.status.equals('applied')))).get();
 
   CandidateProfile _stored(Map<String, Object?> j) => CandidateProfile.fromJson(j);
 

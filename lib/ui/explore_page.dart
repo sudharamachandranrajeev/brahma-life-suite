@@ -211,7 +211,7 @@ class CountryPage extends ConsumerWidget {
     final p = ref.watch(profileProvider).value ?? const CandidateProfile();
     final occupations = ref.watch(occupationsProvider).value ?? const <OccupationMatch>[];
     final uk = ref.watch(ukRulesProvider).value ?? shippedUkRules;
-    final jobs = (ref.watch(jobsProvider).value ?? const <Job>[])
+    final jobs = (ref.watch(liveJobsProvider).value ?? const <Job>[])
         .where((j) => j.country.toUpperCase() == code && j.status != 'dismissed')
         .take(6)
         .toList();

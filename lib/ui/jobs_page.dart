@@ -13,6 +13,7 @@ import '../domain/pipeline.dart';
 import '../domain/profile.dart';
 import '../domain/saved_searches.dart';
 import '../domain/search_plans.dart';
+import 'archive_page.dart';
 import 'common.dart';
 import 'eligibility_view.dart';
 import 'employers_page.dart';
@@ -159,6 +160,14 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                   onSelected: (v) => setState(() => byFit = v),
                 ),
               ),
+              ActionChip(
+                key: const Key('jobs-archive'),
+                avatar: const Icon(Icons.inventory_2_outlined, size: 18),
+                label: const Text('Archive'),
+                tooltip: 'Jobs whose adverts have closed',
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ArchivePage())),
+              ),
               FilterChip(
                 key: const Key('jobs-new-entrant'),
                 label: const Text('New entrant (£33,400+)'),
@@ -181,7 +190,7 @@ class _JobsPageState extends ConsumerState<JobsPage> {
           ),
           const SizedBox(height: 12),
           AsyncList(
-            ref.watch(jobsProvider),
+            ref.watch(liveJobsProvider),
             builder: (everything) {
               final q = search.text.trim().toLowerCase();
               // The user's exclusions are a hard rule: those jobs never show.

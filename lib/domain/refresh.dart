@@ -23,6 +23,7 @@ import 'saved_searches.dart';
 import 'search_plans.dart';
 import 'site_watch.dart';
 import 'sponsors.dart';
+import 'expiry.dart';
 
 /// A new post the site watch found, for the report and the notification.
 typedef SiteHit = ({String title, String employer, String? closing, List<String> rules});
@@ -63,6 +64,9 @@ class RefreshReport {
   /// Boards read in full this run, for the archive (domain/expiry.dart).
   final complete = <CompleteList>[];
 
+  /// Jobs moved to the archive this run.
+  int expired = 0;
+
   String get summary => [
     if (added > 0) '$added new ${added == 1 ? 'job' : 'jobs'}' else 'No new jobs',
     if (siteHits.isNotEmpty) '${siteHits.length} from your site watch',
@@ -70,6 +74,7 @@ class RefreshReport {
     if (mapRefreshed) 'career map updated',
     if (routesRead) 'route tables updated',
     if (ghosted > 0) '$ghosted marked no reply',
+    if (expired > 0) '$expired closed and archived',
     if (problems.isNotEmpty) 'problems: ${problems.join('; ')}',
   ].join(' · ');
 }
@@ -124,10 +129,16 @@ class Refresher {
     this.routes,
     this.leaseOnly = false,
     this.feeds,
+    this.goneProbe,
   });
   final CareerBook book;
   final http.Client client;
   final Advisor? advisor;
+
+  /// Checks a few saved jobs' advert pages for the archive each refresh
+  /// (domain/expiry.dart); null checks none. The closing-date, age and
+  /// dropped-from-board signals run either way.
+  final GoneProbe? goneProbe;
 
   /// This device's keychain, for the USAJOBS and Jooble keys; null: none.
   final SecretStore? secrets;
@@ -302,6 +313,17 @@ class Refresher {
       if (added.isNotEmpty && advisor != null && await _routine() != 'off') {
         await _triage(p, added, report);
       }
+    }
+
+    try {
+      report.expired = (await book.expireJobs(
+        today: today,
+        complete: report.complete,
+        probe: goneProbe,
+        now: now,
+      )).expired;
+    } on Object catch (e) {
+      report.problems.add('Archive: ${describeError(e)}');
     }
 
     if (sponsors != null && [...p.searchCountries, for (final pl in plans) ...pl.countries].contains('GB')) {

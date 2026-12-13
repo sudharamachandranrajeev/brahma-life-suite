@@ -23,7 +23,7 @@ class EmployersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final watched = ref.watch(watchedEmployersProvider).value ?? const <WatchedEmployer>[];
-    final jobs = ref.watch(jobsProvider).value ?? const <Job>[];
+    final jobs = ref.watch(liveJobsProvider).value ?? const <Job>[];
     return PageScaffold(
       title: 'Employers you watch',
       actions: [
