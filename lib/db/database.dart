@@ -34,6 +34,7 @@ part 'database.g.dart';
     CareerProcesses,
     BridgeStudyPlans,
     BridgeStudyProgress,
+    BridgeWorkLog,
     CareerFileDocs,
     CareerSavedSearches,
     CareerRoleInsights,
@@ -81,6 +82,7 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_processes',
     'bridge_study_plans',
     'bridge_study_progress',
+    'bridge_work_log',
     'career_file_docs',
     'career_saved_searches',
     'career_role_insights',
@@ -91,7 +93,7 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
   ];
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -279,6 +281,17 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
             .get();
         for (final c in [postcodePoints.districtCode, postcodePoints.censusArea]) {
           if (!have.contains(c.name)) await m.addColumn(postcodePoints, c);
+        }
+      }
+      if (from < 20) {
+        // Sachiva's work log (read only) and what a story imported from it
+        // looked like. Only what is not there yet, so it can run again.
+        await m.createTable(bridgeWorkLog);
+        final have = await customSelect('PRAGMA table_info(career_stories)')
+            .map((r) => r.read<String>('name'))
+            .get();
+        if (!have.contains(careerStories.imported.name)) {
+          await m.addColumn(careerStories, careerStories.imported);
         }
       }
     },

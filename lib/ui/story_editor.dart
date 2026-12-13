@@ -15,6 +15,7 @@ import '../db/database.dart';
 import '../domain/companion.dart';
 import '../domain/companion_book.dart';
 import '../domain/evidence.dart';
+import '../domain/work_log.dart';
 import 'common.dart';
 
 /// Opens the story [s] to edit, or a new one when null. A new story can
@@ -55,6 +56,16 @@ Future<bool> editStory(
     title: s == null ? 'Capture a story' : 'Story',
     action: s == null || !s.confirmed ? 'Save as checked' : 'Save',
     fields: (setState) => [
+      if (s != null && (importedOf(s)?.questions ?? const <String>[]).isNotEmpty) ...[
+        Text('Sachiva asks', style: Theme.of(context).textTheme.labelLarge),
+        for (final q in importedOf(s)!.questions) Text('• $q'),
+        const SizedBox(height: 8),
+      ],
+      if (s != null && s.source == sachivaSource && !s.confirmed)
+        const Text(
+          'A draft from your Sachiva work log. Where it says "we", say what you did yourself. Saving marks it '
+          'checked, and only then does it count for readiness.',
+        ),
       Field(titleField, 'Title', autofocus: s == null),
       Field(
         happenedField,

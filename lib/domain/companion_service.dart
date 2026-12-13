@@ -11,6 +11,7 @@ import 'documents.dart';
 import 'evidence.dart';
 import 'interview_book.dart';
 import 'json.dart';
+import 'work_log.dart';
 
 /// What a folder scan did.
 class ScanReport {
@@ -221,9 +222,11 @@ class Companion {
     final existing = await book.checkIn(day);
     if (existing != null) return existing;
     final counts = await book.storyCounts();
-    final weakest = weakestCompetency({
-      for (final e in counts.entries) e.key: e.value.confirmed + e.value.drafts,
-    }, day: day);
+    final per = {for (final e in counts.entries) e.key: e.value.confirmed + e.value.drafts};
+    // What Sachiva logged today is not asked about again: only what it
+    // leaves out.
+    final logged = loggedOn((await book.currentWorkLog()).log, day);
+    final weakest = weakestCompetency(per, day: day, skip: {for (final e in logged) ...e.competencies});
     final criterion = leastEvidencedCriterion(
       roleFrameworks(await book.roleProfileRows()),
       await book.stories(),
@@ -237,6 +240,8 @@ class Companion {
         ? followUp
         : criterion != null
         ? criterionCheckInQuestion(promptLine(criterion))
+        : logged.isNotEmpty
+        ? checkInFromLog(logged, per, day: day)
         : checkInQuestions[weakest]!;
     final ai = advisor;
     if (ai != null) {
@@ -249,6 +254,7 @@ class Companion {
               if (c.entry.isNotEmpty) '${c.day}: ${c.prompt} → ${c.entry}',
           ],
           followUp: followUp,
+          logged: [for (final e in logged) e.text],
         );
         if (q.isNotEmpty) question = q;
       } catch (_) {

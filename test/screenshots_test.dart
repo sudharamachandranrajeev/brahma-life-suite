@@ -227,6 +227,14 @@ void main() {
     ),
   );
 
+  // The Coach with Sachiva's work log: today's entries above the check-in,
+  // the Sachiva story as a draft, CV lines and milestones.
+  testWidgets(
+    'work log screenshots',
+    skip: out == null,
+    (tester) => pageShots(tester, 'worklog', seedWorkLog, [(390, 3000), (1400, 2400)], ['Coach']),
+  );
+
   // The people pages and Today with replies waiting and someone to keep in
   // touch with.
   testWidgets(

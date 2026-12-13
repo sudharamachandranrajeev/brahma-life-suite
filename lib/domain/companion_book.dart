@@ -240,9 +240,14 @@ extension CompanionBook on CareerBook {
       decodeList(s.competencies).whereType<String>().where(competencyNames.containsKey).toList();
 
   /// Stories per competency: confirmed, and drafts awaiting the candidate.
-  Future<Map<String, ({int confirmed, int drafts})>> storyCounts() async {
+  Future<Map<String, ({int confirmed, int drafts})>> storyCounts() async => tally(await stories());
+
+  /// Stories per competency. A draft from another app (Sachiva) does not
+  /// count until the candidate confirms it.
+  static Map<String, ({int confirmed, int drafts})> tally(Iterable<Story> stories) {
     final counts = <String, ({int confirmed, int drafts})>{};
-    for (final s in await stories()) {
+    for (final s in stories) {
+      if (!s.confirmed && s.source == 'sachiva') continue;
       for (final c in competenciesOf(s)) {
         final n = counts[c] ?? (confirmed: 0, drafts: 0);
         counts[c] = s.confirmed

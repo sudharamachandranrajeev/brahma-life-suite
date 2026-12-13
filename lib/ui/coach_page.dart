@@ -14,6 +14,7 @@ import '../domain/companion_book.dart';
 import '../domain/evidence.dart';
 import '../domain/json.dart';
 import '../domain/vidya_link.dart';
+import '../domain/work_log.dart';
 import 'common.dart';
 import 'story_editor.dart';
 
@@ -59,6 +60,7 @@ class CoachPage extends ConsumerWidget {
         _Readiness(stories),
         EvidenceCoverage(stories),
         _StoryBank(stories),
+        const _WorkLogCard(),
         const _Documents(),
         const _VidyaCard(),
         if (journal.any((c) => c.entry.isNotEmpty))
@@ -164,30 +166,53 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       wins: ref.watch(growthProvider).value ?? const [],
       today: today(),
     );
+    final log = ref.watch(workLogProvider).value?.log;
+    final logged = log == null ? const <WorkLogEntry>[] : loggedOn(log, today());
+    final fromSachiva = logged.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Logged in Sachiva today', style: Theme.of(context).textTheme.labelLarge),
+                for (final e in logged) Text('• ${e.text}'),
+              ],
+            ),
+          );
     return SectionCard(
       title: "Today's check-in",
       trailing: settings == null ? null : Text('Every day at ${settings.time}'),
       child: c == null
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
-                  icon: busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.wb_twilight_outlined),
-                  label: const Text('How was your day?'),
-                  onPressed: busy ? null : _start,
+                ?fromSachiva,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    icon: busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wb_twilight_outlined),
+                    label: Text(logged.isEmpty ? 'How was your day?' : 'Anything the log leaves out?'),
+                    onPressed: busy ? null : _start,
+                  ),
                 ),
-                if (nudge) CaptureStoryNudge(onTap: () => captureHandled(context, ref)),
+                if (nudge)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: CaptureStoryNudge(onTap: () => captureHandled(context, ref)),
+                  ),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                ?fromSachiva,
                 Text(c.prompt, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
                 Field(
@@ -305,16 +330,7 @@ class _Readiness extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final counts = <String, ({int confirmed, int drafts})>{};
-    for (final s in stories) {
-      for (final c in CompanionBook.competenciesOf(s)) {
-        final n = counts[c] ?? (confirmed: 0, drafts: 0);
-        counts[c] = s.confirmed
-            ? (confirmed: n.confirmed + 1, drafts: n.drafts)
-            : (confirmed: n.confirmed, drafts: n.drafts + 1);
-      }
-    }
-    final ready = readiness(counts);
+    final ready = readiness(CompanionBook.tally(stories));
     final history = ref.watch(readinessHistoryProvider).value ?? const {};
     final trend = readinessTrend(history, ready, day: today());
     String change(int n) => n > 0 ? '+$n' : '$n';
@@ -404,6 +420,12 @@ class _StoryBank extends ConsumerWidget {
                         if ((s.happened ?? '').isNotEmpty) niceDate(s.happened!),
                         if (tagsOf(s).isNotEmpty) '${tagsOf(s).length} standards',
                         if (s.source == 'practice') 'From practice',
+                        if (s.source == sachivaSource)
+                          (importedOf(s)?.gone ?? false)
+                              ? 'From Sachiva, no longer in Sachiva'
+                              : 'From Sachiva',
+                        if (!s.confirmed && (importedOf(s)?.questions.length ?? 0) > 0)
+                          '${importedOf(s)!.questions.length} to answer',
                         if (decodeList(s.criteria).isNotEmpty)
                           'Evidenced: ${strs(decodeList(s.criteria)).join('; ')}',
                         if (usedInLines(uses, s.id) case final u when u.isNotEmpty) 'Used in: ${u.first}',
@@ -483,6 +505,140 @@ class _EvidenceCoverageState extends ConsumerState<EvidenceCoverage> {
         ],
       ),
     );
+  }
+}
+
+/// Sachiva's work log: where it comes from, CV lines from its totals and
+/// its best milestones. Nothing is added to the profile by itself.
+class _WorkLogCard extends ConsumerWidget {
+  const _WorkLogCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(workLogProvider).value;
+    final profile = ref.watch(profileProvider).value;
+    final have = {for (final a in profile?.achievements ?? const <String>[]) a.toLowerCase().trim()};
+    final log = now?.log ?? const WorkLog();
+    final bullets = cvBullets(log);
+    final milestones = topAchievements(log);
+    final drafts = (ref.watch(storiesProvider).value ?? const <Story>[])
+        .where((s) => s.source == sachivaSource && !s.confirmed)
+        .length;
+    final theme = Theme.of(context);
+
+    Widget line(String text) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(text),
+      trailing: Wrap(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.content_copy),
+            tooltip: 'Copy',
+            onPressed: () => copyText(context, text),
+          ),
+          have.contains(text.toLowerCase())
+              ? const IconButton(icon: Icon(Icons.check), tooltip: 'On your profile', onPressed: null)
+              : IconButton(
+                  icon: const Icon(Icons.playlist_add),
+                  tooltip: 'Add to my profile',
+                  onPressed: () async {
+                    final added = await ref.mutate((s) => s.book.addAchievement(text));
+                    if (context.mounted) {
+                      showMessage(
+                        context,
+                        added ? 'Added to your achievements.' : 'Already on your profile.',
+                      );
+                    }
+                  },
+                ),
+        ],
+      ),
+    );
+
+    return SectionCard(
+      title: 'From your Sachiva work log',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(switch (now?.origin) {
+            WorkLogOrigin.file => 'From the file you picked, as of ${niceDate(log.asOf)}.',
+            WorkLogOrigin.sync => 'From Sachiva through sync, as of ${niceDate(log.asOf)}.',
+            _ =>
+              'In Sachiva, share your work log with Udyoga, then pick the file sachiva-work-log.json here. When '
+                  'both apps sync with the same account, it arrives by itself. Its interview stories come into '
+                  'your story bank as drafts to check.',
+          }),
+          if ((now?.unreadVersion ?? 0) > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Sachiva sent a newer kind of work log (version ${now!.unreadVersion}). Update Udyoga to read it; '
+                'until then the last one it could read is used.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          if (drafts > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '$drafts ${drafts == 1 ? 'story' : 'stories'} from Sachiva to check in Your stories. They count '
+                'for readiness once you check them.',
+              ),
+            ),
+          if (bullets.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('CV lines from your totals', style: theme.textTheme.titleSmall),
+            for (final b in bullets) line(b.text),
+          ],
+          if (milestones.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Milestones', style: theme.textTheme.titleSmall),
+            for (final a in milestones) line(a.title),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text("Read Sachiva's work log"),
+                onPressed: () => _pick(context, ref),
+              ),
+              if (now?.origin == WorkLogOrigin.file)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('Stop reading the file'),
+                  onPressed: () => ref.mutate((s) => s.book.setWorkLogPath(null)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<void> _pick(BuildContext context, WidgetRef ref) async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: "Sachiva's work log (sachiva-work-log.json)",
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    final path = picked.isEmpty ? null : picked.first.path;
+    if (path == null) return;
+    final r = await ref.mutate((s) async {
+      await s.book.setWorkLogPath(path);
+      return s.book.refreshWorkLog(today: today());
+    });
+    if (!context.mounted) return;
+    showMessage(context, switch (r.file) {
+      WorkLogFileRead.read =>
+        'Read. ${r.stories.added} new ${r.stories.added == 1 ? 'story' : 'stories'} to check, '
+            '${r.stories.updated} updated.',
+      WorkLogFileRead.newerVersion => 'This work log is from a newer Sachiva. Update Udyoga to read it.',
+      WorkLogFileRead.missing => 'Could not open that file.',
+      _ => 'That file is not a Sachiva work log.',
+    });
   }
 }
 

@@ -549,9 +549,15 @@ class CareerStories extends Table with SyncedRow {
   /// Competency ids (domain/companion.dart), JSON list.
   TextColumn get competencies => text().withDefault(const Constant('[]'))();
 
-  /// checkin | document | practice | manual
+  /// checkin | document | practice | manual | sachiva
   TextColumn get source => text().withDefault(const Constant('manual'))();
   TextColumn get sourceId => text().nullable()();
+
+  /// For a story imported from another app (Sachiva), what the import wrote,
+  /// as JSON: `sha` (of the story as imported, so a later import can tell
+  /// whether the candidate changed it), `gone` (no longer in the other
+  /// app) and `questions` (what the draft still needs). '' otherwise.
+  TextColumn get imported => text().withDefault(const Constant(''))();
 
   /// The role criteria a practice answer evidenced, JSON list of text.
   TextColumn get criteria => text().withDefault(const Constant('[]'))();
@@ -596,6 +602,11 @@ class BridgeStudyPlans extends Table with SyncedRow, StudyPlanColumns {}
 
 @DataClassName('StudyProgressRow')
 class BridgeStudyProgress extends Table with SyncedRow, StudyProgressColumns {}
+
+/// Shared by Sachiva (see brahma_core's bridges.dart): its work log, one row
+/// ([WorkLog.rowId]). Sachiva writes it; Udyoga only reads it.
+@DataClassName('WorkLogRow')
+class BridgeWorkLog extends Table with SyncedRow, WorkLogColumns {}
 
 /// The app-relevant files of the candidate's career file folder, as the
 /// device that reads the folder last saw them, so devices without the

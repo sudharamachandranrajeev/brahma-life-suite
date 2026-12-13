@@ -42,6 +42,7 @@ Story _story(
   result: '',
   competencies: jsonEncode(competencies),
   source: 'manual',
+  imported: '',
   criteria: jsonEncode(criteria),
   confirmed: confirmed,
   added: added,

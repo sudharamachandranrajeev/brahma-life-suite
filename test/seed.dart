@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:brahma_core/brahma_core.dart' show addDays, isoDate, newId;
 import 'package:drift/drift.dart' show Value;
@@ -15,6 +16,7 @@ import 'package:udyoga/domain/mail_sync.dart';
 import 'package:udyoga/domain/pay.dart';
 import 'package:udyoga/domain/pipeline.dart';
 import 'package:udyoga/domain/post_plan.dart';
+import 'package:udyoga/domain/work_log.dart';
 
 import 'support.dart';
 
@@ -739,4 +741,25 @@ Future<void> seedSocial(CareerBook book) async {
         'and let the ward champions lead.',
   );
   await book.addPost(channel: 'bluesky', at: at(4, '12:00'), topic: 'Digital nursing meet-up in Exampleton');
+}
+
+/// [seedBook] plus Sachiva's work log arriving by sync (the synthetic
+/// fixture), with its last entry moved to today so the check-in shows it,
+/// and its story imported as a draft.
+Future<void> seedWorkLog(CareerBook book) async {
+  await seedBook(book);
+  final j = jsonDecode(File('test/fixtures/work-log-v1.json').readAsStringSync()) as Map<String, Object?>;
+  final entries = j['entries']! as List;
+  (entries.last as Map)['day'] = isoDate(DateTime.now());
+  await book.db
+      .into(book.db.bridgeWorkLog)
+      .insertOnConflictUpdate(
+        BridgeWorkLogCompanion.insert(
+          id: 'sachiva.worklog',
+          source: 'sachiva',
+          log: jsonEncode(j),
+          updated: '2026-11-30T09:00:00Z',
+        ),
+      );
+  await book.refreshWorkLog(today: isoDate(DateTime.now()));
 }

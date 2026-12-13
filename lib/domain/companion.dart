@@ -266,9 +266,11 @@ const checkInQuestions = <String, String>{
 };
 
 /// The competency with the fewest stories, ties broken by the day so the
-/// question changes daily.
-String weakestCompetency(Map<String, int> storiesPer, {required String day}) {
-  final order = competencyNames.keys.toList();
+/// question changes daily. Competencies in [skip] (already shown today) are
+/// passed over unless that leaves none.
+String weakestCompetency(Map<String, int> storiesPer, {required String day, Set<String> skip = const {}}) {
+  final left = competencyNames.keys.where((c) => !skip.contains(c)).toList();
+  final order = left.isEmpty ? competencyNames.keys.toList() : left;
   final seed = day.codeUnits.fold(0, (a, b) => a + b) % order.length;
   final rotated = [...order.skip(seed), ...order.take(seed)];
   rotated.sort((a, b) => (storiesPer[a] ?? 0).compareTo(storiesPer[b] ?? 0));

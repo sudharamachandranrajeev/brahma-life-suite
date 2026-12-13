@@ -8756,6 +8756,16 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _importedMeta = const VerificationMeta('imported');
+  @override
+  late final GeneratedColumn<String> imported = GeneratedColumn<String>(
+    'imported',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _criteriaMeta = const VerificationMeta('criteria');
   @override
   late final GeneratedColumn<String> criteria = GeneratedColumn<String>(
@@ -8818,6 +8828,7 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     competencies,
     source,
     sourceId,
+    imported,
     criteria,
     confirmed,
     added,
@@ -8873,6 +8884,9 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     if (data.containsKey('source_id')) {
       context.handle(_sourceIdMeta, sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta));
     }
+    if (data.containsKey('imported')) {
+      context.handle(_importedMeta, imported.isAcceptableOrUnknown(data['imported']!, _importedMeta));
+    }
     if (data.containsKey('criteria')) {
       context.handle(_criteriaMeta, criteria.isAcceptableOrUnknown(data['criteria']!, _criteriaMeta));
     }
@@ -8913,6 +8927,7 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
       )!,
       source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
       sourceId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source_id']),
+      imported: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}imported'])!,
       criteria: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}criteria'])!,
       confirmed: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}confirmed'])!,
       added: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added'])!,
@@ -8940,9 +8955,15 @@ class Story extends DataClass implements Insertable<Story> {
   /// Competency ids (domain/companion.dart), JSON list.
   final String competencies;
 
-  /// checkin | document | practice | manual
+  /// checkin | document | practice | manual | sachiva
   final String source;
   final String? sourceId;
+
+  /// For a story imported from another app (Sachiva), what the import wrote,
+  /// as JSON: `sha` (of the story as imported, so a later import can tell
+  /// whether the candidate changed it), `gone` (no longer in the other
+  /// app) and `questions` (what the draft still needs). '' otherwise.
+  final String imported;
 
   /// The role criteria a practice answer evidenced, JSON list of text.
   final String criteria;
@@ -8971,6 +8992,7 @@ class Story extends DataClass implements Insertable<Story> {
     required this.competencies,
     required this.source,
     this.sourceId,
+    required this.imported,
     required this.criteria,
     required this.confirmed,
     required this.added,
@@ -8993,6 +9015,7 @@ class Story extends DataClass implements Insertable<Story> {
     if (!nullToAbsent || sourceId != null) {
       map['source_id'] = Variable<String>(sourceId);
     }
+    map['imported'] = Variable<String>(imported);
     map['criteria'] = Variable<String>(criteria);
     map['confirmed'] = Variable<bool>(confirmed);
     map['added'] = Variable<String>(added);
@@ -9016,6 +9039,7 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: Value(competencies),
       source: Value(source),
       sourceId: sourceId == null && nullToAbsent ? const Value.absent() : Value(sourceId),
+      imported: Value(imported),
       criteria: Value(criteria),
       confirmed: Value(confirmed),
       added: Value(added),
@@ -9038,6 +9062,7 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: serializer.fromJson<String>(json['competencies']),
       source: serializer.fromJson<String>(json['source']),
       sourceId: serializer.fromJson<String?>(json['sourceId']),
+      imported: serializer.fromJson<String>(json['imported']),
       criteria: serializer.fromJson<String>(json['criteria']),
       confirmed: serializer.fromJson<bool>(json['confirmed']),
       added: serializer.fromJson<String>(json['added']),
@@ -9060,6 +9085,7 @@ class Story extends DataClass implements Insertable<Story> {
       'competencies': serializer.toJson<String>(competencies),
       'source': serializer.toJson<String>(source),
       'sourceId': serializer.toJson<String?>(sourceId),
+      'imported': serializer.toJson<String>(imported),
       'criteria': serializer.toJson<String>(criteria),
       'confirmed': serializer.toJson<bool>(confirmed),
       'added': serializer.toJson<String>(added),
@@ -9080,6 +9106,7 @@ class Story extends DataClass implements Insertable<Story> {
     String? competencies,
     String? source,
     Value<String?> sourceId = const Value.absent(),
+    String? imported,
     String? criteria,
     bool? confirmed,
     String? added,
@@ -9097,6 +9124,7 @@ class Story extends DataClass implements Insertable<Story> {
     competencies: competencies ?? this.competencies,
     source: source ?? this.source,
     sourceId: sourceId.present ? sourceId.value : this.sourceId,
+    imported: imported ?? this.imported,
     criteria: criteria ?? this.criteria,
     confirmed: confirmed ?? this.confirmed,
     added: added ?? this.added,
@@ -9116,6 +9144,7 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: data.competencies.present ? data.competencies.value : this.competencies,
       source: data.source.present ? data.source.value : this.source,
       sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      imported: data.imported.present ? data.imported.value : this.imported,
       criteria: data.criteria.present ? data.criteria.value : this.criteria,
       confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
       added: data.added.present ? data.added.value : this.added,
@@ -9138,6 +9167,7 @@ class Story extends DataClass implements Insertable<Story> {
           ..write('competencies: $competencies, ')
           ..write('source: $source, ')
           ..write('sourceId: $sourceId, ')
+          ..write('imported: $imported, ')
           ..write('criteria: $criteria, ')
           ..write('confirmed: $confirmed, ')
           ..write('added: $added, ')
@@ -9160,6 +9190,7 @@ class Story extends DataClass implements Insertable<Story> {
     competencies,
     source,
     sourceId,
+    imported,
     criteria,
     confirmed,
     added,
@@ -9181,6 +9212,7 @@ class Story extends DataClass implements Insertable<Story> {
           other.competencies == this.competencies &&
           other.source == this.source &&
           other.sourceId == this.sourceId &&
+          other.imported == this.imported &&
           other.criteria == this.criteria &&
           other.confirmed == this.confirmed &&
           other.added == this.added &&
@@ -9200,6 +9232,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
   final Value<String> competencies;
   final Value<String> source;
   final Value<String?> sourceId;
+  final Value<String> imported;
   final Value<String> criteria;
   final Value<bool> confirmed;
   final Value<String> added;
@@ -9218,6 +9251,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     this.competencies = const Value.absent(),
     this.source = const Value.absent(),
     this.sourceId = const Value.absent(),
+    this.imported = const Value.absent(),
     this.criteria = const Value.absent(),
     this.confirmed = const Value.absent(),
     this.added = const Value.absent(),
@@ -9237,6 +9271,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     this.competencies = const Value.absent(),
     this.source = const Value.absent(),
     this.sourceId = const Value.absent(),
+    this.imported = const Value.absent(),
     this.criteria = const Value.absent(),
     this.confirmed = const Value.absent(),
     required String added,
@@ -9258,6 +9293,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     Expression<String>? competencies,
     Expression<String>? source,
     Expression<String>? sourceId,
+    Expression<String>? imported,
     Expression<String>? criteria,
     Expression<bool>? confirmed,
     Expression<String>? added,
@@ -9277,6 +9313,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
       if (competencies != null) 'competencies': competencies,
       if (source != null) 'source': source,
       if (sourceId != null) 'source_id': sourceId,
+      if (imported != null) 'imported': imported,
       if (criteria != null) 'criteria': criteria,
       if (confirmed != null) 'confirmed': confirmed,
       if (added != null) 'added': added,
@@ -9298,6 +9335,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     Value<String>? competencies,
     Value<String>? source,
     Value<String?>? sourceId,
+    Value<String>? imported,
     Value<String>? criteria,
     Value<bool>? confirmed,
     Value<String>? added,
@@ -9317,6 +9355,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
       competencies: competencies ?? this.competencies,
       source: source ?? this.source,
       sourceId: sourceId ?? this.sourceId,
+      imported: imported ?? this.imported,
       criteria: criteria ?? this.criteria,
       confirmed: confirmed ?? this.confirmed,
       added: added ?? this.added,
@@ -9362,6 +9401,9 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     if (sourceId.present) {
       map['source_id'] = Variable<String>(sourceId.value);
     }
+    if (imported.present) {
+      map['imported'] = Variable<String>(imported.value);
+    }
     if (criteria.present) {
       map['criteria'] = Variable<String>(criteria.value);
     }
@@ -9397,6 +9439,7 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
           ..write('competencies: $competencies, ')
           ..write('source: $source, ')
           ..write('sourceId: $sourceId, ')
+          ..write('imported: $imported, ')
           ..write('criteria: $criteria, ')
           ..write('confirmed: $confirmed, ')
           ..write('added: $added, ')
@@ -14672,6 +14715,361 @@ class BridgeStudyProgressCompanion extends UpdateCompanion<StudyProgressRow> {
           ..write('deleted: $deleted, ')
           ..write('planUpdated: $planUpdated, ')
           ..write('progress: $progress, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BridgeWorkLogTable extends BridgeWorkLog with TableInfo<$BridgeWorkLogTable, WorkLogRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BridgeWorkLogTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _logMeta = const VerificationMeta('log');
+  @override
+  late final GeneratedColumn<String> log = GeneratedColumn<String>(
+    'log',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, hlc, deleted, source, log, updated];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bridge_work_log';
+  @override
+  VerificationContext validateIntegrity(Insertable<WorkLogRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta, source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('log')) {
+      context.handle(_logMeta, log.isAcceptableOrUnknown(data['log']!, _logMeta));
+    } else if (isInserting) {
+      context.missing(_logMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WorkLogRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WorkLogRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      log: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}log'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $BridgeWorkLogTable createAlias(String alias) {
+    return $BridgeWorkLogTable(attachedDatabase, alias);
+  }
+}
+
+class WorkLogRow extends DataClass implements Insertable<WorkLogRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// The app that wrote it, as its identity id (`sachiva`).
+  final String source;
+
+  /// The log, as work-log JSON (version 1), already pseudonymised and masked.
+  final String log;
+
+  /// When it was last written (UTC, ISO 8601). Tells the reader it changed.
+  final String updated;
+  const WorkLogRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.source,
+    required this.log,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['source'] = Variable<String>(source);
+    map['log'] = Variable<String>(log);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  BridgeWorkLogCompanion toCompanion(bool nullToAbsent) {
+    return BridgeWorkLogCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      source: Value(source),
+      log: Value(log),
+      updated: Value(updated),
+    );
+  }
+
+  factory WorkLogRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WorkLogRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      source: serializer.fromJson<String>(json['source']),
+      log: serializer.fromJson<String>(json['log']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'source': serializer.toJson<String>(source),
+      'log': serializer.toJson<String>(log),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  WorkLogRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? source,
+    String? log,
+    String? updated,
+  }) => WorkLogRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    source: source ?? this.source,
+    log: log ?? this.log,
+    updated: updated ?? this.updated,
+  );
+  WorkLogRow copyWithCompanion(BridgeWorkLogCompanion data) {
+    return WorkLogRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      source: data.source.present ? data.source.value : this.source,
+      log: data.log.present ? data.log.value : this.log,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WorkLogRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('source: $source, ')
+          ..write('log: $log, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, hlc, deleted, source, log, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WorkLogRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.source == this.source &&
+          other.log == this.log &&
+          other.updated == this.updated);
+}
+
+class BridgeWorkLogCompanion extends UpdateCompanion<WorkLogRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> source;
+  final Value<String> log;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const BridgeWorkLogCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.source = const Value.absent(),
+    this.log = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BridgeWorkLogCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String source,
+    required String log,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       source = Value(source),
+       log = Value(log),
+       updated = Value(updated);
+  static Insertable<WorkLogRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? source,
+    Expression<String>? log,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (source != null) 'source': source,
+      if (log != null) 'log': log,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BridgeWorkLogCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? source,
+    Value<String>? log,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return BridgeWorkLogCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      source: source ?? this.source,
+      log: log ?? this.log,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (log.present) {
+      map['log'] = Variable<String>(log.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BridgeWorkLogCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('source: $source, ')
+          ..write('log: $log, ')
           ..write('updated: $updated, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -20595,6 +20993,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CareerProcessesTable careerProcesses = $CareerProcessesTable(this);
   late final $BridgeStudyPlansTable bridgeStudyPlans = $BridgeStudyPlansTable(this);
   late final $BridgeStudyProgressTable bridgeStudyProgress = $BridgeStudyProgressTable(this);
+  late final $BridgeWorkLogTable bridgeWorkLog = $BridgeWorkLogTable(this);
   late final $CareerFileDocsTable careerFileDocs = $CareerFileDocsTable(this);
   late final $CareerSavedSearchesTable careerSavedSearches = $CareerSavedSearchesTable(this);
   late final $CareerRoleInsightsTable careerRoleInsights = $CareerRoleInsightsTable(this);
@@ -20637,6 +21036,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     careerProcesses,
     bridgeStudyPlans,
     bridgeStudyProgress,
+    bridgeWorkLog,
     careerFileDocs,
     careerSavedSearches,
     careerRoleInsights,
@@ -24544,6 +24944,7 @@ typedef $$CareerStoriesTableCreateCompanionBuilder = CareerStoriesCompanion Func
   Value<String> competencies,
   Value<String> source,
   Value<String?> sourceId,
+  Value<String> imported,
   Value<String> criteria,
   Value<bool> confirmed,
   required String added,
@@ -24563,6 +24964,7 @@ typedef $$CareerStoriesTableUpdateCompanionBuilder = CareerStoriesCompanion Func
   Value<String> competencies,
   Value<String> source,
   Value<String?> sourceId,
+  Value<String> imported,
   Value<String> criteria,
   Value<bool> confirmed,
   Value<String> added,
@@ -24611,6 +25013,9 @@ class $$CareerStoriesTableFilterComposer extends Composer<_$AppDatabase, $Career
 
   ColumnFilters<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get criteria =>
       $composableBuilder(column: $table.criteria, builder: (column) => ColumnFilters(column));
@@ -24669,6 +25074,9 @@ class $$CareerStoriesTableOrderingComposer extends Composer<_$AppDatabase, $Care
   ColumnOrderings<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get criteria =>
       $composableBuilder(column: $table.criteria, builder: (column) => ColumnOrderings(column));
 
@@ -24722,6 +25130,9 @@ class $$CareerStoriesTableAnnotationComposer extends Composer<_$AppDatabase, $Ca
   GeneratedColumn<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => column);
 
+  GeneratedColumn<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => column);
+
   GeneratedColumn<String> get criteria =>
       $composableBuilder(column: $table.criteria, builder: (column) => column);
 
@@ -24772,6 +25183,7 @@ class $$CareerStoriesTableTableManager
                 Value<String> competencies = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> sourceId = const Value.absent(),
+                Value<String> imported = const Value.absent(),
                 Value<String> criteria = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 Value<String> added = const Value.absent(),
@@ -24790,6 +25202,7 @@ class $$CareerStoriesTableTableManager
                 competencies: competencies,
                 source: source,
                 sourceId: sourceId,
+                imported: imported,
                 criteria: criteria,
                 confirmed: confirmed,
                 added: added,
@@ -24810,6 +25223,7 @@ class $$CareerStoriesTableTableManager
                 Value<String> competencies = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> sourceId = const Value.absent(),
+                Value<String> imported = const Value.absent(),
                 Value<String> criteria = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 required String added,
@@ -24828,6 +25242,7 @@ class $$CareerStoriesTableTableManager
                 competencies: competencies,
                 source: source,
                 sourceId: sourceId,
+                imported: imported,
                 criteria: criteria,
                 confirmed: confirmed,
                 added: added,
@@ -27313,6 +27728,189 @@ typedef $$BridgeStudyProgressTableProcessedTableManager =
       $$BridgeStudyProgressTableUpdateCompanionBuilder,
       (StudyProgressRow, BaseReferences<_$AppDatabase, $BridgeStudyProgressTable, StudyProgressRow>),
       StudyProgressRow,
+      PrefetchHooks Function()
+    >;
+typedef $$BridgeWorkLogTableCreateCompanionBuilder = BridgeWorkLogCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String source,
+  required String log,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$BridgeWorkLogTableUpdateCompanionBuilder = BridgeWorkLogCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> source,
+  Value<String> log,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$BridgeWorkLogTableFilterComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get log =>
+      $composableBuilder(column: $table.log, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$BridgeWorkLogTableOrderingComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get log =>
+      $composableBuilder(column: $table.log, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BridgeWorkLogTableAnnotationComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get log => $composableBuilder(column: $table.log, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$BridgeWorkLogTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BridgeWorkLogTable,
+          WorkLogRow,
+          $$BridgeWorkLogTableFilterComposer,
+          $$BridgeWorkLogTableOrderingComposer,
+          $$BridgeWorkLogTableAnnotationComposer,
+          $$BridgeWorkLogTableCreateCompanionBuilder,
+          $$BridgeWorkLogTableUpdateCompanionBuilder,
+          (WorkLogRow, BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>),
+          WorkLogRow,
+          PrefetchHooks Function()
+        > {
+  $$BridgeWorkLogTableTableManager(_$AppDatabase db, $BridgeWorkLogTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$BridgeWorkLogTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$BridgeWorkLogTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$BridgeWorkLogTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> log = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BridgeWorkLogCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                source: source,
+                log: log,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String source,
+                required String log,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => BridgeWorkLogCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                source: source,
+                log: log,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BridgeWorkLogTable, WorkLogRow>(table),
+                  BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BridgeWorkLogTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BridgeWorkLogTable,
+      WorkLogRow,
+      $$BridgeWorkLogTableFilterComposer,
+      $$BridgeWorkLogTableOrderingComposer,
+      $$BridgeWorkLogTableAnnotationComposer,
+      $$BridgeWorkLogTableCreateCompanionBuilder,
+      $$BridgeWorkLogTableUpdateCompanionBuilder,
+      (WorkLogRow, BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>),
+      WorkLogRow,
       PrefetchHooks Function()
     >;
 typedef $$CareerFileDocsTableCreateCompanionBuilder = CareerFileDocsCompanion Function({
@@ -30092,6 +30690,8 @@ class $AppDatabaseManager {
       $$BridgeStudyPlansTableTableManager(_db, _db.bridgeStudyPlans);
   $$BridgeStudyProgressTableTableManager get bridgeStudyProgress =>
       $$BridgeStudyProgressTableTableManager(_db, _db.bridgeStudyProgress);
+  $$BridgeWorkLogTableTableManager get bridgeWorkLog =>
+      $$BridgeWorkLogTableTableManager(_db, _db.bridgeWorkLog);
   $$CareerFileDocsTableTableManager get careerFileDocs =>
       $$CareerFileDocsTableTableManager(_db, _db.careerFileDocs);
   $$CareerSavedSearchesTableTableManager get careerSavedSearches =>

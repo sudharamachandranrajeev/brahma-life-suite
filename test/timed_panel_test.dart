@@ -22,6 +22,7 @@ Story _story(String id, String title, List<String> competencies, {bool confirmed
   result: '',
   competencies: jsonEncode(competencies),
   source: 'manual',
+  imported: '',
   criteria: '[]',
   confirmed: confirmed,
   added: '2026-11-01',

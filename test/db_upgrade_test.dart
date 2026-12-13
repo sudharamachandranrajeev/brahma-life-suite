@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 19;
+const latest = 20;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -40,6 +40,7 @@ const latest = 19;
       db.careerEmployerStances.actualTableName,
       db.careerSocialLeads.actualTableName,
     ],
+    20: [db.bridgeWorkLog.actualTableName],
   },
   columns: {
     4: {
@@ -86,6 +87,9 @@ const latest = 19;
         db.postcodePoints.districtCode.name,
         db.postcodePoints.censusArea.name,
       ],
+    },
+    20: {
+      db.careerStories.actualTableName: [db.careerStories.imported.name],
     },
   },
 );

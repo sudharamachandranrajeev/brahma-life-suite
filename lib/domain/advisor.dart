@@ -709,6 +709,7 @@ Then the overall score, what was strong, what to improve (most important first; 
     required String weakest,
     required List<String> recent,
     String followUp = '',
+    List<String> logged = const [],
   }) async {
     final r = await ai.ask(
       system: _system(p),
@@ -717,14 +718,18 @@ Then the overall score, what was strong, what to improve (most important first; 
         _text(
           '<recent_check_ins>\n${recent.join('\n')}\n</recent_check_ins>\n'
           '<least_evidence>${promptLine(competencyNames[weakest] ?? weakest)}</least_evidence>'
-          '${followUp.isEmpty ? '' : '\n<follow_up_from_yesterday>$followUp</follow_up_from_yesterday>'}',
+          '${followUp.isEmpty ? '' : '\n<follow_up_from_yesterday>$followUp</follow_up_from_yesterday>'}'
+          '${logged.isEmpty ? '' : '\n<logged_today>\n${logged.map(promptLine).join('\n')}\n</logged_today>'}',
         ),
         _text(
           'Write the one question to ask the candidate at the end of their working day. It should be quick to '
           'answer in a few sentences, about their real day at work, and draw out an example the candidate could '
           'use at interview for their target roles: prefer yesterday\'s follow-up if there is one, otherwise the '
           'competency or person-specification criterion with least evidence. Plain words, second person, one '
-          'question only, no preamble.',
+          'question only, no preamble.'
+          '${logged.isEmpty ? '' : ' The candidate already logged today\'s work (logged_today), so do not ask '
+                    'what they did at work today. Ask only about what the log leaves out: the result, who it '
+                    'helped, how they did it, or a competency it does not show.'}',
         ),
       ],
       schema: object({'question': string()}),
