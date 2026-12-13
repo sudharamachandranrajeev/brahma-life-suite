@@ -12,7 +12,6 @@
 - General CV (Profile): for no job in particular, opened by an optional career narrative in your own words, skills that carry across roles first, and an optional right-to-work line. It replaces "CV from profile".
 - Every CV now saves as a PDF of real text as well as Word and plain text, and on Android shares as PDF or Word through the share sheet.
 - Find a job (GOV.UK) now opens jobs.service.gov.uk.
-
 - Coach reads Sachiva's work log: its stories arrive as drafts in the story bank (counted for readiness only once you check them), CV lines, and a daily check-in that asks only what the log leaves out. Database schema 20.
 ## 0.8.0 (2026-12-02)
 
