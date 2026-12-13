@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-13)
 
 - Search plans: several job searches side by side, each with its own places, countries, titles, commute limit and commute table, visa needs, priority and timing. Plans come from the career file (`targets.plans`) or are added on the Jobs page, and sync to every device. Each plan shows its new matches and when it last ran and runs next; tap one to see only its jobs, or use **Search now**. Without plans, the old single search runs as before. Guide: [docs/search-plans.md](docs/search-plans.md).
 - Timely search: while the app is open, a due plan is searched within five minutes; immediate plans go first and raise a notification for new matches. Requests send back `ETag` and `If-Modified-Since`, so sites with nothing new answer briefly. Job cards show how long ago the job was posted. Bayt, GulfTalent and Naukri join Indeed and LinkedIn as links only, never fetched.
