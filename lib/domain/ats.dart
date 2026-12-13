@@ -303,6 +303,7 @@ class AtsClient {
                 ? client.get(uri, headers: headers)
                 : client.post(uri, headers: {...headers, 'content-type': 'application/json'}, body: post))
             .timeout(const Duration(seconds: 30));
+    if (r.statusCode == 304) throw NotModified();
     if (r.statusCode == 404) throw FeedException('no such board');
     if (r.statusCode != 200) throw FeedException('error ${r.statusCode}');
     try {
@@ -356,6 +357,30 @@ class AtsClient {
       employer: employer,
     ),
   };
+
+  /// The source name the board's postings carry.
+  static String sourceOf(AtsBoard b) => b.kind.name;
+
+  /// True when one read of [b] that gave [count] jobs is the whole board:
+  /// Greenhouse, Lever and Ashby send every job; SmartRecruiters and Workday
+  /// send a page (100 and 20), so only a short page is the whole board.
+  static bool isComplete(AtsBoard b, int count) => switch (b.kind) {
+    AtsKind.greenhouse || AtsKind.lever || AtsKind.ashby => true,
+    AtsKind.smartrecruiters => count < 100,
+    AtsKind.workday => count < 20,
+  };
+
+  /// Workday's "postedOn" ("Posted Today", "Posted Yesterday", "Posted 3
+  /// Days Ago", "Posted 30+ Days Ago") as a day before [today]; null for
+  /// anything else, and for "30+" (the true age is unknown).
+  static String? workdayPosted(String text, {required DateTime today}) {
+    final t = text.trim().toLowerCase();
+    String day(int back) => today.subtract(Duration(days: back)).toIso8601String().substring(0, 10);
+    if (t == 'posted today') return day(0);
+    if (t == 'posted yesterday') return day(1);
+    final m = RegExp(r'^posted (\d+) days? ago$').firstMatch(t);
+    return m == null ? null : day(int.parse(m[1]!));
+  }
 
   static String? _day(Object? v) {
     final s = str(v);
@@ -444,7 +469,12 @@ class AtsClient {
         ),
   ];
 
-  static List<Posting> parseWorkday(Json body, {required AtsBoard board, required String employer}) => [
+  static List<Posting> parseWorkday(
+    Json body, {
+    required AtsBoard board,
+    required String employer,
+    DateTime? today,
+  }) => [
     for (final j in objs(body['jobPostings']))
       if (str(j['title']).isNotEmpty)
         Posting(
@@ -455,14 +485,32 @@ class AtsClient {
           location: str(j['locationsText']),
           remote: str(j['remoteType']).toLowerCase() == 'remote',
           url: 'https://${board.host}/${board.site}${str(j['externalPath'])}',
+          posted: workdayPosted(str(j['postedOn']), today: today ?? DateTime.now()),
         ),
   ];
+}
+
+/// A board read in full: every open job on it, by source id, so a job no
+/// longer there can be told apart from one the search did not reach
+/// (domain/expiry.dart).
+class CompleteList {
+  const CompleteList({required this.source, required this.employer, required this.ids});
+
+  /// The job source ('greenhouse', 'lever', ...) and the employer.
+  final String source, employer;
+  final Set<String> ids;
+
+  /// Where the count of the last full read is kept on this device.
+  String get countKey => 'udyoga.expiry.count.$source.${employer.toLowerCase()}';
 }
 
 /// What one employer-watch run found.
 class WatchResult {
   final postings = <Posting>[];
   final problems = <String>[];
+
+  /// The boards read in full this run.
+  final complete = <CompleteList>[];
 
   /// Sources asked, and how many failed.
   var asked = 0, failed = 0;
@@ -493,7 +541,11 @@ class EmployerWatch {
   Future<WatchResult> run(CandidateProfile p, List<WatchedEmployer> watched) async {
     final out = WatchResult();
     if (watched.isEmpty) return out;
-    final ats = AtsClient(client);
+    // Boards that answer 304 when nothing changed cost almost nothing; the
+    // scope changes with the search terms, so new terms read in full.
+    final ats = AtsClient(
+      ConditionalClient(client, book.db, scope: 'watch|${p.searchTerms.join(',')}', clock: _clock),
+    );
     bool wanted(WatchedEmployer e, Posting j) {
       final terms = e.keywords.isNotEmpty ? e.keywords : p.searchTerms;
       return terms.isEmpty || mentionsAny('${j.title} ${j.description}', terms);
@@ -539,7 +591,19 @@ class EmployerWatch {
             }
           }
           out.asked++;
-          out.postings.addAll((await ats.jobs(board, employer: e.name)).where((j) => wanted(e, j)));
+          final all = await ats.jobs(board, employer: e.name);
+          out.postings.addAll(all.where((j) => wanted(e, j)));
+          if (AtsClient.isComplete(board, all.length)) {
+            out.complete.add(
+              CompleteList(
+                source: AtsClient.sourceOf(board),
+                employer: e.name,
+                ids: {for (final j in all) j.sourceId},
+              ),
+            );
+          }
+        } on NotModified {
+          // The board has not changed since the last read.
         } on Object catch (x) {
           out.failed++;
           out.problems.add('${e.name}: ${feedProblem(x)}');

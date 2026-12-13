@@ -24,6 +24,7 @@ import 'pipeline.dart';
 import 'profile.dart';
 import 'resume.dart';
 import 'saved_searches.dart';
+import 'search_plans.dart' show withPlan;
 import 'subscription.dart';
 import 'vidya_link.dart';
 import 'work_rights.dart';
@@ -79,6 +80,9 @@ abstract final class PrefKeys {
 /// Device-only settings (local_settings).
 abstract final class LocalKeys {
   static const feedsChecked = 'udyoga.feeds.checked';
+
+  /// When the employer and site watches and the recipes last answered.
+  static const extrasChecked = 'udyoga.extras.checked';
   static const aiChecked = 'udyoga.ai.checked';
 
   /// Spend this month: {"month": "2026-10", "dollars": 1.23}.
@@ -484,120 +488,160 @@ class CareerBook {
   /// added, nor is the same job from another board, matched on [jobKey]
   /// and the closing date (the saved copy keeps its own link). Returns the
   /// ids of the new ones.
-  Future<List<String>> importPostings(List<Posting> postings, CandidateProfile p, {required String today}) =>
-      db.transaction(() async {
-        final existing = await db.select(db.jobListings).get();
-        final bySource = {for (final j in existing) '${j.source}:${j.sourceId}': j};
-        final byUrl = {
-          for (final j in existing)
-            if (j.url.isNotEmpty) j.url: j,
-        };
-        final byName = {
-          for (final j in existing)
-            if (j.company.isNotEmpty) _key(j.title, j.company): j,
-        };
-        // The same job from another board, written a little differently.
-        final byJob = <String, List<Job>>{};
-        void addJob(Job j) {
-          final k = jobKey(title: j.title, company: j.company, location: j.location);
-          if (k.isNotEmpty) byJob.putIfAbsent(k, () => []).add(j);
-        }
+  ///
+  /// With [plan], every job the postings name (new, known or the copy from
+  /// another board) is tagged with that search plan; and a job archived only
+  /// because its source had dropped it comes back when the source lists it
+  /// again.
+  Future<List<String>> importPostings(
+    List<Posting> postings,
+    CandidateProfile p, {
+    required String today,
+    String? plan,
+  }) => db.transaction(() async {
+    final existing = await db.select(db.jobListings).get();
+    final bySource = {for (final j in existing) '${j.source}:${j.sourceId}': j};
+    final byUrl = {
+      for (final j in existing)
+        if (j.url.isNotEmpty) j.url: j,
+    };
+    final byName = {
+      for (final j in existing)
+        if (j.company.isNotEmpty) _key(j.title, j.company): j,
+    };
+    // The same job from another board, written a little differently.
+    final byJob = <String, List<Job>>{};
+    void addJob(Job j) {
+      final k = jobKey(title: j.title, company: j.company, location: j.location);
+      if (k.isNotEmpty) byJob.putIfAbsent(k, () => []).add(j);
+    }
 
-        existing.forEach(addJob);
-        final added = <String>[];
-        for (final post in postings) {
-          if (post.title.isEmpty) continue;
-          var match =
-              bySource['${post.source}:${post.sourceId}'] ??
-              (post.url.isEmpty ? null : byUrl[post.url]) ??
-              (post.company.isEmpty ? null : byName[_key(post.title, post.company)]);
-          // A deleted job stays deleted, unless the user adds it again by hand.
-          if (match != null && match.deleted && post.source == 'manual') match = null;
-          if (match != null && (match.deleted || match.status == 'dismissed')) continue;
-          // Already saved from another board: skipped, so it is not on the
-          // list twice. (A deleted one added again by hand is let through.)
-          if (match == null) {
-            final k = jobKey(title: post.title, company: post.company, location: post.location);
-            final twin = byJob[k]?.where(
-              (j) =>
-                  (j.closing == null || post.closing == null || j.closing == post.closing) &&
-                  !(j.deleted && post.source == 'manual'),
-            );
-            if (twin != null && twin.isNotEmpty) continue;
+    existing.forEach(addJob);
+    final added = <String>[];
+    // The plans column of each job written in this batch.
+    final planned = <String, String>{};
+    String plansOf(Job j) => planned[j.id] ?? j.plans;
+    String? tagged(Job j) => plan == null ? null : withPlan(plansOf(j), plan);
+    Future<void> tagOnly(Job j) async {
+      final next = tagged(j);
+      if (next == null) return;
+      planned[j.id] = next;
+      await save(db.jobListings, j.copyWith(plans: next), j.id);
+    }
+
+    for (final post in postings) {
+      if (post.title.isEmpty) continue;
+      var match =
+          bySource['${post.source}:${post.sourceId}'] ??
+          (post.url.isEmpty ? null : byUrl[post.url]) ??
+          (post.company.isEmpty ? null : byName[_key(post.title, post.company)]);
+      // A deleted job stays deleted, unless the user adds it again by hand.
+      if (match != null && match.deleted && post.source == 'manual') match = null;
+      if (match != null && (match.deleted || match.status == 'dismissed')) continue;
+      // Already saved from another board: skipped, so it is not on the
+      // list twice. (A deleted one added again by hand is let through.)
+      if (match == null) {
+        final k = jobKey(title: post.title, company: post.company, location: post.location);
+        final twin = byJob[k]?.where(
+          (j) =>
+              (j.closing == null || post.closing == null || j.closing == post.closing) &&
+              !(j.deleted && post.source == 'manual'),
+        );
+        if (twin != null && twin.isNotEmpty) {
+          for (final t in twin.where((t) => !t.deleted && t.status != 'dismissed')) {
+            await tagOnly(t);
           }
-          if (match == null &&
-              excludedBy(p.targets.exclusions, title: post.title, company: post.company) != null) {
-            continue;
-          }
-          final id = match?.id ?? newId();
-          final facts = JobFacts(
-            title: post.title,
-            description: post.description.length >= (match?.description.length ?? 0)
-                ? post.description
-                : match!.description,
-            company: post.company.isNotEmpty ? post.company : match?.company ?? '',
-            location: post.location.isNotEmpty ? post.location : match?.location ?? '',
-            country: post.country.isNotEmpty ? post.country : match?.country ?? '',
-            remote: post.remote || (match?.remote ?? false),
-            salaryMin: post.salaryMin ?? match?.salaryMin,
-            salaryMax: post.salaryMax ?? match?.salaryMax,
-            currency: post.currency.isNotEmpty ? post.currency : match?.currency ?? '',
-            salaryText: post.salaryText.isNotEmpty ? post.salaryText : match?.salaryText ?? '',
-          );
-          final url = post.url.isNotEmpty ? post.url : match?.url ?? '';
-          final posted = post.posted ?? match?.posted;
-          final closing = post.closing ?? match?.closing;
-          final fit = match == null || match.fitBy == 'local' ? localFit(p, facts, today: today) : match.fit;
-          if (match != null &&
-              match.title == facts.title &&
-              match.company == facts.company &&
-              match.location == facts.location &&
-              match.country == facts.country &&
-              match.remote == facts.remote &&
-              match.salaryMin == facts.salaryMin &&
-              match.salaryMax == facts.salaryMax &&
-              match.currency == facts.currency &&
-              match.salaryText == facts.salaryText &&
-              match.url == url &&
-              match.description == facts.description &&
-              match.posted == posted &&
-              match.closing == closing &&
-              match.fit == fit) {
-            continue;
-          }
-          final row = JobListingsCompanion(
-            id: Value(id),
-            title: Value(facts.title),
-            company: Value(facts.company),
-            location: Value(facts.location),
-            country: Value(facts.country),
-            remote: Value(facts.remote),
-            salaryMin: Value(facts.salaryMin),
-            salaryMax: Value(facts.salaryMax),
-            currency: Value(facts.currency),
-            salaryText: Value(facts.salaryText),
-            url: Value(url),
-            description: Value(facts.description),
-            posted: Value(posted),
-            closing: Value(closing),
-            source: Value(match?.source ?? post.source),
-            sourceId: Value(match?.sourceId ?? post.sourceId),
-            found: Value(match?.found ?? today),
-            fit: Value(fit),
-            fitBy: Value(match?.fitBy ?? 'local'),
-          );
-          await save(db.jobListings, row, id);
-          if (match == null) {
-            added.add(id);
-            final saved = await job(id);
-            bySource['${post.source}:${post.sourceId}'] = saved;
-            if (post.url.isNotEmpty) byUrl[post.url] = saved;
-            if (post.company.isNotEmpty) byName[_key(post.title, post.company)] = saved;
-            addJob(saved);
-          }
+          continue;
         }
-        return added;
-      });
+      }
+      if (match == null &&
+          excludedBy(p.targets.exclusions, title: post.title, company: post.company) != null) {
+        continue;
+      }
+      final id = match?.id ?? newId();
+      final facts = JobFacts(
+        title: post.title,
+        description: post.description.length >= (match?.description.length ?? 0)
+            ? post.description
+            : match!.description,
+        company: post.company.isNotEmpty ? post.company : match?.company ?? '',
+        location: post.location.isNotEmpty ? post.location : match?.location ?? '',
+        country: post.country.isNotEmpty ? post.country : match?.country ?? '',
+        remote: post.remote || (match?.remote ?? false),
+        salaryMin: post.salaryMin ?? match?.salaryMin,
+        salaryMax: post.salaryMax ?? match?.salaryMax,
+        currency: post.currency.isNotEmpty ? post.currency : match?.currency ?? '',
+        salaryText: post.salaryText.isNotEmpty ? post.salaryText : match?.salaryText ?? '',
+      );
+      final url = post.url.isNotEmpty ? post.url : match?.url ?? '';
+      final posted = post.posted ?? match?.posted;
+      final closing = post.closing ?? match?.closing;
+      final fit = match == null || match.fitBy == 'local' ? localFit(p, facts, today: today) : match.fit;
+      // Listed again by the source that had dropped it, and still open.
+      final revive =
+          match != null &&
+          match.expired != null &&
+          match.expiredWhy == 'dropped' &&
+          (closing == null || closing.compareTo(today) >= 0);
+      final plans = match == null
+          ? (plan == null ? '' : jsonEncode([plan]))
+          : (tagged(match) ?? plansOf(match));
+      if (match != null &&
+          !revive &&
+          plans == plansOf(match) &&
+          match.title == facts.title &&
+          match.company == facts.company &&
+          match.location == facts.location &&
+          match.country == facts.country &&
+          match.remote == facts.remote &&
+          match.salaryMin == facts.salaryMin &&
+          match.salaryMax == facts.salaryMax &&
+          match.currency == facts.currency &&
+          match.salaryText == facts.salaryText &&
+          match.url == url &&
+          match.description == facts.description &&
+          match.posted == posted &&
+          match.closing == closing &&
+          match.fit == fit) {
+        continue;
+      }
+      final row = JobListingsCompanion(
+        id: Value(id),
+        title: Value(facts.title),
+        company: Value(facts.company),
+        location: Value(facts.location),
+        country: Value(facts.country),
+        remote: Value(facts.remote),
+        salaryMin: Value(facts.salaryMin),
+        salaryMax: Value(facts.salaryMax),
+        currency: Value(facts.currency),
+        salaryText: Value(facts.salaryText),
+        url: Value(url),
+        description: Value(facts.description),
+        posted: Value(posted),
+        closing: Value(closing),
+        source: Value(match?.source ?? post.source),
+        sourceId: Value(match?.sourceId ?? post.sourceId),
+        found: Value(match?.found ?? today),
+        fit: Value(fit),
+        fitBy: Value(match?.fitBy ?? 'local'),
+        plans: Value(plans),
+        expired: revive ? const Value(null) : const Value.absent(),
+        expiredWhy: revive ? const Value('') : const Value.absent(),
+      );
+      planned[id] = plans;
+      await save(db.jobListings, row, id);
+      if (match == null) {
+        added.add(id);
+        final saved = await job(id);
+        bySource['${post.source}:${post.sourceId}'] = saved;
+        if (post.url.isNotEmpty) byUrl[post.url] = saved;
+        if (post.company.isNotEmpty) byName[_key(post.title, post.company)] = saved;
+        addJob(saved);
+      }
+    }
+    return added;
+  });
 
   /// What the quick match reads from a saved job.
   static JobFacts factsOf(Job j) => JobFacts(
