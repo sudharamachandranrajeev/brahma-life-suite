@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-13)
 
 - UK sponsorship checks (only when your profile says you need sponsorship): a **Sponsorship route** card on UK jobs with the likely occupation code, the rules for it and the date they were checked, what the advert's sponsorship wording means (an offer, NHS standard wording, a refusal, UK-based only, or with conditions) and whether the pay meets the minimum. Guide: [docs/sponsorship.md](docs/sponsorship.md).
 - Employer checks for care jobs: the sponsor register with its A or B rating, a note when a saved employer may have lost its licence, and optional CQC registration (a 25 MB download, Wi-Fi only on phones) and Companies House (your own key).
@@ -13,6 +13,7 @@
 - Every CV now saves as a PDF of real text as well as Word and plain text, and on Android shares as PDF or Word through the share sheet.
 - Find a job (GOV.UK) now opens jobs.service.gov.uk.
 
+- Coach reads Sachiva's work log: its stories arrive as drafts in the story bank (counted for readiness only once you check them), CV lines, and a daily check-in that asks only what the log leaves out. Database schema 20.
 ## 0.8.0 (2026-12-02)
 
 - Career file: `"checkIn": {"time": "18:30"}` in `settings/udyoga.json` now sets the daily check-in time on each device the file is applied on, and the reminders move to the new time. A time that is not a real 24-hour HH:MM time is ignored.
