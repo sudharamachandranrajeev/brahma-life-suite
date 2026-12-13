@@ -43,6 +43,7 @@ import '../domain/refresh.dart';
 import '../domain/route_refresh.dart';
 import '../domain/role_insight.dart';
 import '../domain/saved_searches.dart';
+import '../domain/search_plans.dart';
 import '../domain/companies_house.dart';
 import '../domain/cqc.dart';
 import '../domain/employer_finder.dart';
@@ -62,6 +63,7 @@ import '../domain/work_log.dart';
 import '../ui/hints.dart';
 import 'mail_alerts.dart';
 import 'security_checks.dart';
+import 'background.dart' show platformNotify;
 import 'session.dart';
 
 /// The open session; main() overrides this before the first frame.
@@ -593,7 +595,8 @@ class RefreshController extends Notifier<RefreshState> {
   @override
   RefreshState build() => const RefreshState();
 
-  Future<RefreshReport?> run({bool force = false, bool ai = false}) async {
+  /// [plan] runs just that search plan now ("Search now").
+  Future<RefreshReport?> run({bool force = false, bool ai = false, String? plan}) async {
     if (state.running) return null;
     state = RefreshState(running: true, status: 'Starting…', last: state.last);
     // The background refresh may be running in another process.
@@ -624,6 +627,7 @@ class RefreshController extends Notifier<RefreshState> {
             today: today(),
             force: force,
             ai: ai,
+            onlyPlan: plan,
             onProgress: (m) {
               lock?.renew().ignore();
               state = RefreshState(running: true, status: m, last: state.last);
@@ -631,6 +635,12 @@ class RefreshController extends Notifier<RefreshState> {
           );
       state = RefreshState(last: report);
       ref.read(revisionProvider.notifier).bump();
+      // New matches on an immediate plan are announced at once.
+      final urgent = HeadlessRefresh.urgentLines(report);
+      final notify = ref.read(jobAlertProvider);
+      if (urgent.isNotEmpty && notify != null) {
+        await notify('Udyoga', 'New on your immediate plans: ${urgent.join('; ')}.').catchError((_) {});
+      }
       return report;
     } catch (e) {
       state = RefreshState(status: describeError(e), last: state.last);
@@ -642,6 +652,37 @@ class RefreshController extends Notifier<RefreshState> {
 }
 
 final refreshProvider = NotifierProvider<RefreshController, RefreshState>(RefreshController.new);
+
+/// Shows a notification for new matches on immediate plans while the app
+/// is open: the shade on Android, notify-send on Linux, a toast on Windows;
+/// null in tests and where there is none.
+final jobAlertProvider = Provider<Notify?>(
+  (ref) => Platform.environment.containsKey('FLUTTER_TEST') ? null : platformNotify(),
+);
+
+/// The search plans in force (lib/domain/search_plans.dart).
+final searchPlansProvider = FutureProvider<List<SearchPlan>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.searchPlans();
+});
+
+/// Each plan's last run, by plan id.
+final planRunsProvider = FutureProvider<Map<String, PlanRun>>((ref) async {
+  final book = ref.watch(sessionProvider).book;
+  final plans = await ref.watch(searchPlansProvider.future);
+  return {for (final p in plans) p.id: await book.planRun(p.id)};
+});
+
+/// True when a search plan is due on this device now (the app is open, so
+/// the open-app floor applies).
+Future<bool> anyPlanDue(CareerBook book, {DateTime? now}) async {
+  final at = now ?? DateTime.now();
+  for (final p in await book.searchPlans()) {
+    if (p.isDefault) continue;
+    if ((await book.planRun(p.id)).dueFor(p, at)) return true;
+  }
+  return false;
+}
 
 /// The lock shared with the background refresh, or null where there is no
 /// app folder (tests).
@@ -889,6 +930,9 @@ final documentScanProvider = NotifierProvider<DocumentScanController, String>(Do
 /// while the app is open; each run does only what is due. The document
 /// scan first runs a minute after start, so it does not slow the start.
 /// Read once at start-up.
+/// How often the open app looks for a search plan that is due.
+const planTick = Duration(minutes: 5);
+
 final refreshTickerProvider = Provider<void>((ref) {
   void scanDocuments() => ref.read(documentScanProvider.notifier).run().ignore();
   // Sachiva's work log: the picked file when it changed, or a newer synced
@@ -924,6 +968,18 @@ final refreshTickerProvider = Provider<void>((ref) {
   ref.onDispose(firstScan.cancel);
   final timer = Timer.periodic(const Duration(hours: 1), (_) => tick());
   ref.onDispose(timer.cancel);
+  // Search plans on a short clock: every few minutes, a refresh when a plan
+  // is due (each plan's own timing decides; nothing else is fetched early).
+  final plans = Timer.periodic(planTick, (_) async {
+    try {
+      if (await anyPlanDue(ref.read(sessionProvider).book)) {
+        await ref.read(refreshProvider.notifier).run();
+      }
+    } on Object {
+      // The hourly tick and the Jobs page show what went wrong.
+    }
+  });
+  ref.onDispose(plans.cancel);
 
   // The career file from sync: after the screens reload (a sync that
   // brought changes, or a write), apply what arrived. Debounced, and a

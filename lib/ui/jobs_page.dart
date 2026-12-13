@@ -12,6 +12,7 @@ import '../domain/listing_check.dart';
 import '../domain/pipeline.dart';
 import '../domain/profile.dart';
 import '../domain/saved_searches.dart';
+import '../domain/search_plans.dart';
 import 'common.dart';
 import 'eligibility_view.dart';
 import 'employers_page.dart';
@@ -20,6 +21,7 @@ import 'kit/kit.dart';
 import 'look.dart';
 import 'role_search_view.dart';
 import 'saved_searches_view.dart';
+import 'search_plans_view.dart';
 import 'site_page.dart';
 
 class JobsPage extends ConsumerStatefulWidget {
@@ -35,6 +37,9 @@ class _JobsPageState extends ConsumerState<JobsPage> {
 
   /// Only jobs that fit the new-entrant track (domain/new_entrant.dart).
   var newEntrant = false;
+
+  /// The search plan whose jobs are shown, or null for all.
+  String? plan;
   final search = TextEditingController();
 
   /// The search box asks the job sites for a role, rather than filtering
@@ -125,6 +130,7 @@ class _JobsPageState extends ConsumerState<JobsPage> {
             onSelectionChanged: (s) => setState(() => siteSearch = s.first),
           ),
         ),
+        if (!siteSearch) SearchPlansSection(selected: plan, onSelect: (id) => setState(() => plan = id)),
         SavedSearchesRow(onOpen: _openSearch),
         const SizedBox(height: 12),
         // Kept while hidden, so switching back and forth keeps the search.
@@ -179,7 +185,13 @@ class _JobsPageState extends ConsumerState<JobsPage> {
             builder: (everything) {
               final q = search.text.trim().toLowerCase();
               // The user's exclusions are a hard rule: those jobs never show.
-              final all = notExcluded(everything, ref.watch(profileProvider).value);
+              final all = onPlan(
+                notExcluded(everything, ref.watch(profileProvider).value),
+                (ref.watch(searchPlansProvider).value ?? const <SearchPlan>[])
+                    .where((p) => p.id == plan)
+                    .firstOrNull,
+                ref.watch(sponsorRegisterProvider).value?.lookup,
+              );
               final hidden =
                   everything.where((j) => j.status == status).length -
                   all.where((j) => j.status == status).length;
@@ -258,6 +270,15 @@ class _JobsPageState extends ConsumerState<JobsPage> {
       if (mounted) showError(context, e);
     }
   }
+}
+
+/// "Posted 3 days ago" when the site gave a date, else "Found today".
+String postedOrFound(Job j, String today) {
+  final posted = j.posted;
+  if (posted != null && posted.length >= 10 && posted.substring(0, 10).compareTo(today) <= 0) {
+    return 'Posted ${relativeDay(posted.substring(0, 10), today)}';
+  }
+  return 'Found ${relativeDay(j.found, today)}';
 }
 
 class JobTile extends StatelessWidget {
@@ -354,6 +375,9 @@ class JobTile extends StatelessWidget {
                           ),
                         if (j.status == 'applied')
                           const StatusPill('Applied', status: Status.good, icon: Icons.send),
+                        // With a closing date on show, the posted age goes here.
+                        if (closes != null && !closed && j.posted != null)
+                          StatusPill(postedOrFound(j, now), icon: Icons.history),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -377,7 +401,7 @@ class JobTile extends StatelessWidget {
                         ),
                         if (closes == null || closed)
                           Text(
-                            'Found ${relativeDay(j.found, now)}',
+                            postedOrFound(j, now),
                             style: t.bodySmall?.copyWith(color: muted),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -402,6 +426,19 @@ class JobTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The jobs on search plan [plan] (all of [jobs] when null). A plan that
+/// needs sponsorship keeps only UK jobs at employers [sponsor] finds on the
+/// register; jobs elsewhere are kept, as the register is the UK's.
+List<Job> onPlan(List<Job> jobs, SearchPlan? plan, Object? Function(String employer)? sponsor) {
+  if (plan == null) return jobs;
+  return [
+    for (final j in jobs)
+      if (planIdsOf(j.plans).contains(plan.id) &&
+          (!plan.needsSponsorship || j.country != 'GB' || sponsor == null || sponsor(j.company) != null))
+        j,
+  ];
 }
 
 /// How many jobs the user's exclusions keep off the list.
