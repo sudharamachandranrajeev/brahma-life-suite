@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-14)
 
 - Today: each "See all N" opens a page with exactly those N rows (follow-ups, replies, keep in touch, watched employers, closing this week, and the to-do list). Before, it opened another page whose rows did not match the number.
 - Jobs you saved or applied to (with the application still open) have their advert checked once a day, 8 adverts per refresh. The refresh runs when Udyoga opens and every hour.
