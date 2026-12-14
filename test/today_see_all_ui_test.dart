@@ -53,12 +53,12 @@ void main() {
 
     // The first question is roles; type two.
     expect(find.text(prefQuestions.first.question), findsOneWidget);
-    await app.enter('Your answer', 'Care Navigator; Ward Clerk');
+    await app.enter('Your answer', 'Ward Clerk; Medical Receptionist');
     await app.tapText('Save answer');
     final p = await tester.runAsync(() => app.book.profile());
-    expect(p!.targets.roles, ['Care Navigator', 'Ward Clerk']);
+    expect(p!.targets.roles, ['Ward Clerk', 'Medical Receptionist']);
     expect(find.byKey(const Key('prefs-changed')), findsOneWidget);
-    expect(find.text('Roles: Care Navigator, Ward Clerk'), findsWidgets);
+    expect(find.text('Roles: Ward Clerk, Medical Receptionist'), findsWidgets);
     expect(find.text('Search now with these'), findsOneWidget);
     // The next question is up.
     expect(find.text(prefQuestions[1].question), findsOneWidget);

@@ -19,12 +19,12 @@ void main() {
     const t = Targets(roles: ['Ward Clerk'], exclusions: ['agency x'], notes: 'Right to work: yes');
 
     test('roles, places, work mode, pay', () {
-      expect(q('roles').apply(t, 'Care Navigator; Patient Access Co-ordinator').roles, [
-        'Care Navigator',
-        'Patient Access Co-ordinator',
+      expect(q('roles').apply(t, 'Ward Clerk; Medical Receptionist').roles, [
+        'Ward Clerk',
+        'Medical Receptionist',
       ]);
-      final places = q('places').apply(t, 'Leeds | 20 | Wakefield\nLetchworth');
-      expect(places.homeAreas.map((a) => a.place), ['Leeds', 'Letchworth']);
+      final places = q('places').apply(t, 'Exampletown | 20 | Sampleby\nTestford');
+      expect(places.homeAreas.map((a) => a.place), ['Exampletown', 'Testford']);
       expect(places.homeAreas.first.radiusMiles, 20);
       expect(q('workModes').apply(t, 'Remote').workModes, ['remote']);
       expect(q('workModes').apply(t, 'Any of them').workModes, isEmpty);
