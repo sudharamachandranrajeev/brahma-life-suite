@@ -3,7 +3,7 @@
 The Rust client for Brahma sync: the same end-to-end encrypted protocol as
 brahma core's Dart sync (`core/lib/src/sync`). Rust apps use it to join the
 same Brahma account as the Flutter apps: Samriddhi for the money and wealth
-bridge rows, Setu for its sync rules and device list.
+bridge rows, Kosha for its sync index and device list.
 
 - Argon2id and HKDF keys, a wrapped data key, XChaCha20-Poly1305 per change.
 - Hybrid logical clocks, an outbox with numbered batches, a cursor per device.

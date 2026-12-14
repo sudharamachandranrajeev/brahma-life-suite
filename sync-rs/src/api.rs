@@ -56,6 +56,8 @@ pub struct WorkerApi {
 /// A blocking HTTP client with rustls (ring) and the platform's roots.
 pub fn default_client() -> Result<reqwest::blocking::Client, SyncError> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Keep ring so Android/Windows cross-builds do not require aws-lc-rs native toolchains.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::blocking::Client::builder()
