@@ -84,9 +84,15 @@ String sponsorKey(String name) {
   return s;
 }
 
+/// "t/a", "T/As", "T/ A", "trading as", "TRADING AS" and the like: the
+/// register spells "trading as" many ways.
+final _tradingAs = RegExp(r'\s+(?:t\s*/\s*as?|trading\s+as)\s+', caseSensitive: false);
+
 /// The names an employer is known by: its own and, for "A Ltd t/a B", B.
+/// A bare "TA" counts only in capitals.
 List<String> _namesOf(String name) => name
-    .split(RegExp(r'\s+(?:t/a|T/A|trading as|Trading As|TA)\s+'))
+    .split(_tradingAs)
+    .expand((n) => n.split(RegExp(r'\s+TA\s+')))
     .map((n) => n.trim())
     .where((n) => n.isNotEmpty)
     .toList();

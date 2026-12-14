@@ -47,6 +47,24 @@ void main() {
       expect(register.lookup('Sample Analytics Ltd')!.name, s.name);
     });
 
+    test('"trading as" in the ways the register spells it', () {
+      final r = SponsorRegister.fromCsv(
+        'Organisation Name,Town/City,County,Type & Rating,Route\n'
+        'Alpha Holdings Ltd T/As Alpha Home Care,Exampletown,,Worker (A rating),Skilled Worker\n'
+        'Beta Group Ltd T/ A Beta Nursing,Exampletown,,Worker (A rating),Skilled Worker\n'
+        'Gamma Ltd TRADING AS Gamma Care,Exampletown,,Worker (A rating),Skilled Worker\n'
+        'Delta Ltd T/a Delta Lodge,Exampletown,,Worker (A rating),Skilled Worker\n'
+        'Epsilon Ltd TA Epsilon House,Exampletown,,Worker (A rating),Skilled Worker\n'
+        'Zeta Ta Care Ltd,Exampletown,,Worker (A rating),Skilled Worker\n',
+      );
+      for (final n in ['Alpha Home Care', 'Beta Nursing', 'Gamma Care', 'Delta Lodge', 'Epsilon House']) {
+        expect(r.lookup(n), isNotNull, reason: n);
+      }
+      expect(r.lookup('Alpha Holdings Ltd')!.name, 'Alpha Holdings Ltd T/As Alpha Home Care');
+      // A bare "Ta" in mixed case is part of the name.
+      expect(r.lookup('Care Ltd'), isNull);
+    });
+
     test('never matches part of a name', () {
       expect(register.lookup('Example Care'), isNull);
       expect(register.lookup('Example'), isNull);

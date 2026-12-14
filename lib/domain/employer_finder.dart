@@ -247,7 +247,7 @@ class CareProvider {
     for (final n in near) ...n.location.activities.split('|').where((a) => a.isNotEmpty),
   };
 
-  bool get nursing => activities.contains('Nursing care');
+  bool get nursing => near.any((n) => hasNursing(n.location.activities));
   bool get careHome => near.any((n) => n.location.careHome);
 
   /// The best rating among the nearby locations, or '' (not yet rated).
@@ -308,7 +308,7 @@ List<CareProvider> findCareProviders({
       final m = milesBetween(home.lat, home.lng, lat, lng);
       if (m > filter.miles) continue;
       if (ratingRank(l.rating) < minRank) continue;
-      if (filter.nursingOnly && !l.activities.split('|').contains('Nursing care')) continue;
+      if (filter.nursingOnly && !hasNursing(l.activities)) continue;
       near.add(NearLocation(l, m));
     }
     if (near.isEmpty) continue;

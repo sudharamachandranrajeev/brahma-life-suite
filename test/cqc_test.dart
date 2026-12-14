@@ -201,6 +201,11 @@ void main() {
         'bright meadow care',
       ]);
       expect(cqcNames('Bright Meadow Care'), ['bright meadow care']);
+      expect(cqcNames('Example Solutions Ltd T/ As Bright Meadow (Northtown)'), [
+        'example solutions t as bright meadow northtown',
+        'example solutions',
+        'bright meadow northtown',
+      ]);
     });
 
     test('similarity matches Python difflib', () {
@@ -214,6 +219,15 @@ void main() {
       expect(hasCareActivity('Personal care'), isTrue);
       expect(hasCareActivity('Treatment of disease, disorder or injury|Nursing care'), isTrue);
       expect(hasCareActivity('Diagnostic and screening procedures'), isFalse);
+    });
+
+    test('nursing is the Nursing care activity or a care home with nursing', () {
+      expect(hasNursing('Nursing care'), isTrue);
+      expect(
+        hasNursing('Accommodation for persons who require nursing or personal care|$cqcNursingHome'),
+        isTrue,
+      );
+      expect(hasNursing('Accommodation for persons who require nursing or personal care'), isFalse);
     });
   });
 
@@ -235,6 +249,35 @@ void main() {
       expect(locs.first.localAuthority, 'Northshire');
       expect(locs.last.activities, 'Treatment of disease, disorder or injury');
       expect(locs.last.dormant, isTrue);
+    });
+
+    test('a care home with nursing is marked from its service type', () async {
+      // CQC's layout: nursing homes have the accommodation activity and the
+      // "Care home service with nursing" service type, not "Nursing care".
+      const header = [
+        'Location ID',
+        'Location Name',
+        'Care home?',
+        'Provider ID',
+        'Provider Name',
+        'Regulated activity - Accommodation for persons who require nursing or personal care',
+        'Regulated activity - Nursing care',
+        'Service type - Care home service with nursing',
+        'Service type - Care home service without nursing',
+      ];
+      final locs = await readHsca(
+        Stream.fromIterable([
+          header,
+          ['1-001', 'Willow Rise', 'Y', '1-100', 'Willow Rise Care Ltd', 'Y', '', 'Y', ''],
+          ['1-002', 'Ash Lodge', 'Y', '1-200', 'Ash Lodge Care Ltd', 'Y', '', '', 'Y'],
+        ]),
+      );
+      expect(
+        locs.first.activities,
+        'Accommodation for persons who require nursing or personal care|$cqcNursingHome',
+      );
+      expect(hasNursing(locs.first.activities), isTrue);
+      expect(hasNursing(locs.last.activities), isFalse);
     });
 
     test('a file with no header is refused', () {
