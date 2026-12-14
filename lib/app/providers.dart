@@ -38,6 +38,7 @@ import '../domain/mail_sync.dart';
 import '../domain/mail_transport.dart';
 import '../domain/pay.dart';
 import '../domain/profile.dart';
+import '../domain/preferences.dart';
 import '../domain/recipes.dart';
 import '../domain/site_watch.dart';
 import '../domain/refresh.dart';
@@ -539,6 +540,18 @@ final roleInsightsProvider = FutureProvider<List<RoleInsight>>((ref) {
 final careerDataKeysProvider = FutureProvider<CareerDataKeys>((ref) {
   ref.watch(revisionProvider);
   return CareerDataKeys.read(ref.watch(sessionProvider).keys.store);
+});
+
+/// The preferences interview's answers (lib/domain/preferences.dart).
+final prefAnswersProvider = FutureProvider<Map<String, PrefAnswer>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.prefAnswers();
+});
+
+/// Whether the AI may add follow-up preference questions.
+final prefAiProvider = FutureProvider<bool>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.prefAi();
 });
 
 final profileProvider = FutureProvider<CandidateProfile>((ref) {

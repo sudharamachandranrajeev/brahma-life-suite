@@ -153,6 +153,46 @@ void main() {
       expect((await byId('flaky')).expired, isNull);
     });
 
+    test('added jobs (saved, or with an open application) are re-checked daily, 8 a run', () async {
+      await book.importPostings(
+        [
+          for (var i = 0; i < 10; i++)
+            _post('s$i', url: 'https://jobs.example.org/s$i', posted: '2026-12-10'),
+          _post('applied', url: 'https://jobs.example.org/applied', posted: '2026-12-10'),
+          _post('plain', url: 'https://jobs.example.org/plain', posted: '2026-12-10'),
+        ],
+        sampleProfile,
+        today: today,
+      );
+      final jobs = await book.db.select(book.db.jobListings).get();
+      Job j(String sourceId) => jobs.singleWhere((x) => x.sourceId == sourceId);
+      for (var i = 0; i < 10; i++) {
+        await book.setJobStatus(j('s$i').id, 'saved');
+      }
+      // Applying marks the job 'applied', so only the open application ties it in.
+      await book.applyFor(j('applied'), today: today);
+      final asked = <String>[];
+      Future<bool?> probe(Uri u) async {
+        asked.add(u.path);
+        return false;
+      }
+
+      final t0 = DateTime.utc(2026, 12, 12, 9);
+      expect((await book.expireJobs(today: today, probe: probe, now: t0)).checked, goneChecksPerRun);
+      expect(asked.length, 8);
+      // The rest on the next run, then nothing until a day has passed.
+      asked.clear();
+      await book.expireJobs(today: today, probe: probe, now: t0.add(const Duration(hours: 1)));
+      expect(asked.length, 3);
+      expect(asked, contains('/applied'));
+      expect(asked, isNot(contains('/plain')));
+      asked.clear();
+      await book.expireJobs(today: today, probe: probe, now: t0.add(const Duration(hours: 2)));
+      expect(asked, isEmpty);
+      await book.expireJobs(today: today, probe: probe, now: t0.add(const Duration(hours: 25)));
+      expect(asked.length, 8);
+    });
+
     test('the polite probe reads 404, 410 and closed wording as gone, other errors as unknown', () async {
       Future<bool?> answer(int code, String body) async {
         final client = MockClient(
