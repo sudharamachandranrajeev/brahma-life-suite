@@ -28,6 +28,7 @@ import 'offer_checks.dart';
 import 'today_hero.dart';
 import 'todos.dart';
 import 'vidya_practice_ui.dart' show pendingPractiseProvider;
+import '../domain/todos.dart' show todoClosed;
 import '../domain/tracks.dart';
 import 'story_editor.dart' show captureHandled;
 import 'switch_path_page.dart';
@@ -83,7 +84,7 @@ class TodayPage extends ConsumerWidget {
       ref.watch(profileProvider).value,
     );
     final todos = todosIn(ref.watch(growthProvider).value ?? const <GrowthItem>[]);
-    final openTodos = todos.where((t) => t.status != 'done').toList();
+    final openTodos = todos.where((t) => !todoClosed(t)).toList();
     final dueTodos = openTodos.where((t) => isDue(t, now)).length;
     // A right to work that ends: its reminder at 18, 12, 6 and 3 months.
     final visas = [
@@ -390,7 +391,14 @@ class TodayPage extends ConsumerWidget {
                   ],
                 ),
               ),
-            if (dueTodos > 0) TodoCard(openTodos, limit: 5, onMore: () => goToPage(ref, 'growth')),
+            if (dueTodos > 0)
+              TodoCard(
+                openTodos,
+                limit: 5,
+                onMore: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const OpenTodosPage())),
+              ),
             for (final v in visas)
               SectionCard(
                 title: 'Visa clock',
@@ -500,7 +508,12 @@ class TodayPage extends ConsumerWidget {
             ),
           ),
         if (dueTodos == 0 && openTodos.isNotEmpty)
-          TodoCard(openTodos, limit: 5, onMore: () => goToPage(ref, 'growth')),
+          TodoCard(
+            openTodos,
+            limit: 5,
+            onMore: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OpenTodosPage())),
+          ),
         if (steps.isNotEmpty)
           SectionCard(
             title: 'Next steps',

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Today: each "See all N" opens a page with exactly those N rows (follow-ups, replies, keep in touch, watched employers, closing this week, and the to-do list). Before, it opened another page whose rows did not match the number.
+- Jobs you saved or applied to (with the application still open) have their advert checked once a day, 8 adverts per refresh. The refresh runs when Udyoga opens and every hour.
+- My preferences (Settings, when signed in to your server): Udyoga asks one question at a time about roles, places, on site or remote, minimum pay, hours, shifts, words to never show and start date. Each answer updates your targets, rescores your jobs and syncs. Optional AI follow-up questions, off by default.
+- To-do box: choose To do, Doing, Done or Dropped; set the due date with Today, Tomorrow, Next week or No date; and, when the to-do names a place in Udyoga ("Settings > Job sites > Keys") or a web link, a button goes straight there. Dropped to-dos leave the open list.
+- Camera setup check: lists every camera on the device and opens the one you choose (kept on this device). When a camera gives no picture, the check stops and shows the reason the system gave, in place of a blank picture and "Checking..." forever.
+
 ## 0.10.1 (2026-12-14)
 
 - Care home search: nursing homes are now found (CQC marks them in a different column), so "nursing homes only" no longer misses them.

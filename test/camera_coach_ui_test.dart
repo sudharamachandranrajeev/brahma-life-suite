@@ -221,4 +221,34 @@ void main() {
     expect(on('"Looking at the lens" hint'), isTrue);
     await app.close();
   });
+
+  testWidgets(
+    'every camera is listed; the choice opens, is kept, and a failing one shows the system reason',
+    (tester) async {
+      final app = AppHarness(tester)..desktop();
+      await app.open();
+      const a = r'Laptop Camera (\\?\usb#vid_1234&pid_0001)', b = r'Desk Camera (\\?\usb#vid_1234&pid_0002)';
+      final camera = FakeCamera(names: [a, b], silent: {a: 'Camera started but no frames were received'});
+      await app.run(
+        home: const CameraSetupPage(),
+        overrides: [coachCameraProvider.overrideWith((ref) async => camera)],
+      );
+      expect(find.text('Camera (2 found)'), findsOneWidget);
+      await app.tapText('Turn the camera on');
+      expect(find.text('Camera on'), findsNothing);
+      expect(
+        find.textContaining('Laptop Camera is not available: Camera started but no frames were received'),
+        findsOneWidget,
+      );
+
+      await app.tap(find.byKey(const Key('camera-choice')));
+      await app.tapText('Desk Camera');
+      await app.tapText('Turn the camera on');
+      expect(find.text('Camera on'), findsOneWidget);
+      expect(camera.asked.last, b);
+      final saved = await tester.runAsync(() => app.book.interviewDevice());
+      expect(saved!.camera, b, reason: 'kept on this device');
+      await app.close();
+    },
+  );
 }
