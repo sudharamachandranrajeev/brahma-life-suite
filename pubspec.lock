@@ -770,8 +770,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/interview_engine"
-      ref: "22f254472fe3b17ce5f7726422b3c2d00361b572"
-      resolved-ref: "22f254472fe3b17ce5f7726422b3c2d00361b572"
+      ref: "v0.5.1"
+      resolved-ref: "8ce312ebb305da7b6889cf3bd17b1f1739dc1762"
       url: "https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git"
     source: git
     version: "0.5.1"
@@ -1560,8 +1560,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/ui_kit"
-      ref: "22f254472fe3b17ce5f7726422b3c2d00361b572"
-      resolved-ref: "22f254472fe3b17ce5f7726422b3c2d00361b572"
+      ref: "v0.5.1"
+      resolved-ref: "8ce312ebb305da7b6889cf3bd17b1f1739dc1762"
       url: "https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git"
     source: git
     version: "0.0.1"
