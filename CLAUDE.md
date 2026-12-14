@@ -33,8 +33,12 @@ CI: `.github/workflows/ci.yml` on every push; `release.yml` on `v*` tags.
 
 ## Rules
 
+- README follows the global 'README for every repo' rule: install-first, plain language, layout.
 - Security matters: user data is encrypted on the device; the server stores only ciphertext.
   Do not weaken encryption, pairing or Sentinel signature checks.
-- No personal data, hostnames, IPs, tailnet names or secrets in commits. Run gitleaks before pushing.
+- No personal data, hostnames, IPs, tailnet names, local user paths or secrets in commits.
+  Run `gitleaks`, `semgrep`, and `osv-scanner` before pushing.
+- Merge locally with a GitHub noreply identity after CI is green; never use `gh pr merge`.
 - Licence: Apache-2.0 (see `LICENSE`, `NOTICE`). `apps/*` follow their own repositories' licences.
-- READMEs use plain, step-by-step language.
+- Core formatter uses `page_width: 110`: run plain `dart format`, never `-l 120`.
+- Keep `core/` app-agnostic: new apps plug in via `AppIdentity` / `SuiteApp` without hard-coded app lists.
