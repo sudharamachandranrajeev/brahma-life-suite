@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:brahma_core/brahma_core.dart';
+import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -21,9 +21,9 @@ class UpdateException implements Exception, UserFacingError {
 /// The list, not /releases/latest: that one skips pre-releases, and every
 /// v0.* release is published as one.
 final releasesUrl = Uri.parse(
-  'https://api.github.com/repos/sudharamachandranrajeev/udyoga/releases?per_page=20',
+  'https://api.github.com/repos/sudharamachandranrajeev/udyoga-career-manager/releases?per_page=20',
 );
-const releasesPage = 'https://github.com/sudharamachandranrajeev/udyoga/releases';
+const releasesPage = 'https://github.com/sudharamachandranrajeev/udyoga-career-manager/releases';
 
 /// The file each release publishes its checksums in (release.yml).
 const checksumsName = 'SHA256SUMS.txt';
