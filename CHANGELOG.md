@@ -3,6 +3,16 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## Unreleased
+
+- Linux: an app's keychain entry, database key included, could be emptied after a restart once it
+  signed in to sync. A password-less GNOME keyring (the usual autologin setup) could not read back
+  the saved sync session. Every keychain value is now stored encoded; values saved before are
+  re-encoded at the next start.
+- The database key now has a backup beside the database, sealed with the sync account's key. If
+  the keychain ever loses the key, "Recover with your sync account" on the start-up screen puts it
+  back, and the device syncs again.
+
 ## 0.3.1 (2026-10-28)
 
 - Windows builds again with Visual Studio 2026: 0.3.0 was never published because the Windows

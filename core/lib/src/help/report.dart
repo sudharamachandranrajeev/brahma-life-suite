@@ -99,11 +99,15 @@ Uri issueLink({required String repo, required ReportKind kind, required String t
 }
 
 /// [screen] names the page the report was started from, for the issue text.
-Future<void> showReport(BuildContext context, {ReportKind kind = ReportKind.bug, String? error, String? screen}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _ReportDialog(kind: kind, error: error ?? AppErrors.last, screen: screen),
-    );
+Future<void> showReport(
+  BuildContext context, {
+  ReportKind kind = ReportKind.bug,
+  String? error,
+  String? screen,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _ReportDialog(kind: kind, error: error ?? AppErrors.last, screen: screen),
+);
 
 /// The Feedback button at the right of every page's app bar: the report form,
 /// started from [screen].
