@@ -64,10 +64,10 @@ String cqcKey(String name) {
   return s.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-/// The keys a name gives: the whole name and each side of "t/a", "t/as" or
-/// "trading as"; keys of two letters or fewer are dropped.
+/// The keys a name gives: the whole name and each side of "t/a", "t/as",
+/// "T/ As" or "trading as"; keys of two letters or fewer are dropped.
 List<String> cqcNames(String name) {
-  final parts = name.split(RegExp(r'\b(?:t/as?|trading as)\b|\bta\b', caseSensitive: false));
+  final parts = name.split(RegExp(r'\b(?:t\s*/\s*as?|trading\s+as)\b|\bta\b', caseSensitive: false));
   return {
     for (final n in [name, ...parts]) cqcKey(n.replaceAll(RegExp(r'[()]'), ' ')),
   }.where((k) => k.length > 2).toList();
@@ -119,10 +119,23 @@ const _care = {
 /// sponsored for: personal care, care-home accommodation or nursing care.
 bool hasCareActivity(String activities) => activities.split('|').any(_care.contains);
 
+/// The entry [readHsca] adds to a location's activities when it is a care
+/// home with nursing. CQC registers nursing homes for "Accommodation for
+/// persons who require nursing or personal care" and marks the nursing in
+/// the service type column; its "Nursing care" activity is for nursing
+/// outside care homes (about 140 locations, against some 4,500 nursing
+/// homes in the December 2026 file).
+const cqcNursingHome = 'Care home with nursing';
+
+/// True when [activities] show nursing: a care home with nursing, or the
+/// "Nursing care" regulated activity.
+bool hasNursing(String activities) =>
+    activities.split('|').any((a) => a == 'Nursing care' || a == cqcNursingHome);
+
 /// The CQC locations in HSCA rows: a header row (found by its "Location ID"
 /// and "Provider ID" cells), then one row per location. Columns are found
 /// by name; the website, phone and position are read when the file has
-/// them. Personal-data columns (the registered manager, the nominated
+/// them. A care home with nursing gets [cqcNursingHome] in its activities. Personal-data columns (the registered manager, the nominated
 /// individual) are never read.
 Future<List<CqcLocation>> readHsca(Stream<List<String>> rows) async {
   final out = <CqcLocation>[];
@@ -170,6 +183,7 @@ Future<List<CqcLocation>> readHsca(Stream<List<String>> rows) async {
         activities: [
           for (final e in activities.entries)
             if (e.key < r.length && r[e.key].trim().toUpperCase() == 'Y') e.value,
+          if (cell('Service type - Care home service with nursing').toUpperCase() == 'Y') cqcNursingHome,
         ].join('|'),
         rating: cell('Location Latest Overall Rating'),
         dormant: cell('Dormant (Y/N)').toUpperCase() == 'Y',

@@ -151,7 +151,7 @@ void main() {
       loc(
         '3',
         'Hill Nursing Homes Ltd',
-        activities: 'Nursing care|Personal care',
+        activities: 'Accommodation for persons who require nursing or personal care|$cqcNursingHome',
         careHome: true,
         lat: 53.83,
         lng: -1.55,

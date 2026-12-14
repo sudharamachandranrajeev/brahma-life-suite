@@ -17386,7 +17386,8 @@ class CqcLocation extends DataClass implements Insertable<CqcLocation> {
   final String providerLocalAuthority;
 
   /// The regulated activities marked Y, "|"-joined, without the "Regulated
-  /// activity - " prefix ("Personal care|Nursing care").
+  /// activity - " prefix ("Personal care|Nursing care"), plus "Care home
+  /// with nursing" for a nursing home (cqcNursingHome).
   final String activities;
 
   /// The latest overall rating ("Good"), or '' when not yet rated.

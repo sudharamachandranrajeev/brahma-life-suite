@@ -735,7 +735,8 @@ class CqcLocations extends Table {
   TextColumn get providerLocalAuthority => text().withDefault(const Constant(''))();
 
   /// The regulated activities marked Y, "|"-joined, without the "Regulated
-  /// activity - " prefix ("Personal care|Nursing care").
+  /// activity - " prefix ("Personal care|Nursing care"), plus "Care home
+  /// with nursing" for a nursing home (cqcNursingHome).
   TextColumn get activities => text().withDefault(const Constant(''))();
 
   /// The latest overall rating ("Good"), or '' when not yet rated.
