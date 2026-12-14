@@ -28,6 +28,7 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import 'ats.dart' show CompleteList;
 import 'book.dart';
+import 'pipeline.dart' show Stage;
 import 'feeds.dart' show FeedException;
 import 'json.dart';
 import 'pipeline.dart';
@@ -68,8 +69,13 @@ int ageLimitDays(String country) => country == 'GB' || country == 'IE' ? 30 : 45
 /// to be trusted for drops.
 const dropCountGuard = 0.5;
 
-/// At most this many advert pages are checked per refresh.
-const goneChecksPerRun = 3;
+/// At most this many advert pages are checked per refresh (each refresh runs
+/// when the app opens and then hourly).
+const goneChecksPerRun = 8;
+
+/// A job the person added (saved, or with an open application) has its advert
+/// page checked again after this long.
+const addedRecheckAfter = Duration(hours: 24);
 
 /// A page that said "gone" is checked again after this long before the job
 /// expires.
@@ -122,8 +128,8 @@ GoneProbe politeGoneProbe(PoliteFetcher fetcher) => (uri) async {
 
 extension Expiry on CareerBook {
   /// Archives the jobs that have closed, as of [today]. [complete] are the
-  /// boards read in full this refresh; [probe] checks a few advert pages
-  /// (none when null). [now] is for tests.
+  /// boards read in full this refresh; [probe] checks the advert pages of
+  /// jobs the person added (none when null). [now] is for tests.
   Future<ExpiryReport> expireJobs({
     required String today,
     List<CompleteList> complete = const [],
@@ -171,8 +177,13 @@ extension Expiry on CareerBook {
     if (probe != null) {
       final gone = _times(await db.localSetting(ExpiryKeys.gone));
       final checked = _times(await db.localSetting(ExpiryKeys.checked));
-      // Pages that said gone first (to confirm), then saved jobs not
-      // checked for a week, the longest unchecked first.
+      // Pages that said gone first (to confirm), then the jobs the person
+      // added (saved, or with an open application) not checked for a day,
+      // the longest unchecked first.
+      final withApplication = {
+        for (final a in await (db.select(db.jobApplications)..where((a) => a.deleted.not())).get())
+          if (a.jobId != null && Stage.of(a.stage).open) a.jobId!,
+      };
       bool fetchable(Job j) {
         final u = Uri.tryParse(j.url);
         return u != null && u.hasScheme && u.host.isNotEmpty && !isFetchDenied(u.host);
@@ -185,8 +196,11 @@ extension Expiry on CareerBook {
       ];
       final saved = [
         for (final j in live)
-          if (!done.contains(j.id) && fetchable(j) && !gone.containsKey(j.id) && j.status == 'saved')
-            if (checked[j.id] == null || at.difference(checked[j.id]!) >= const Duration(days: 7)) j,
+          if (!done.contains(j.id) &&
+              fetchable(j) &&
+              !gone.containsKey(j.id) &&
+              (j.status == 'saved' || withApplication.contains(j.id)))
+            if (checked[j.id] == null || at.difference(checked[j.id]!) >= addedRecheckAfter) j,
       ]..sort((a, b) => (checked[a.id] ?? DateTime(2000)).compareTo(checked[b.id] ?? DateTime(2000)));
       final candidates = [...confirm, ...saved];
       for (final j in candidates.take(goneChecksPerRun)) {

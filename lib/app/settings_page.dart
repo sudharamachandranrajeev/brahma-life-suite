@@ -18,6 +18,7 @@ import '../domain/update.dart';
 import '../ui/accounts_page.dart';
 import '../ui/common.dart';
 import '../ui/interview_lab_page.dart';
+import '../ui/preferences_page.dart';
 import '../ui/role_insight_page.dart';
 import 'background.dart';
 import 'check_in_reminder.dart';
@@ -248,6 +249,7 @@ class SettingsPage extends ConsumerWidget {
         const AppLockCard(),
         const HintsCard(),
         const SyncCard(),
+        const PreferencesCard(),
         const SecurityCard(
           network:
               'Nothing leaves the device unless you sign in to sync, refresh jobs (your search terms go to the job '

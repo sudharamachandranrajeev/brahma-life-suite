@@ -674,6 +674,34 @@ Then the overall score, what was strong, what to improve (most important first; 
     return objs(r.data['questions']).map(QuestionDraft.fromJson).toList();
   }
 
+  /// Follow-up questions about the job preferences, from the interview's
+  /// answers and the targets they produced: vague answers, answers that
+  /// pull against each other (a high minimum pay with part-time hours, say)
+  /// and gaps. Facts and choices only, never opinions.
+  Future<List<QuestionDraft>> preferenceFollowUps(
+    CandidateProfile p, {
+    required List<String> answers,
+    int max = 4,
+  }) async {
+    final r = await ai.ask(
+      system: _system(p),
+      content: [
+        _candidate(p),
+        _text('<preference_answers>\n${answers.join('\n')}\n</preference_answers>'),
+        _text(
+          'The candidate answered a job-preferences interview. List up to $max short follow-up questions, most '
+          'important first, that would sharpen what jobs to search for and show: answers that are vague, answers '
+          'that pull against each other, and anything missing that a job search needs (sectors, employers to '
+          'avoid, deal-breakers). Give likely answers as choices. Never repeat a question already answered.',
+        ),
+      ],
+      schema: QuestionDraft.schema,
+      effort: 'low',
+      maxTokens: 4000,
+    );
+    return objs(r.data['questions']).map(QuestionDraft.fromJson).toList();
+  }
+
   /// The profile with the candidate's confirmed answers written in.
   Future<CandidateProfile> reviseProfile(CandidateProfile p, List<String> confirmed) async {
     final r = await ai.ask(

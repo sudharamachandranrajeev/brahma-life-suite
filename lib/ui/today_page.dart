@@ -20,7 +20,6 @@ import 'archive_page.dart';
 import 'common.dart';
 import 'contacts_page.dart';
 import 'eligibility_view.dart';
-import 'employers_page.dart';
 import 'job_page.dart';
 import 'jobs_page.dart';
 import 'kit/kit.dart';
@@ -318,22 +317,22 @@ class TodayPage extends ConsumerWidget {
             if (replies.isNotEmpty)
               SectionCard(
                 title: 'Replies waiting',
-                child: _FirstFew([
+                child: _FirstFew('Replies waiting', [
                   for (final r in replies) _ReplyTile(r, onTap: () => openThread(ref, r.thread.id)),
-                ], onMore: () => goToPage(ref, 'conversations')),
+                ]),
               ),
             if (dueApps.isNotEmpty || chaseLeads.isNotEmpty)
               SectionCard(
                 title: 'Follow up today',
-                child: _FirstFew([
+                child: _FirstFew('Follow up today', [
                   for (final a in dueApps) ApplicationTile(a),
                   for (final l in chaseLeads) LeadTile(l),
-                ], onMore: () => goToPage(ref, dueApps.isNotEmpty ? 'applications' : 'contacts')),
+                ]),
               ),
             if (keepInTouch.isNotEmpty)
               SectionCard(
                 title: 'Keep in touch',
-                child: _FirstFew([
+                child: _FirstFew('Keep in touch', [
                   for (final d in keepInTouch)
                     _KeepInTouchTile(
                       d,
@@ -341,7 +340,7 @@ class TodayPage extends ConsumerWidget {
                           ? () => openConversationWith(context, ref, d.contact)
                           : () => openThread(ref, d.thread!.id),
                     ),
-                ], onMore: () => goToPage(ref, 'contacts')),
+                ]),
               ),
             if (checks.isNotEmpty)
               SectionCard(
@@ -414,18 +413,14 @@ class TodayPage extends ConsumerWidget {
               SectionCard(
                 title: 'From employers you watch',
                 hint: 'today.watched',
-                child: _FirstFew(
-                  [for (final w in watched) JobTile(w.job, list: 'watched')],
-                  onMore: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EmployersPage())),
-                ),
+                child: _FirstFew('From employers you watch', [
+                  for (final w in watched) JobTile(w.job, list: 'watched'),
+                ]),
               ),
             if (closing.isNotEmpty)
               SectionCard(
                 title: 'Closing this week',
-                child: _FirstFew([
-                  for (final j in closing) JobTile(j, list: 'closing'),
-                ], onMore: () => goToPage(ref, 'jobs')),
+                child: _FirstFew('Closing this week', [for (final j in closing) JobTile(j, list: 'closing')]),
               ),
           ],
           count:
@@ -676,12 +671,13 @@ class _NeedsYou extends StatelessWidget {
   }
 }
 
-/// The first few of a long list, with a link to the page holding the rest,
-/// so thirty follow-ups don't bury everything below them.
+/// The first few of a long list, with a link to a page listing every one of
+/// them, so thirty follow-ups don't bury everything below them and "See all
+/// 21" shows exactly 21.
 class _FirstFew extends StatelessWidget {
-  const _FirstFew(this.tiles, {required this.onMore});
+  const _FirstFew(this.title, this.tiles);
+  final String title;
   final List<Widget> tiles;
-  final VoidCallback onMore;
   static const shown = 5;
 
   @override
@@ -693,12 +689,26 @@ class _FirstFew extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: onMore,
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _AllOfThem(title, tiles))),
             icon: const Icon(Icons.arrow_forward, size: 18),
             label: Text('See all ${tiles.length}'),
           ),
         ),
     ],
+  );
+}
+
+/// Every row of one Needs you card, on a page of its own.
+class _AllOfThem extends StatelessWidget {
+  const _AllOfThem(this.title, this.tiles);
+  final String title;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: '$title (${tiles.length})',
+    children: [Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: tiles)],
   );
 }
 
