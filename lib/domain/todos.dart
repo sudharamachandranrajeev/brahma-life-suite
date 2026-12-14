@@ -6,8 +6,30 @@ import 'book.dart';
 
 /// The Growth row kind for a to-do. A to-do is a plain career_growth row:
 /// title, why (the notes), target (the due date, yyyy-MM-dd) and status
-/// planned | doing | done.
+/// planned | doing | done | dropped.
 const todoKind = 'task';
+
+/// A to-do's statuses, as the to-do box offers them.
+const todoStatuses = {'planned': 'To do', 'doing': 'Doing', 'done': 'Done', 'dropped': 'Dropped'};
+
+/// Done or dropped: off the open list.
+bool todoClosed(GrowthItem t) => t.status == 'done' || t.status == 'dropped';
+
+/// What a to-do's text points at: web links, and places in the app named
+/// as "Page > Section" ("Udyoga Settings > Job sites > Keys" gives
+/// "Settings"), in the order they appear.
+({List<String> links, List<String> places}) todoPointers(String text) {
+  final links = <String>[
+    for (final m in RegExp(r'https?://[^\s<>()\[\]"]+').allMatches(text))
+      m.group(0)!.replaceFirst(RegExp(r'[.,;:!?]+$'), ''),
+  ];
+  final places = <String>[];
+  for (final m in RegExp(r'([A-Z][\w-]*(?: [A-Za-z][\w-]*){0,2}) ?> ?[A-Za-z]').allMatches(text)) {
+    final p = m.group(1)!.replaceFirst(RegExp(r'^Udyoga '), '');
+    if (!places.contains(p)) places.add(p);
+  }
+  return (links: links.toSet().toList(), places: places);
+}
 
 /// A to-do from the career file, before it is saved.
 class SeedTodo {
@@ -35,7 +57,7 @@ String _fnv(String s) {
 /// Open to-dos first, those due soonest at the top (undated after dated),
 /// then the done ones, latest first.
 int compareTodos(GrowthItem a, GrowthItem b) {
-  final ad = a.status == 'done', bd = b.status == 'done';
+  final ad = todoClosed(a), bd = todoClosed(b);
   if (ad != bd) return ad ? 1 : -1;
   if (ad) return (b.done ?? '').compareTo(a.done ?? '');
   final at = a.target ?? '', bt = b.target ?? '';
@@ -57,6 +79,7 @@ extension TodoBook on CareerBook {
     required String title,
     String notes = '',
     String? due,
+    String? status,
     required String today,
   }) async {
     final rowId = id ?? newId();
@@ -75,7 +98,18 @@ extension TodoBook on CareerBook {
               status: const Value('planned'),
               added: today,
             )
-          : known.copyWith(title: title.trim(), why: notes.trim(), target: Value(due)),
+          : known.copyWith(
+              title: title.trim(),
+              why: notes.trim(),
+              target: Value(due),
+              status: status ?? known.status,
+              progress: status == null || status == known.status
+                  ? known.progress
+                  : (status == 'done' ? 100 : 0),
+              done: Value(
+                status == null || status == known.status ? known.done : (status == 'done' ? today : null),
+              ),
+            ),
       rowId,
     );
     return rowId;

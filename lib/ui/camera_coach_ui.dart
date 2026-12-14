@@ -132,6 +132,89 @@ class CameraSetupCard extends ConsumerStatefulWidget {
 class _CameraSetupCardState extends ConsumerState<CameraSetupCard> {
   double? _progress;
 
+  /// Every camera the system lists, by platform name; null until read.
+  List<String>? _cameras;
+  String? _listError;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_listCameras());
+  }
+
+  Future<void> _listCameras() async {
+    try {
+      final names = await (await ref.read(coachCameraProvider.future)).cameras();
+      if (mounted) {
+        setState(() {
+          _cameras = names;
+          _listError = null;
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _cameras = const [];
+          _listError = describeError(e);
+        });
+      }
+    }
+  }
+
+  /// The saved choice when the system still lists it, else the first.
+  String? get _choice {
+    final cams = _cameras ?? const [];
+    final saved = ref.read(interviewDeviceProvider).value?.camera ?? '';
+    return cams.contains(saved) ? saved : cams.firstOrNull;
+  }
+
+  Future<void> _choose(String name) async {
+    final d = ref.read(interviewDeviceProvider).value ?? const InterviewDevice();
+    await ref.read(interviewDeviceProvider.notifier).save(d.copyWith(camera: name));
+    if (!mounted) return;
+    setState(() {});
+    if (widget.coach.on) {
+      await widget.coach.turnOff();
+      await widget.coach.turnOn(await ref.read(coachCameraProvider.future), choice: name);
+    }
+  }
+
+  Widget _picker(CameraCoach c) {
+    final cams = _cameras;
+    if (cams == null) return const Text('Looking for cameras…');
+    if (cams.isEmpty) {
+      return Text(
+        _listError == null ? 'The system lists no camera.' : 'The camera list could not be read: $_listError',
+        style: TextStyle(color: Status.warning.color),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            key: const Key('camera-choice'),
+            initialValue: _choice,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: 'Camera (${cams.length} found)'),
+            items: [
+              for (final n in cams)
+                DropdownMenuItem(
+                  value: n,
+                  child: Text(cameraLabel(n), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: c.opening ? null : (n) => n == null ? null : _choose(n),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Look for cameras again',
+          onPressed: _listCameras,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    );
+  }
+
   Future<void> _turnOn() async {
     final cam = await ref.read(coachCameraProvider.future);
     if (!await cam.modelReady()) {
@@ -160,7 +243,9 @@ class _CameraSetupCardState extends ConsumerState<CameraSetupCard> {
         if (mounted) setState(() => _progress = null);
       }
     }
-    await widget.coach.turnOn(cam);
+    await _listCameras();
+    if (!mounted) return;
+    await widget.coach.turnOn(cam, choice: _choice);
   }
 
   @override
@@ -181,6 +266,8 @@ class _CameraSetupCardState extends ConsumerState<CameraSetupCard> {
             ),
             const SizedBox(height: 4),
             Text(cameraPrivacy, style: muted),
+            const SizedBox(height: 8),
+            _picker(c),
             const SizedBox(height: 8),
             if (!c.on) ...[
               if (_progress != null)

@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/preferences.dart';
+import 'package:udyoga/domain/todos.dart';
 import 'package:udyoga/ui/applications_page.dart';
 import 'package:udyoga/ui/preferences_page.dart';
 import 'package:udyoga/ui/today_page.dart';
+import 'package:udyoga/ui/todos.dart';
 
 import 'app_harness.dart';
 
@@ -62,6 +64,23 @@ void main() {
     expect(find.text('Search now with these'), findsOneWidget);
     // The next question is up.
     expect(find.text(prefQuestions[1].question), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('Today: the to-do "See all 8" opens a page with all 8 open to-dos', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(
+      seed: (b) => b.importTodos([
+        for (var i = 0; i < 8; i++) SeedTodo(id: 't$i', title: 'To-do number $i', due: '2026-11-0${i + 1}'),
+      ], today: '2026-11-01'),
+    );
+    await app.run(home: const TodayPage());
+    await app.tapText('See all 8');
+    expect(find.text('To-do (8)'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(Scaffold).last, matching: find.byType(TodoTile)),
+      findsNWidgets(8),
+    );
     await app.close();
   });
 }
