@@ -19,7 +19,7 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/ui_kit
-      ref: 22f254472fe3b17ce5f7726422b3c2d00361b572
+      ref: v0.5.1
   # The mock interviewer: voice, camera set-up cues, question plans and
   # verified-quote scoring. It brings the native speech and vision
   # libraries (sherpa_onnx, record, audioplayers, camera, LiteRT).
@@ -27,7 +27,7 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/interview_engine
-      ref: 22f254472fe3b17ce5f7726422b3c2d00361b572
+      ref: v0.5.1
   archive: ^4.0.0
   drift: ^2.35.2
   file_picker: ^13.1.0
