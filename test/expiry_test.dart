@@ -167,6 +167,11 @@ void main() {
       expect(await answer(410, ''), isTrue);
       expect(await answer(200, '<p>This job is no longer accepting applications.</p>'), isTrue);
       expect(await answer(200, '<p>The vacancy has now closed.</p>'), isTrue);
+      // NHS Jobs' wording on a closed advert.
+      expect(
+        await answer(200, '<p class="closing-date"><strong>This job is now closed</strong></p>'),
+        isTrue,
+      );
       expect(await answer(200, '<p>Apply now for this role.</p>'), isFalse);
       expect(await answer(500, ''), isNull);
     });

@@ -75,9 +75,10 @@ const goneChecksPerRun = 3;
 /// expires.
 const goneRecheckAfter = Duration(hours: 24);
 
-/// Words on an advert page that say it has closed.
+/// Words on an advert page that say it has closed. NHS Jobs says "This
+/// job is now closed".
 final closedWords = RegExp(
-  r'no longer accepting applications|(this|the) (job|vacancy|position|role) (has )?(now )?(closed|expired)|'
+  r'no longer accepting applications|(this|the) (job|vacancy|position|role) (has |is )?(now )?(closed|expired)|'
   r'(job|vacancy|advert) is no longer (available|open)|applications? (for this (job|role|vacancy) )?(are|is) now closed',
   caseSensitive: false,
 );
