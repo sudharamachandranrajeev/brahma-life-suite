@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1 (2026-12-14)
+
+- Care home search: nursing homes are now found (CQC marks them in a different column), so "nursing homes only" no longer misses them.
+- Employer names written as "T/ As" or "TRADING AS" now match the sponsor register and CQC.
+- A job page that says "This job is now closed" (NHS Jobs) is archived as closed.
 ## 0.10.0 (2026-12-13)
 
 - Search plans: several job searches side by side, each with its own places, countries, titles, commute limit and commute table, visa needs, priority and timing. Plans come from the career file (`targets.plans`) or are added on the Jobs page, and sync to every device. Each plan shows its new matches and when it last ran and runs next; tap one to see only its jobs, or use **Search now**. Without plans, the old single search runs as before. Guide: [docs/search-plans.md](docs/search-plans.md).
