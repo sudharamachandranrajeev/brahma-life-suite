@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Release 1). Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
+  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Releases 1 and 2), with employer style guides, help for stuck points across Udyoga and weak-spot coaching. Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
   "styles": {
     "nhs": "NHS trust",
     "civil": "Civil Service",
@@ -952,6 +952,527 @@
         {
           "title": "NHS Leadership Academy: Scope for Growth overview",
           "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
+        }
+      ]
+    }
+  ],
+  "styleGuides": {
+    "nhs": {
+      "checklist": [
+        "Answer each criterion of the person specification in its order, under its own heading.",
+        "One example for each criterion: what you did and what came of it (CAR or STAR).",
+        "Say 'I', not 'we', so the panel can see your part.",
+        "Achievements, not a list of duties; covering every criterion matters more than length."
+      ],
+      "evidence": "strong",
+      "framework": "NHS shortlisting against the person specification",
+      "sources": [
+        {
+          "title": "North Bristol NHS Trust: the application process",
+          "url": "https://nbt.nhs.uk/careers/application-process"
+        },
+        {
+          "title": "Oxford Health NHS Foundation Trust: applying (Context, Action, Result)",
+          "url": "https://oxfordhealth.nhs.uk/bucks-talking-therapies/jobs/become-a-pwp/applying/"
+        }
+      ]
+    },
+    "civil": {
+      "checklist": [
+        "Use each essential criterion or behaviour in the advert as a heading.",
+        "STAR examples: about a fifth on the situation and task, the rest on what you did and the result.",
+        "Statements are typically 250 to 1,000 words; leave out anything that does not answer a criterion.",
+        "Panels cannot assume what you did from a job title, so say it."
+      ],
+      "evidence": "strong",
+      "framework": "Civil Service Success Profiles",
+      "sources": [
+        {
+          "title": "GOV.UK: Success Profiles candidate overview",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-candidate-overview"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        },
+        {
+          "title": "Defra Digital blog: how to improve Civil Service job applications",
+          "url": "https://defradigital.blog.gov.uk/2023/04/14/how-to-improve-civil-service-job-applications-and-ace-your-interviews/"
+        }
+      ]
+    },
+    "digital": {
+      "checklist": [
+        "Name the systems you used and the records you kept accurate.",
+        "Show how you learned a new system and helped others use it.",
+        "Answer each criterion of the person specification under its own heading.",
+        "Where an advert says training is provided, show your aptitude with an example instead of claiming the system."
+      ],
+      "evidence": "moderate",
+      "framework": "NHS digital roles and the Government Digital and Data framework",
+      "sources": [
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        },
+        {
+          "title": "NHS Health Careers: digital, data and informatics roles",
+          "url": "https://www.healthcareers.nhs.uk/explore-roles/digital-data-and-informatics/roles-digital-data-informatics"
+        }
+      ]
+    },
+    "private": {
+      "checklist": [
+        "Lead with your results: what you did, measured where you honestly can.",
+        "Keep each line short; one or two figures at most, each one you can explain.",
+        "Match the advert's words where they are true for you."
+      ],
+      "evidence": "weak",
+      "framework": "Achievement lines (action, task, result)",
+      "sources": [
+        {
+          "title": "Ask a Manager: rewrite your CV around accomplishments, not duties",
+          "url": "https://askamanager.org/2014/02/how-to-rewrite-your-resume-to-focus-on-accomplishments-not-just-job-duties.html"
+        }
+      ]
+    },
+    "project": {
+      "checklist": [
+        "Bring out tracking work: logs, action lists, diaries and deadlines you kept for others.",
+        "Say who relied on your work and what happened because of it.",
+        "Answer each criterion of the person specification under its own heading."
+      ],
+      "evidence": "moderate",
+      "framework": "Person specification scoring for project and programme support",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    }
+  },
+  "help": [
+    {
+      "id": "help.fit.gap",
+      "topic": "fit",
+      "kind": "fact",
+      "question": "The job asks for something your profile does not show yet.",
+      "why": "Shortlisters score only what is written against the person specification. A requirement with no evidence usually scores nothing, even if you can do it.",
+      "how": "Look first for a true example you have not written down: at work, in study, volunteering or at home. If you have one, write what you did and what came of it. If you do not, say so in one sentence, name the closest thing you have done, and what you are doing about it. Never stretch an example to fit.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your job descriptions and appraisal notes",
+        "Course and training certificates",
+        "Ask a colleague or manager what they have seen you do"
+      ],
+      "options": [
+        "I have not done [the requirement] directly. The closest I have done is [example], where I [what I did].",
+        "I have started [course or step] to build [the requirement]. So far I have [what you did].",
+        "In my role at [employer] I [what I did], which used the same skills: [skills]."
+      ],
+      "tailoring": {
+        "nhs": "Write the requirement as a heading in your supporting statement and put your example, or your honest partial evidence, under it.",
+        "civil": "Put a STAR example under the criterion or behaviour it belongs to.",
+        "digital": "Name the system and the records; say where you would need training.",
+        "private": "One short line in your cover letter: the closest experience and its result.",
+        "project": "Show tracking work you have done: logs, action lists and deadlines kept for others."
+      },
+      "evidence": "strong",
+      "framework": "Person specification scoring (essential and desirable criteria)",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    },
+    {
+      "id": "help.eligibility.rights",
+      "topic": "eligibility",
+      "kind": "fact",
+      "question": "The advert sets a condition about the right to work, visas, nationality or where you live.",
+      "why": "Employers must check the right to work of the person they appoint before they start. What you write on the form must be true, and the rules depend on your exact visa.",
+      "how": "Answer the form's question truthfully, in its own words. If you have permission to work, say what it is and until when, and that you can give a share code. Do not claim settled status or rights you do not hold. For anything about your own visa, check GOV.UK or ask a regulated immigration adviser: Udyoga does not give immigration advice.",
+      "where": [
+        "Your eVisa or visa documents on GOV.UK",
+        "A share code from the GOV.UK service to prove your right to work",
+        "A regulated immigration adviser or solicitor"
+      ],
+      "options": [
+        "I have permission to work in the UK as [your status], valid until [date]. I can provide a share code."
+      ],
+      "tailoring": {
+        "nhs": "If the advert is unclear about sponsorship, ask the named contact before you apply.",
+        "civil": "Check the nationality rules in the advert; they differ by post.",
+        "digital": "The same rules apply as for the employer's other posts; ask the named contact if unsure.",
+        "private": "If you need sponsorship, ask the recruiter whether the role can offer it.",
+        "project": "The same rules apply as for the employer's other posts; ask if unsure."
+      },
+      "evidence": "moderate",
+      "framework": "Home Office right to work checks",
+      "sources": [
+        {
+          "title": "GOV.UK: employer's guide to right to work checks",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-employers-guide/employers-guide-to-right-to-work-checks-26-june-2025-accessible"
+        },
+        {
+          "title": "GOV.UK: right to work checks, code of practice on avoiding discrimination",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-code-of-practice-on-avoiding-discrimination"
+        },
+        {
+          "title": "NHS Lothian: recruitment FAQ on candidates who need sponsorship",
+          "url": "https://www.nhslothian.scot/errs/?p=869"
+        }
+      ]
+    },
+    {
+      "id": "help.eligibility.condition",
+      "topic": "eligibility",
+      "kind": "fact",
+      "question": "The advert sets a condition you may not meet yet, such as a language, clearance or local experience.",
+      "why": "A condition marked essential is checked before anything else. Knowing where you stand saves you time and shows you what to build.",
+      "how": "Read the sentence it came from. If it is essential and you do not meet it, this application is likely to be scored low: say so plainly to yourself, and look at roles that lead to this one. If it is desirable, or you partly meet it, write your closest true example.",
+      "where": [
+        "The sentence in the advert, shown above",
+        "Your certificates (for example a language test)",
+        "The named contact on the advert, who can say how strict it is"
+      ],
+      "options": [
+        "I meet this in part: [what you have], and I am [what you are doing] to meet it in full.",
+        "I speak [language] at [level]; I use it [where]."
+      ],
+      "tailoring": {
+        "nhs": "Ask the named contact whether it is essential at shortlisting or can be met by the start date.",
+        "civil": "Check the advert's eligibility section; some conditions are fixed by law.",
+        "digital": "Ask whether training is provided for any system named.",
+        "private": "Ask the recruiter how strict it is.",
+        "project": "Ask the hiring manager how strict it is."
+      },
+      "evidence": "own",
+      "framework": "Udyoga's own check of the advert's conditions, with the official guidance on pre-employment checks and English",
+      "sources": [
+        {
+          "title": "NHS Employers: employment check standards",
+          "url": "https://www.nhsemployers.org/articles/employment-checks-new-employees"
+        },
+        {
+          "title": "nidirect: AccessNI pre-employment checks",
+          "url": "https://nidirect.gov.uk/articles/pre-employment-checks"
+        },
+        {
+          "title": "GOV.UK: Skilled Worker visa, knowledge of English",
+          "url": "https://www.gov.uk/skilled-worker-visa/knowledge-of-english"
+        }
+      ]
+    },
+    {
+      "id": "help.practice.feedback",
+      "topic": "practice",
+      "kind": "story",
+      "question": "Your practice answer has points to improve.",
+      "why": "Panels mark what you did and what came of it, usually in STAR form. Practice is where you find the gaps safely, before it counts.",
+      "how": "Pick one point to improve. Use a real example: about a fifth on the situation and task, the rest on what you did ('I', not 'we') and the result. Say it aloud once more.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "Your Sachiva work log"
+      ],
+      "options": [
+        "The situation was [one sentence]. I [what I did, step by step]. As a result, [what changed].",
+        "If I did it again, I would [what you would change], because [reason]."
+      ],
+      "tailoring": {
+        "nhs": "Link the result to patients or colleagues, and to the criterion it shows.",
+        "civil": "Use the behaviour's own words for the action, and finish with the result.",
+        "digital": "Say which system or record changed and how you checked it.",
+        "private": "Finish with what it saved or earned, if you know.",
+        "project": "Finish with the deadline met or the action closed."
+      },
+      "evidence": "strong",
+      "framework": "STAR answers",
+      "sources": [
+        {
+          "title": "GOV.UK: Success Profiles candidate overview",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-candidate-overview"
+        },
+        {
+          "title": "National Careers Service: the STAR method",
+          "url": "https://nationalcareers.service.gov.uk/careers-advice/interview-advice/the-star-method"
+        }
+      ]
+    },
+    {
+      "id": "help.form.answer",
+      "topic": "form",
+      "kind": "story",
+      "question": "A question on an application form.",
+      "why": "Each answer is scored on what you write. Panels cannot assume what you did from a job title.",
+      "how": "Answer the question asked, one example for each point, with what you did and what came of it. Keep within the word limit; covering every point matters more than length.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "The advert's person specification"
+      ],
+      "options": [
+        "In my role at [employer] I [what I did]. As a result, [what changed].",
+        "I have not done this in paid work, but [true example from study, volunteering or home]."
+      ],
+      "tailoring": {
+        "nhs": "Use the person specification's words where they are true for you.",
+        "civil": "Treat each question as a behaviour: a STAR example, mostly action and result.",
+        "digital": "Name the systems and what you did with them.",
+        "private": "Short and results first.",
+        "project": "Show the tracking and coordinating you did."
+      },
+      "evidence": "strong",
+      "framework": "Scoring written answers",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        },
+        {
+          "title": "Defra Digital blog: how to improve Civil Service job applications",
+          "url": "https://defradigital.blog.gov.uk/2023/04/14/how-to-improve-civil-service-job-applications-and-ace-your-interviews/"
+        }
+      ]
+    },
+    {
+      "id": "help.advert.criterion",
+      "topic": "advert",
+      "kind": "story",
+      "question": "A criterion in the advert with no written evidence yet.",
+      "why": "Shortlisters score only what is written. A criterion with nothing under it scores nothing, even when you could do it.",
+      "how": "Put the criterion as a heading. Under it, one true example in STAR or CAR form: the situation in a sentence, what you did, and what came of it. If you have no example, say what is closest and what you are doing about it.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "Your job descriptions and appraisal notes"
+      ],
+      "options": [
+        "[Criterion as a heading] In my role at [employer] I [what I did]. As a result, [what changed].",
+        "[Criterion as a heading] I have not done this directly. The closest I have done is [example]."
+      ],
+      "tailoring": {
+        "nhs": "Follow the order of the person specification, one heading per criterion.",
+        "civil": "Use the criterion or behaviour as the heading, with a STAR example under it.",
+        "digital": "Name the systems you used for each criterion.",
+        "private": "One line per criterion in your cover letter.",
+        "project": "Show the tracking work that meets each criterion."
+      },
+      "evidence": "strong",
+      "framework": "One heading per criterion (STAR or CAR)",
+      "sources": [
+        {
+          "title": "Oxford Health NHS Foundation Trust: applying (Context, Action, Result)",
+          "url": "https://oxfordhealth.nhs.uk/bucks-talking-therapies/jobs/become-a-pwp/applying/"
+        },
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    }
+  ],
+  "weakSpots": [
+    {
+      "id": "gap",
+      "title": "A gap in your work history",
+      "spot": "Your work history has a time with no paid work, and the application does not explain it yet.",
+      "panel": "A panel sees dates that do not join up. Left unexplained, a gap invites guesses and questions; explained in a sentence, it is usually passed over.",
+      "alternative": "I was out of paid work from [month year] to [month year] because [short reason]. In that time I [what you did]. I am now ready to work [hours].",
+      "action": "Write one or two sentences for the gap, and give the real dates on every form.",
+      "reach": "The fix is a few true sentences you already know, not new experience.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Workable: how to explain a job gap in an interview",
+          "url": "https://resources.workable.com/career-center/how-to-explain-a-job-gap-in-an-interview"
+        },
+        {
+          "title": "Indeed: how to explain a career gap",
+          "url": "https://ca.indeed.com/career-advice/interviewing/career-gap"
+        }
+      ]
+    },
+    {
+      "id": "careerChange",
+      "title": "A change of field",
+      "spot": "Most of your experience is in a different kind of work from the roles you are aiming at.",
+      "panel": "A panel scoring the person specification cannot give marks for a job title. Generic claims ('I am a quick learner') fail; examples that map to each criterion are scored.",
+      "alternative": "I spent [years] in [field], where [skill such as accuracy, safety records or coordinating others] was a daily requirement. I moved to [new field] because [reason], and I have since [what you did to prepare].",
+      "action": "Pick the two criteria your old work covers best and write one example for each.",
+      "reach": "Recruiters in NHS admin say many of the people they hire come from outside the NHS, when the examples match the criteria.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        },
+        {
+          "title": "Mumsnet: why am I not getting the NHS admin role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5071152-why-am-i-not-getting-the-nhs-admin-role?page=2"
+        }
+      ]
+    },
+    {
+      "id": "noSectorExperience",
+      "title": "No experience in this sector yet",
+      "spot": "Your profile shows no work in health or the public sector yet.",
+      "panel": "Sector experience is often a tie-breaker, not a requirement. Not knowing the department or service is what recruiters say counts against people.",
+      "alternative": "I have not worked in the NHS yet. In [role] I [example that matches a criterion]. I have read about [the department or service] and spoke to [the named contact] about the role.",
+      "action": "Before you apply, find out what the department does and contact the named person on the advert; ask about the trust's staff bank.",
+      "reach": "Recruiters report hiring people without NHS experience regularly, and the staff bank is a known way in.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: why am I not getting the NHS admin role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5071152-why-am-i-not-getting-the-nhs-admin-role?page=2"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    },
+    {
+      "id": "overseasQualification",
+      "title": "A qualification from outside the UK",
+      "spot": "Your qualification is from outside the UK, so a panel may not know what level it is.",
+      "panel": "A panel cannot score what it cannot place. Renaming it as a UK degree would be false; giving its real name and level is accepted.",
+      "alternative": "My [qualification] is from [country], awarded in [year]. I can provide the certificate[, and a UK ENIC Statement of Comparability].",
+      "action": "Write the qualification by its real name and result as awarded. If a post makes a degree essential, consider a UK ENIC Statement of Comparability, and ask the named contact what they accept.",
+      "reach": "Giving the real name with proof is all that is asked; nothing about it needs to change.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "UK ENIC: Statement of Comparability",
+          "url": "https://www.enic.org.uk/qualifications/soc"
+        },
+        {
+          "title": "GRB: how to explain international qualifications to UK employers",
+          "url": "https://www.grb.uk.com/career-advice/international-graduate-careers/how-to-explain-international-qualifications-to-uk-employers/"
+        }
+      ]
+    },
+    {
+      "id": "thinEvidence",
+      "title": "Answers that list duties, not results",
+      "spot": "Several of your answers say what the job involved but not what you did or what came of it.",
+      "panel": "Shortlisters score what you did and its effect. A list of responsibilities scores little, because anyone in the post could write it.",
+      "alternative": "Instead of 'responsible for booking appointments': 'I booked [about how many] appointments a week and [what changed because of how you did it].'",
+      "action": "Go back to one answer and add what you did yourself and what changed. The follow-ups in the profile interview ask for exactly this.",
+      "reach": "The examples are already in your work; this is about writing them down, which the follow-ups walk you through.",
+      "evidence": "strong",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        }
+      ]
+    },
+    {
+      "id": "supportOnly",
+      "title": "Your part is hard to see",
+      "spot": "Your lines say you helped or supported, but not which part was yours.",
+      "panel": "A panel wants to know what you did, not what the team did. 'Helped with' leaves them unable to score your part.",
+      "alternative": "I supported [who] with [what] by [the steps you did yourself], which meant [what changed].",
+      "action": "For one example, name two or three steps you did yourself, starting each with 'I'.",
+      "reach": "Supporting work is real work; naming your steps is enough, and it stays honest.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: applying for an SEO role within the Civil Service ('I', not 'we')",
+          "url": "https://www.mumsnet.com/talk/work/4644199-applying-for-seo-role-within-civil-service-application-form"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        }
+      ]
+    },
+    {
+      "id": "bandStep",
+      "title": "Applying a band up",
+      "spot": "The role is a band above the work you do now.",
+      "panel": "Panels shortlist on the essential criteria. Where they are met and evidenced one by one, a band step is normal; where one is missing, it is likely to be scored low.",
+      "alternative": "I meet [criteria]. For [criterion] my evidence is partial: [example]. I am keen to build this further.",
+      "action": "Look for above-band evidence you already have: an audit, an improvement you made, shadowing, or acting without being asked. Ask your manager about shadowing or a secondment.",
+      "reach": "Recruiters say candidates who evidence every essential criterion are usually interviewed, whatever their current band.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: is it worth applying for a band 4 role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5463227-is-it-worth-applying-for-a-band-4-nhs-role-when-i-didnt-get-shortlisted-for-a-band-3-role"
+        },
+        {
+          "title": "Mumsnet: after missing a band 6 role",
+          "url": "https://www.mumsnet.com/talk/work/5521314-struggling-after-missing-band-6-role-and-unsure-how-to-progress"
+        }
+      ]
+    },
+    {
+      "id": "manyDirections",
+      "title": "Several directions at once",
+      "spot": "Your target roles point in several directions.",
+      "panel": "There is no panel research on this. Recruiters say they worry when an applicant may not stay; a generic statement makes that worry likelier.",
+      "alternative": "For this role: [one headline, such as 'accurate records and systems work'], with your other experience as supporting evidence.",
+      "action": "For each application, choose one headline story for that role and tailor the statement to it.",
+      "reach": "Tailoring each application is a writing step, not a change to your experience.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Mumsnet: NHS shortlisting process",
+          "url": "https://www.mumsnet.com/talk/work/5542627-nhs-shortlisting-process-and-should-i-follow-up"
+        }
+      ]
+    },
+    {
+      "id": "rightToWork",
+      "title": "A visa or right-to-work question",
+      "spot": "Your right to work has conditions or an end date, and a form may ask about it.",
+      "panel": "Official guidance from one NHS board says candidates who need sponsorship should be treated the same and shortlisted if they meet the essentials. Other employers may differ.",
+      "alternative": "I have permission to work in the UK as [your status], valid until [date]. I can provide a share code.",
+      "action": "Answer each form question truthfully. For your own visa conditions, check GOV.UK or ask a regulated immigration adviser.",
+      "reach": "A true, clear answer is all a form asks for.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Lothian: recruitment FAQ on candidates who need sponsorship",
+          "url": "https://www.nhslothian.scot/errs/?p=869"
+        },
+        {
+          "title": "GOV.UK: employer's guide to right to work checks",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-employers-guide/employers-guide-to-right-to-work-checks-26-june-2025-accessible"
+        }
+      ]
+    },
+    {
+      "id": "essentialUnmet",
+      "title": "An essential criterion with no evidence",
+      "spot": "This advert has an essential criterion your answers and evidence do not show yet.",
+      "panel": "Shortlisters score only what is written. An essential criterion with no evidence is likely to be scored low, and it can stop the application at shortlisting.",
+      "alternative": "If you meet it: [criterion as a heading] and one true example under it. If you do not meet it yet: say so to yourself plainly, and apply where you meet the essentials, or through a role that leads here.",
+      "action": "Answer the profile interview question that fits this criterion, or ask the named contact how strict it is. Ways in that recruiters mention: the trust's staff bank, a band below, or a temporary post.",
+      "reach": "Most criteria are met by examples you already have once they are written down; the rest can be built.",
+      "evidence": "strong",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
         }
       ]
     }

@@ -154,13 +154,86 @@ class LibraryQuestion {
 /// The person's own wording of a help entry; null fields keep the library's.
 typedef HelpEdit = ({String? why, String? how, List<String>? where});
 
+/// What a strong application looks like for one employer style (Release 2).
+class StyleGuide {
+  const StyleGuide({
+    required this.id,
+    this.checklist = const [],
+    this.evidence = EvidenceStrength.weak,
+    this.framework = '',
+    this.sources = const [],
+  });
+
+  final String id, framework;
+  final List<String> checklist;
+  final EvidenceStrength evidence;
+  final List<HelpSource> sources;
+
+  factory StyleGuide.fromJson(String id, Json j) => StyleGuide(
+    id: id,
+    checklist: strs(j['checklist']),
+    evidence: EvidenceStrength.of(str(j['evidence'])),
+    framework: str(j['framework']),
+    sources: [for (final s in objs(j['sources'])) (title: str(s['title']), url: str(s['url']))],
+  );
+}
+
+/// A weak spot and the honest feedback on it (Release 2): the weak spot in
+/// plain words, how a panel is likely to read it, an honest alternative
+/// narrative, one action, and why the person can reach the standard.
+class WeakSpotGuide {
+  const WeakSpotGuide({
+    required this.id,
+    required this.title,
+    required this.spot,
+    required this.panel,
+    required this.alternative,
+    required this.action,
+    required this.reach,
+    this.evidence = EvidenceStrength.weak,
+    this.sources = const [],
+  });
+
+  final String id, title, spot, panel, alternative, action, reach;
+  final EvidenceStrength evidence;
+  final List<HelpSource> sources;
+
+  factory WeakSpotGuide.fromJson(Json j) => WeakSpotGuide(
+    id: str(j['id']),
+    title: str(j['title']),
+    spot: str(j['spot']),
+    panel: str(j['panel']),
+    alternative: str(j['alternative']),
+    action: str(j['action']),
+    reach: str(j['reach']),
+    evidence: EvidenceStrength.of(str(j['evidence'])),
+    sources: [for (final s in objs(j['sources'])) (title: str(s['title']), url: str(s['url']))],
+  );
+}
+
 /// The library as loaded from the asset.
 class InterviewLibrary {
-  const InterviewLibrary({required this.questions, this.styles = const {}});
+  const InterviewLibrary({
+    required this.questions,
+    this.styles = const {},
+    this.styleGuides = const {},
+    this.help = const [],
+    this.weakSpots = const [],
+  });
   final List<LibraryQuestion> questions;
 
   /// Employer styles for tailoring, id to name ("nhs": "NHS trust").
   final Map<String, String> styles;
+
+  /// What a strong application looks like for each style, by style id.
+  final Map<String, StyleGuide> styleGuides;
+
+  /// The five-part help for stuck points elsewhere in Udyoga (job fit,
+  /// eligibility, practice feedback, form answers, advert criteria).
+  final List<LibraryQuestion> help;
+
+  /// Weak spots and the honest feedback on each.
+  final List<WeakSpotGuide> weakSpots;
 
   static const assetPath = 'assets/interview/questions.json';
 
@@ -169,10 +242,20 @@ class InterviewLibrary {
     return InterviewLibrary(
       questions: [for (final q in objs(j['questions'])) LibraryQuestion.fromJson(q)],
       styles: {for (final e in obj(j['styles']).entries) e.key: str(e.value)},
+      styleGuides: {
+        for (final e in obj(j['styleGuides']).entries) e.key: StyleGuide.fromJson(e.key, obj(e.value)),
+      },
+      help: [for (final q in objs(j['help'])) LibraryQuestion.fromJson(q)],
+      weakSpots: [for (final w in objs(j['weakSpots'])) WeakSpotGuide.fromJson(w)],
     );
   }
 
   LibraryQuestion? byId(String id) => questions.where((q) => q.id == id).firstOrNull;
+
+  /// The help entry [id] for a stuck point outside the interview.
+  LibraryQuestion? helpById(String id) => help.where((q) => q.id == id).firstOrNull;
+
+  WeakSpotGuide? weakSpot(String id) => weakSpots.where((w) => w.id == id).firstOrNull;
 
   /// The help for a question merged in from Confirm your profile.
   LibraryQuestion? get merged => questions.where((q) => q.scope == QuestionScope.merged).firstOrNull;
@@ -230,6 +313,23 @@ enum RedLine {
   unconfirmedSuggestion(
     'A suggestion is not used until you confirm it',
     'Confirm the line is true as written before it goes on your profile, a CV or a form.',
+  ),
+  hiddenGap(
+    'Never hide a gap so your history becomes false',
+    'Give the real dates and explain the gap in a sentence or two instead.',
+  ),
+  noPrediction(
+    'No guesses about your chances',
+    'Udyoga cannot know what a panel will decide, so it never predicts an offer or a rejection.',
+  ),
+  noLabels(
+    'Never a label on you',
+    'Feedback is about an answer or an application, never about you as a person.',
+  ),
+  unmetEssential(
+    'Say plainly when an essential criterion is not met',
+    'Udyoga does not stretch an example to fit. Where an essential criterion has no evidence it says so and '
+        'points to roles that lead here.',
   );
 
   const RedLine(this.rule, this.detail);
@@ -403,21 +503,30 @@ List<RedLine> wordingRedLines(String source, String candidate) {
       (_hasAny(source, _supportWords) && !_hasAny(candidate, _supportWords))) {
     out.add(RedLine.inflatedRole);
   }
-  final uk = RegExp(
-    r'\bUK[- ]equivalent\b|\bequivalent to a UK\b|\bUK (degree|honours)\b|\bhonours\b',
-    caseSensitive: false,
-  );
-  if (uk.hasMatch(candidate) && !uk.hasMatch(source)) out.add(RedLine.ukEquivalence);
-  final rights = RegExp(
-    r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen'
-    r"|(do not|don't|does not|doesn't|will not|won't|never) (need|require) (visa )?sponsorship"
-    r'|no (visa )?sponsorship (is )?(needed|required)|sponsorship (is )?not (needed|required)'
-    r'|(full|unlimited|permanent) right to work|eligible to work (in|across) the UK',
-    caseSensitive: false,
-  );
-  if (rights.hasMatch(candidate) && !rights.hasMatch(source)) out.add(RedLine.rightToWork);
+  if (ukEquivalenceWords.hasMatch(candidate) && !ukEquivalenceWords.hasMatch(source)) {
+    out.add(RedLine.ukEquivalence);
+  }
+  if (rightToWorkWords.hasMatch(candidate) && !rightToWorkWords.hasMatch(source)) {
+    out.add(RedLine.rightToWork);
+  }
   return out;
 }
+
+/// Words that compare a qualification with a UK one ("Hons" is how a
+/// profile often writes honours).
+final ukEquivalenceWords = RegExp(
+  r'\bUK[- ]equivalent\b|\bequivalent to a UK\b|\bUK (degree|honours)\b|\bhonours\b|\bhons\b',
+  caseSensitive: false,
+);
+
+/// Words that describe a right to work in the UK.
+final rightToWorkWords = RegExp(
+  r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen'
+  r"|(do not|don't|does not|doesn't|will not|won't|never) (need|require) (visa )?sponsorship"
+  r'|no (visa )?sponsorship (is )?(needed|required)|sponsorship (is )?not (needed|required)'
+  r'|(full|unlimited|permanent) right to work|eligible to work (in|across) the UK',
+  caseSensitive: false,
+);
 
 /// Why [line] cannot go on the profile, a CV or a form yet; null when it can.
 RedLine? exportBlock(EvidenceLineRow line) =>
@@ -992,10 +1101,7 @@ List<InterviewItem> nextQuestions(
   int n = sittingSize,
   Set<String> exclude = const {},
 }) {
-  String? status(InterviewItem i) {
-    final a = answers[i.answerId];
-    return a == null || a.deleted ? null : a.status;
-  }
+  String? status(InterviewItem i) => interviewStatus(i, answers);
 
   final open = queue.where((i) => !exclude.contains(i.key)).toList();
   return [
@@ -1005,6 +1111,18 @@ List<InterviewItem> nextQuestions(
   ].take(n).toList();
 }
 
+/// Where [i] stands: answered, skipped, later, or null when not asked yet.
+/// A question merged in from Confirm your profile and answered there counts
+/// as answered even before its answer is copied into the interview (see
+/// [ProfileInterviewBook.mergeOldAnswers]), so no answer given there is
+/// ever asked again, also when it was skipped or put off here first and
+/// then answered there (on another device, say).
+String? interviewStatus(InterviewItem i, Map<String, InterviewAnswerRow> answers) {
+  if (i.old?.status == 'answered') return 'answered';
+  final a = answers[i.answerId];
+  return a != null && !a.deleted ? a.status : null;
+}
+
 /// Answered, put off and total questions in each layer.
 Map<InterviewLayer, ({int answered, int later, int total})> layerProgress(
   List<InterviewItem> queue,
@@ -1012,8 +1130,8 @@ Map<InterviewLayer, ({int answered, int later, int total})> layerProgress(
 ) => {
   for (final l in InterviewLayer.values)
     l: (
-      answered: queue.where((i) => i.layer == l && answers[i.answerId]?.status == 'answered').length,
-      later: queue.where((i) => i.layer == l && answers[i.answerId]?.status == 'later').length,
+      answered: queue.where((i) => i.layer == l && interviewStatus(i, answers) == 'answered').length,
+      later: queue.where((i) => i.layer == l && interviewStatus(i, answers) == 'later').length,
       total: queue.where((i) => i.layer == l).length,
     ),
 };
@@ -1322,6 +1440,18 @@ extension ProfileInterviewBook on CareerBook {
   /// Skips [item] for now: it comes back after the questions not yet asked.
   Future<void> skipInterviewQuestion(InterviewItem item) => _setStatus(item, 'skipped');
 
+  /// "Not relevant" on a question merged in from Confirm your profile: it is
+  /// dismissed there, as its own "Not relevant" did, so it leaves the
+  /// interview too. Any "Do it later" to-do for it is ticked done.
+  Future<void> dismissOldQuestion(InterviewItem item, {required String today}) async {
+    final old = item.old;
+    if (old == null) return;
+    final now = await (db.select(db.careerQuestions)..where((q) => q.id.equals(old.id))).getSingleOrNull();
+    if (now == null || now.deleted || now.status == 'dismissed') return;
+    await dismissQuestion(now, today: today);
+    await _closeLaterTodo(item.answerId, today: today);
+  }
+
   Future<void> _setStatus(InterviewItem item, String status) async {
     final at = activityTime(DateTime.now());
     final id = item.answerId;
@@ -1359,11 +1489,19 @@ extension ProfileInterviewBook on CareerBook {
       final id = interviewAnswerId(q.id, '');
       if (q.answer.trim().isEmpty) continue;
       if (have[id] case final known?) {
-        if (known.deleted || known.source != 'question' || known.answer == q.answer) continue;
+        // A row only skipped or put off here holds no answer: the one given
+        // there replaces it.
+        final open = known.status != 'answered';
+        if (!open && (known.deleted || known.source != 'question' || known.answer == q.answer)) continue;
         await save(
           db.careerInterviewAnswers,
           known.copyWith(
             answer: q.answer,
+            status: 'answered',
+            deleted: false,
+            tag: open ? EvidenceTag.said.name : known.tag,
+            source: open ? 'question' : known.source,
+            sourceLink: open ? 'question:${q.id}' : known.sourceLink,
             wordings: jsonEncode(builtInWordings(q.answer).toJson()),
             changed: activityTime(DateTime.now()),
           ),

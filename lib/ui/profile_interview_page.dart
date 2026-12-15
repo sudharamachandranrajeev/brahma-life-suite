@@ -13,10 +13,12 @@ import 'package:interview_engine/interview_engine.dart' show AnswerCapture, Answ
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/activity.dart';
+import '../domain/interview_help.dart';
 import '../domain/profile_interview.dart';
 import '../domain/work_log.dart';
 import 'activity_ui.dart';
 import 'common.dart';
+import 'help_me.dart';
 import 'kit/kit.dart';
 import 'spoken_round_page.dart' show spokenEnginesProvider;
 
@@ -70,12 +72,6 @@ final nextInterviewQuestionProvider = Provider<InterviewItem?>((ref) {
   if (queue == null || answers == null) return null;
   return nextQuestions(queue, answers, n: 1).firstOrNull;
 });
-
-Status _tagStatus(EvidenceTag t) => switch (t) {
-  EvidenceTag.said => Status.good,
-  EvidenceTag.estimated => Status.warning,
-  EvidenceTag.suggested => Status.info,
-};
 
 /// Answered and total questions in each layer, as one line each.
 class _LayerProgress extends ConsumerWidget {
@@ -493,6 +489,15 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     await _next();
   });
 
+  /// "Not relevant" on a question from Confirm your profile: dismissed
+  /// there too, as its own "Not relevant" button did.
+  Future<void> _notRelevant(InterviewItem item) => _once(() async {
+    _stopListening();
+    await ref.mutate((s) => s.book.dismissOldQuestion(item, today: today()));
+    _skipped++;
+    await _next();
+  });
+
   Future<void> _doLater(InterviewItem item) => _once(() async {
     _stopListening();
     final now = today();
@@ -631,29 +636,77 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
 
   Future<void> _openHelp(InterviewItem item) async {
     final q = _help(item);
-    final styles = (await ref.read(interviewLibraryProvider.future)).styles;
+    final library = await ref.read(interviewLibraryProvider.future);
+    final saved = await ref.read(interviewStyleProvider.future);
+    final profile = await ref.read(profileProvider.future);
+    final advisor = ref.read(advisorProvider).value;
     if (!mounted) return;
+    final job = item.job;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheet) => _HelpSheet(
-        item: item,
+      builder: (sheet) => HelpMeSheet(
+        library: library,
         help: q,
-        styles: styles,
-        useAi: _useAi,
-        onPick: (text, source) {
+        asks: item.text,
+        title: 'Help with this question',
+        keyPrefix: 'interview',
+        // The interview is about the person, not one job: the style is the
+        // one they picked, else guessed from the roles they aim for (never
+        // from a past employer).
+        style: saved.isNotEmpty ? saved : styleForTargets(profile.targets),
+        saveStyle: true,
+        chips: true,
+        picks: [
+          for (final p in item.prefill) (text: p.text, tag: EvidenceTag.said, source: p.source, link: p.link),
+          for (final o in q.options) (text: o, tag: EvidenceTag.said, source: 'you', link: ''),
+        ],
+        onPick: (p) {
           Navigator.of(sheet).pop();
-          _use(text, source: source.source, link: source.link);
+          _use(p.text, source: p.source, link: p.link);
         },
-        onLater: () {
-          Navigator.of(sheet).pop();
-          unawaited(_doLater(item));
-        },
-        onEdit: () async {
-          Navigator.of(sheet).pop();
-          await _editHelp(item, q);
-        },
+        ideasNote:
+            'The AI suggests starts from your profile and earlier answers only. Each is marked Suggested until '
+            'you confirm it is true.',
+        askIdeas: !_useAi || advisor == null
+            ? null
+            : () {
+                final answers = (ref.read(interviewAnswersProvider).value ?? const {}).values;
+                return advisor.interviewIdeas(
+                  question: item.text,
+                  jobTitle: job?.title ?? '',
+                  employer: job?.organisation ?? '',
+                  // Only earlier answers about this same job, never the rest (gaps,
+                  // qualifications, other jobs), and this question's own starts.
+                  evidence: [
+                    if (job != null && item.subject.isNotEmpty)
+                      for (final a in answers)
+                        if (a.subject == item.subject && !a.deleted && a.answer.isNotEmpty) a.answer,
+                    for (final p in item.prefill) p.text,
+                  ].take(12).toList(),
+                );
+              },
+        actions: [
+          FilledButton.icon(
+            key: const ValueKey('interview.later'),
+            onPressed: () {
+              Navigator.of(sheet).pop();
+              unawaited(_doLater(item));
+            },
+            icon: const Icon(Icons.schedule),
+            label: const Text('Do it later'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.of(sheet).pop();
+              await _editHelp(item, q);
+            },
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit this help'),
+          ),
+        ],
+        footnote: '"Do it later" adds a to-do for a week from now that says where to look.',
       ),
     );
   }
@@ -736,6 +789,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
           ),
         ),
         const _EvidenceLedger(),
+        const WeakSpotsCard(),
       ],
     );
   }
@@ -880,6 +934,12 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                 label: const Text('I can\'t answer this'),
               ),
               TextButton(onPressed: _busy ? null : _skip, child: const Text('Skip for now')),
+              if (item.old != null)
+                TextButton(
+                  key: const ValueKey('interview.notRelevant'),
+                  onPressed: _busy ? null : () => _notRelevant(item),
+                  child: const Text('Not relevant'),
+                ),
             ],
           ),
         ],
@@ -983,7 +1043,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              StatusPill(tag.label, status: _tagStatus(tag)),
+              StatusPill(tag.label, status: tagStatus(tag)),
               StatusPill(strength.label, status: Status.info),
             ],
           ),
@@ -1034,229 +1094,6 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
   }
 }
 
-/// "I can't answer this": what it asks, why, how, where to look, how to
-/// tailor it, starts to pick from, ideas from the person's own records,
-/// the sources, and do it later.
-class _HelpSheet extends ConsumerStatefulWidget {
-  const _HelpSheet({
-    required this.item,
-    required this.help,
-    required this.styles,
-    required this.useAi,
-    required this.onPick,
-    required this.onLater,
-    required this.onEdit,
-  });
-
-  final InterviewItem item;
-  final LibraryQuestion help;
-  final Map<String, String> styles;
-  final bool useAi;
-  final void Function(String text, InterviewOption source) onPick;
-  final VoidCallback onLater;
-  final Future<void> Function() onEdit;
-
-  @override
-  ConsumerState<_HelpSheet> createState() => _HelpSheetState();
-}
-
-class _HelpSheetState extends ConsumerState<_HelpSheet> {
-  List<String>? _ideas;
-  var _asking = false;
-  String? _error;
-
-  Future<void> _askIdeas() async {
-    final advisor = ref.read(advisorProvider).value;
-    if (advisor == null) return;
-    setState(() {
-      _asking = true;
-      _error = null;
-    });
-    try {
-      final item = widget.item;
-      final answers = (ref.read(interviewAnswersProvider).value ?? const {}).values;
-      final ideas = await advisor.interviewIdeas(
-        question: item.text,
-        jobTitle: item.job?.title ?? '',
-        employer: item.job?.organisation ?? '',
-        // Only earlier answers about this same job, never the rest (gaps,
-        // qualifications, other jobs), and this question's own starts.
-        evidence: [
-          if (item.job != null && item.subject.isNotEmpty)
-            for (final a in answers)
-              if (a.subject == item.subject && !a.deleted && a.answer.isNotEmpty) a.answer,
-          for (final p in item.prefill) p.text,
-        ].take(12).toList(),
-      );
-      if (mounted) setState(() => _ideas = ideas);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = describeError(e));
-    } finally {
-      if (mounted) setState(() => _asking = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = widget.help;
-    final theme = Theme.of(context);
-    Widget section(String title, Widget child) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          child,
-        ],
-      ),
-    );
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      // Not a lazy list: the help is short, and every part is there to find.
-      builder: (context, scroll) => SingleChildScrollView(
-        key: const ValueKey('interview.helpSheet'),
-        controller: scroll,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Help with this question', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 12),
-            section('What it asks', Text(widget.item.text)),
-            section('Why it matters', Text(q.why)),
-            section('How to answer', Text(q.how)),
-            section(
-              'Where to find it',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [for (final w in q.where) Text('• $w')],
-              ),
-            ),
-            if (q.tailoring.isNotEmpty)
-              section(
-                'How to tailor it',
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final t in q.tailoring.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('${widget.styles[t.key] ?? t.key}: ${t.value}'),
-                      ),
-                  ],
-                ),
-              ),
-            if (q.options.isNotEmpty || widget.item.prefill.isNotEmpty)
-              section(
-                'If true for you, pick one',
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final p in widget.item.prefill)
-                      ActionChip(label: Text(p.text), onPressed: () => widget.onPick(p.text, p)),
-                    for (final o in q.options)
-                      ActionChip(
-                        label: Text(o),
-                        onPressed: () => widget.onPick(o, (text: o, source: 'you', link: '')),
-                      ),
-                  ],
-                ),
-              ),
-            if (widget.useAi)
-              section(
-                'Ideas from your own records',
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'The AI suggests starts from your profile and earlier answers only. Each is marked '
-                      'Suggested until you confirm it is true.',
-                    ),
-                    const SizedBox(height: 8),
-                    if (_ideas == null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('interview.ideas'),
-                          onPressed: _asking ? null : _askIdeas,
-                          icon: _asking
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.lightbulb_outline),
-                          label: Text(_asking ? 'Asking the AI…' : 'Suggest from my records'),
-                        ),
-                      )
-                    else if (_ideas!.isEmpty)
-                      const Text(
-                        'Nothing in your records fits this question yet. Try "Where to find it" above.',
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final i in _ideas!)
-                            ActionChip(
-                              avatar: const Icon(Icons.auto_awesome_outlined, size: 18),
-                              label: Text('Suggested: $i'),
-                              onPressed: () => widget.onPick(i, (text: i, source: 'ai', link: 'ai:ideas')),
-                            ),
-                        ],
-                      ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 4),
-                      Text('The AI could not help just now: $_error. Everything else here works without it.'),
-                    ],
-                  ],
-                ),
-              ),
-            section(
-              'Where this advice comes from',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(q.framework),
-                  Text('Evidence: ${q.evidence.label}.', key: const ValueKey('interview.evidence')),
-                  for (final s in q.sources)
-                    TextButton(
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
-                      onPressed: () => openLink(context, s.url),
-                      child: Text(s.title),
-                    ),
-                ],
-              ),
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  key: const ValueKey('interview.later'),
-                  onPressed: widget.onLater,
-                  icon: const Icon(Icons.schedule),
-                  label: const Text('Do it later'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: widget.onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit this help'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text('"Do it later" adds a to-do for a week from now that says where to look.'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Every line kept, with how sure it is and what it may be used for.
 class _EvidenceLedger extends ConsumerWidget {
   const _EvidenceLedger();
@@ -1300,7 +1137,7 @@ class _LedgerLine extends ConsumerWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              StatusPill(tag.label, status: _tagStatus(tag)),
+              StatusPill(tag.label, status: tagStatus(tag)),
               StatusPill(strength.label, status: Status.info),
               if (line.used == 'profile') const StatusPill('On your profile', status: Status.good),
             ],

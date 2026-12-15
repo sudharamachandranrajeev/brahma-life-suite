@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/interview_help.dart' show HelpPoint;
 import '../domain/json.dart';
 import '../domain/question_inventory.dart';
 import 'common.dart';
+import 'help_me.dart' show HelpMeButton;
 import 'kit/kit.dart';
 
 /// The question inventory's groups, re-read after every write.
@@ -345,6 +347,22 @@ class _DraftAnswerPageState extends ConsumerState<DraftAnswerPage> {
               Text('Why it matters: ${_guide.why}'),
               const SizedBox(height: 6),
               Text('Where to find the answer: ${_guide.where}'),
+              HelpMeButton(
+                HelpPoint(
+                  'help.form.answer',
+                  asks: widget.group.first.question,
+                  employer: widget.group.first.employer,
+                ),
+                onUse: (p) {
+                  final now = _text.text.trim();
+                  _text.text = now.isEmpty ? p.text : '$now\n\n${p.text}';
+                  // An AI idea makes this an AI draft: kept as Suggested
+                  // and marked as the AI's until approved.
+                  setState(() {
+                    if (p.source == 'ai') _origin = 'ai';
+                  });
+                },
+              ),
             ],
           ),
         ),

@@ -11,11 +11,13 @@ import '../domain/common_questions.dart';
 import '../domain/insights.dart';
 import '../domain/interview_confidence.dart';
 import '../domain/interview_book.dart';
+import '../domain/interview_help.dart' show HelpPoint;
 import '../domain/json.dart';
 import '../domain/companion_book.dart';
 import '../domain/timed_panel.dart';
 import 'camera_coach_ui.dart';
 import 'common.dart';
+import 'help_me.dart' show HelpMeButton;
 import 'interview_confidence_ui.dart';
 import 'interview_debrief_page.dart';
 import 'interview_device_ui.dart';
@@ -609,7 +611,28 @@ class _PracticePageState extends ConsumerState<PracticePage> {
               label: Text(review == null ? 'Evaluate' : 'Evaluate again'),
             ),
           ),
-          if (review != null) ...[const Divider(height: 32), ReviewView(review)],
+          if (review != null) ...[
+            const Divider(height: 32),
+            ReviewView(review),
+            if (review.improvements.isNotEmpty || review.redFlags.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: HelpMeButton(
+                  HelpPoint(
+                    'help.practice.feedback',
+                    asks: q.question,
+                    detail: [...review.improvements, ...review.redFlags].join(' '),
+                    jobTitle: round.role,
+                  ),
+                  label: 'Help me improve it',
+                  onUse: (p) {
+                    final now = c.text.trim();
+                    c.text = now.isEmpty ? p.text : '$now\n${p.text}';
+                    setState(() {});
+                  },
+                ),
+              ),
+          ],
         ],
       ),
     );
