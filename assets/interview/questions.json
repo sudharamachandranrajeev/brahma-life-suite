@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Release 1). Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels).",
+  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Release 1). Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
   "styles": {
     "nhs": "NHS trust",
     "civil": "Civil Service",
@@ -33,7 +33,7 @@
         "private": "Make your CV match your online profiles.",
         "project": "Use the job title your contract gave you, and describe project roles in the text."
       },
-      "evidence": "weak",
+      "evidence": "own",
       "framework": "Udyoga's own check that your documents agree",
       "sources": []
     },
@@ -73,7 +73,7 @@
         "private": "Keep each duty to one short line and lead with the busiest or most valuable ones.",
         "project": "Bring out tracking work: logs, action lists, diaries and deadlines you kept for others."
       },
-      "evidence": "strong",
+      "evidence": "moderate",
       "framework": "Achievements, not duties (STAR and CAR)",
       "sources": [
         {
@@ -511,8 +511,8 @@
       "framework": "Training record",
       "sources": [
         {
-          "title": "PCC: dig deep questions for your resume",
-          "url": "https://www.pcc.edu/staff/tmaldona/wp-content/uploads/sites/114/2018/12/Dig-Deep-Questions-Resume.pdf"
+          "title": "NHS Scotland Careers: writing about transferable skills in your application",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
         }
       ]
     },
@@ -691,7 +691,7 @@
       "per": "once",
       "kind": "story",
       "question": "In your current work, what information do you pass on, to whom, and when is it hard to get across?",
-      "why": "Communication and relationship skills is one of the factors NHS jobs are banded on. The hardest information you handle (sensitive, complex, unwelcome) is what lifts a role from one band to the next.",
+      "why": "Communication and relationship skills is one of the factors NHS jobs are banded on. A job that handles harder information (sensitive, complex, unwelcome) scores higher on this factor.",
       "how": "Say who you communicate with, how (phone, letter, face to face, e-mail), and one example where the information was sensitive or difficult to explain, and what you did.",
       "where": [
         "Your job description's communication section",
@@ -767,7 +767,7 @@
       "per": "once",
       "kind": "story",
       "question": "When something does not fit the usual rules at work, how do you decide what to do?",
-      "why": "Analytical and judgemental skills is a banding factor, and panels for higher bands look for problem solving. A clear example of judgement is strong evidence for a step up.",
+      "why": "Analytical and judgemental skills is a banding factor. A job that needs more complex judgement scores higher on this factor, so a clear example of yours is worth giving.",
       "how": "Give one situation that needed judgement: what the options were, what you checked, who you asked if anyone, what you chose and why, and how it turned out.",
       "where": [
         "Times you had to escalate or make a call",
@@ -810,7 +810,7 @@
       "per": "once",
       "kind": "story",
       "question": "What do you plan or organise in your current work: your own day, other people's diaries, events, rotas?",
-      "why": "Planning and organisational skills is a banding factor. Organising for others, or over weeks rather than a day, is a mark of a higher band.",
+      "why": "Planning and organisational skills is a banding factor. A job that plans for others, or over weeks rather than a day, scores higher on this factor.",
       "how": "Say what you plan, for whom, how far ahead, and what happens when plans change. One example of re-planning at short notice is useful.",
       "where": [
         "Diaries or rotas you manage",
@@ -889,9 +889,9 @@
       "kind": "story",
       "question": "Which entries from your Sachiva work log show your work best?",
       "why": "Your work log already records what you did and how much. Using it means your evidence is written at the time, not remembered months later.",
-      "how": "Tick the lines from your work log that you want to use, then edit them into your own words. Nothing from the log is used until you pick it.",
+      "how": "Under 'If true for you, start with one', press a line from your work log to add it to your answer, then edit it into your own words. Nothing from the log is used until you press it.",
       "where": [
-        "Your Sachiva work log (Coach page, From your Sachiva work log)",
+        "Your Sachiva work log: on the Coach page, the card 'From your Sachiva work log'",
         "Your own notes or diary"
       ],
       "options": [],

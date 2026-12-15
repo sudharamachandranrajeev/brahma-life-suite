@@ -2,6 +2,7 @@
 // three wordings, the "I can't answer this" help, do later, the evidence
 // ledger and the sitting's end; without an AI and with a fake one. Every
 // person and employer here is made up.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,9 @@ const _clerk = CandidateProfile(
 class _FakeAi implements Ai {
   final asked = <String>[];
 
+  /// Everything each request sent, to check nothing else leaves the device.
+  final sent = <String>[];
+
   @override
   String get model => 'test';
 
@@ -50,6 +54,7 @@ class _FakeAi implements Ai {
     int maxTokens = 32000,
     void Function(String status)? onProgress,
   }) async {
+    sent.add('$system\n${jsonEncode(content)}');
     final keys = (schema['properties'] as Map).keys.toSet();
     if (keys.contains('ideas')) {
       asked.add('ideas');
@@ -219,6 +224,124 @@ void main() {
       await app.close();
     },
   );
+
+  testWidgets('an answer with any part from the AI stays Suggested; the AI is sent only this job', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    final ai = _FakeAi();
+    const withLines = CandidateProfile(
+      name: 'Sam Sample',
+      email: 'sam@example.com',
+      location: 'Exampletown',
+      experience: [
+        Experience(
+          title: 'Ward Clerk',
+          organisation: 'Sample Trust',
+          start: '2022-01',
+          highlights: ['Kept ward records up to date'],
+        ),
+        Experience(title: 'Shop Assistant', organisation: 'Example Stores', start: '2019-05', end: '2021-12'),
+      ],
+    );
+    await app.open(
+      seed: (b) async {
+        await b.saveProfile(withLines);
+        // An answer about another job, which must not be sent for ideas.
+        final shop = interviewQueue(
+          _library,
+          profile: withLines,
+          month: '2026-12',
+        ).firstWhere((i) => i.subjectLabel == 'Shop Assistant, Example Stores');
+        await b.saveInterviewAnswer(shop, 'I ran the till on Saturdays');
+      },
+    );
+    await app.run(
+      home: const ProfileInterviewPage(),
+      overrides: _overrides(ai: ai),
+    );
+
+    // An idea from the AI, then a line from the CV after it.
+    await app.tap(find.byKey(const ValueKey('interview.help')));
+    await app.tap(find.byKey(const ValueKey('interview.ideas')));
+    await app.tapText('Suggested: I covered the ward desk when a colleague was off');
+    await app.tap(find.widgetWithText(ActionChip, 'Kept ward records up to date'));
+    await app.tap(find.byKey(const ValueKey('interview.save')));
+    final answers = await tester.runAsync(() => app.book.interviewAnswers());
+    final duties = answers!.firstWhere(
+      (a) => a.questionId == 'job.duties' && a.subjectLabel == 'Ward Clerk, Sample Trust',
+    );
+    expect(duties.answer, contains('I covered the ward desk'));
+    expect(duties.answer, contains('Kept ward records up to date'));
+    expect(duties.tag, 'suggested');
+    expect(duties.source, 'ai');
+
+    // Only the question, the answer and this job went to the AI.
+    expect(ai.asked, ['ideas', 'assist']);
+    for (final sent in ai.sent) {
+      expect(sent, contains('Ward Clerk at Sample Trust'));
+      for (final private in [
+        'Sam Sample',
+        'sam@example.com',
+        'Exampletown',
+        'ran the till',
+        'Example Stores',
+      ]) {
+        expect(sent, isNot(contains(private)), reason: private);
+      }
+    }
+    await app.close();
+  });
+
+  testWidgets('a follow-up can be an estimate, worked out on the spot, and is tagged You estimated', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: (b) => b.saveProfile(_clerk));
+    await app.run(home: const ProfileInterviewPage(), overrides: _overrides());
+    await app.enter('Your answer', 'Kept ward records up to date');
+    await app.tap(find.byKey(const ValueKey('interview.save')));
+    await app.tapText('Skip this one');
+    // The number follow-up has the estimate box and Work out a number.
+    expect(find.byKey(const ValueKey('interview.followUpEstimate')), findsOneWidget);
+    await app.tap(find.byKey(const ValueKey('interview.followUpNumber')));
+    await app.enter('How many in a quiet day?', '12');
+    await app.tapText('Use this figure');
+    expect(find.text('about 2,400 a year'), findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byKey(const ValueKey('interview.followUpEstimate'))).value,
+      isTrue,
+    );
+    await app.tap(find.byKey(const ValueKey('interview.followUpAdd')));
+    expect(find.text('You estimated'), findsOneWidget);
+    final answers = await tester.runAsync(() => app.book.interviewAnswers());
+    expect(answers!.single.tag, 'estimated');
+    await app.close();
+  });
+
+  testWidgets('the microphone stops when the question is skipped, so nothing lands in the next one', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: (b) => b.saveProfile(_clerk));
+    final engines = FakeSpokenEngines();
+    await app.run(
+      home: const ProfileInterviewPage(),
+      overrides: _overrides(engines: engines),
+    );
+    await app.tap(find.byKey(const ValueKey('interview.speak')));
+    expect(find.text('Stop'), findsOneWidget);
+    final capture = engines.listener.captures.single;
+    expect(capture.statuses.hasListener, isTrue);
+    await app.tapText('Skip for now');
+    expect(find.text('Question 2 of 5'), findsOneWidget);
+    expect(capture.cancelled, isTrue);
+    expect(capture.statuses.hasListener, isFalse, reason: 'the status subscription is cancelled');
+    expect(engines.voice.closed, isTrue);
+    expect(find.text('Speak'), findsOneWidget);
+    expect(find.text('I rang the bank staff and every shift was covered.'), findsNothing);
+    await app.close();
+  });
 
   testWidgets('Speak writes what was heard into the answer', (tester) async {
     final app = AppHarness(tester)..desktop();

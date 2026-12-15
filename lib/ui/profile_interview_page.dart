@@ -50,6 +50,7 @@ final interviewQueueProvider = FutureProvider<List<InterviewItem>>((ref) async {
   final profile = await ref.watch(profileProvider.future);
   final old = await ref.watch(questionsProvider.future);
   final log = ref.watch(workLogProvider).value?.log;
+  final answers = await ref.watch(interviewAnswersProvider.future);
   return interviewQueue(
     library,
     profile: profile,
@@ -57,6 +58,7 @@ final interviewQueueProvider = FutureProvider<List<InterviewItem>>((ref) async {
     workLog: log?.entries ?? const [],
     workLogBullets: log == null ? const [] : [for (final b in cvBullets(log)) b.text],
     month: today().substring(0, 7),
+    knownSubjects: {for (final a in answers.values) a.subject},
   );
 });
 
@@ -199,6 +201,13 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
   /// Ticked when the answer has an estimate in it ("Work out a number").
   var _estimate = false;
 
+  /// The same for the follow-up being answered.
+  var _followEstimate = false;
+
+  /// While a save is running: its buttons are off, so a second press does
+  /// not save twice.
+  var _busy = false;
+
   /// Where a pick-from start came from (cv, worklog, ai), with its link.
   var _source = 'you';
   var _sourceLink = '';
@@ -214,6 +223,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
   var _confirmed = false;
 
   AnswerCapture? _capture;
+  StreamSubscription<Object?>? _hearingSub;
   (InterviewerVoice, AnswerListener)? _speech;
   var _hearing = '';
 
@@ -226,8 +236,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
 
   @override
   void dispose() {
-    unawaited(_capture?.cancel());
-    unawaited(_closeSpeech());
+    _stopListening();
     _answer.dispose();
     _followUp.dispose();
     _line.dispose();
@@ -241,13 +250,40 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     await s?.$1.close();
   }
 
+  /// Stops the microphone without keeping what it heard, so speech never
+  /// lands in the next question.
+  void _stopListening() {
+    final c = _capture;
+    _capture = null;
+    final sub = _hearingSub;
+    _hearingSub = null;
+    _hearing = '';
+    if (c == null && sub == null && _speech == null) return;
+    unawaited(() async {
+      await sub?.cancel();
+      await c?.cancel();
+      await _closeSpeech();
+    }());
+  }
+
+  /// Runs [action] once at a time; its buttons are off meanwhile.
+  Future<void> _once(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   InterviewItem? get _item {
     final s = _sitting;
     return s == null || _at >= s.length ? null : s[_at];
   }
 
   LibraryQuestion _help(InterviewItem item) =>
-      item.question.withEdits(ref.read(interviewSettingsProvider).value?.help[item.question.id]);
+      item.question.withEdits(ref.read(interviewSettingsProvider).value?.help[item.questionId]);
 
   bool get _useAi =>
       ref.read(advisorProvider).value != null && (ref.read(interviewSettingsProvider).value?.ai ?? true);
@@ -261,10 +297,12 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
   }
 
   void _resetQuestion() {
+    _stopListening();
     _answer.clear();
     _followUp.clear();
     _line.clear();
     _estimate = false;
+    _followEstimate = false;
     _source = 'you';
     _sourceLink = '';
     _answerId = null;
@@ -276,7 +314,6 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     _wordings = const Wordings();
     _version = 'plain';
     _confirmed = false;
-    _hearing = '';
   }
 
   Future<void> _next() async {
@@ -305,18 +342,23 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
 
   // ---- Answering ----
 
+  /// Adds [text] to the answer. Once any part came from the AI, the answer
+  /// stays the AI's (Suggested) whatever is added after it.
   void _use(String text, {String source = 'you', String link = ''}) {
     final now = _answer.text.trim();
     _answer.text = now.isEmpty ? text : '$now $text';
     _answer.selection = TextSelection.collapsed(offset: _answer.text.length);
-    if (source != 'you') {
+    if (source != 'you' && _source != 'ai') {
       _source = source;
       _sourceLink = link;
     }
     setState(() {});
   }
 
-  Future<void> _save(InterviewItem item) async {
+  Future<void> _save(InterviewItem item) => _once(() => _saveNow(item));
+
+  Future<void> _saveNow(InterviewItem item) async {
+    _stopListening();
     final text = _answer.text.trim();
     if (text.isEmpty) {
       showMessage(context, 'Write or say an answer first, or press "I can\'t answer this" for help.');
@@ -357,29 +399,38 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     List<String> followUpAnswers,
   ) async {
     final advisor = ref.read(advisorProvider).value;
-    if (advisor == null) return null;
-    final profile = await ref.read(profileProvider.future);
-    if (!mounted) return null;
+    if (advisor == null || !mounted) return null;
     return runAi(
       context,
       title: 'Profile interview',
       status: 'Asking the AI for wordings…',
       task: (_) => advisor.interviewAssist(
-        profile,
         question: item.text,
         answer: answer,
         followUpAnswers: followUpAnswers,
+        jobTitle: item.job?.title ?? '',
+        employer: item.job?.organisation ?? '',
       ),
     );
   }
 
-  Future<void> _answerFollowUp(InterviewItem item, {required bool skip}) async {
+  Future<void> _answerFollowUp(InterviewItem item, {required bool skip}) =>
+      _once(() => _answerFollowUpNow(item, skip: skip));
+
+  Future<void> _answerFollowUpNow(InterviewItem item, {required bool skip}) async {
     final text = _followUp.text.trim();
+    final estimated = _followEstimate;
     if (!skip && text.isNotEmpty) {
       _followAnswers.add(text);
-      await ref.mutate((s) => s.book.addInterviewFollowUp(_answerId!, _followUps[_fAt], text, item: item));
+      await ref.mutate(
+        (s) =>
+            s.book.addInterviewFollowUp(_answerId!, _followUps[_fAt], text, item: item, estimated: estimated),
+      );
     }
+    // A worked-out figure in a follow-up makes the answer an estimate too.
+    if (estimated && !skip && text.isNotEmpty) _estimate = true;
     _followUp.clear();
+    _followEstimate = false;
     if (_fAt + 1 < _followUps.length) {
       setState(() => _fAt++);
       return;
@@ -415,7 +466,9 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
   /// Whether the chosen line is the AI's own wording (not declined).
   bool get _lineFromAi => _wordings.origin == 'ai' && !_declined.containsKey(_version);
 
-  Future<void> _keep(InterviewItem item) async {
+  Future<void> _keep(InterviewItem item) => _once(() => _keepNow(item));
+
+  Future<void> _keepNow(InterviewItem item) async {
     final body = _line.text.trim();
     if (body.isEmpty) return;
     await ref.mutate(
@@ -432,27 +485,34 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     await _next();
   }
 
-  Future<void> _skip() async {
+  Future<void> _skip() => _once(() async {
+    _stopListening();
     final item = _item!;
     await ref.mutate((s) => s.book.skipInterviewQuestion(item));
     _skipped++;
     await _next();
-  }
+  });
 
-  Future<void> _doLater(InterviewItem item) async {
+  Future<void> _doLater(InterviewItem item) => _once(() async {
+    _stopListening();
     final now = today();
     await ref.mutate((s) => s.book.interviewLater(item, today: now, due: addDays(now, 7)));
     _later++;
     if (mounted) showMessage(context, 'Saved to your to-dos for a week from now, with where to look.');
     await _next();
-  }
+  });
 
   // ---- Voice ----
 
   Future<void> _speak(InterviewItem item) async {
     if (_capture != null) {
       final c = _capture!;
-      setState(() => _capture = null);
+      final sub = _hearingSub;
+      setState(() {
+        _capture = null;
+        _hearingSub = null;
+      });
+      unawaited(sub?.cancel());
       try {
         final heard = (await c.finish()).transcript.trim();
         if (heard.isNotEmpty) _use(heard);
@@ -483,7 +543,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
         return;
       }
       setState(() => _capture = capture);
-      capture.status.listen((s) {
+      _hearingSub = capture.status.listen((s) {
         if (mounted) setState(() => _hearing = [...s.heard, s.partial].where((t) => t.isNotEmpty).join(' '));
       });
     } on Object catch (e) {
@@ -494,7 +554,9 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
 
   // ---- Estimates ----
 
-  Future<void> _workOutNumber() async {
+  /// Works out a low yearly figure and adds it to the answer, or to the
+  /// follow-up answer when [followUp], marked as the person's estimate.
+  Future<void> _workOutNumber({bool followUp = false}) async {
     final count = TextEditingController();
     final days = TextEditingController(text: '5');
     var period = EstimatePeriod.day;
@@ -552,13 +614,17 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
       onSave: () async {
         final e = estimate;
         if (e == null) return 'Enter how many, as a whole number.';
-        _use(e.phrase);
-        setState(() => _estimate = true);
+        if (followUp) {
+          final now = _followUp.text.trim();
+          _followUp.text = now.isEmpty ? e.phrase : '$now ${e.phrase}';
+          setState(() => _followEstimate = true);
+        } else {
+          _use(e.phrase);
+          setState(() => _estimate = true);
+        }
         return null;
       },
     );
-    count.dispose();
-    days.dispose();
   }
 
   // ---- Help ----
@@ -609,7 +675,9 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
       ],
       onSave: () async {
         await ref.mutate(
-          (s) => s.book.saveHelpEdit(item.question.id, (
+          // Keyed by the question asked: an old Confirm your profile
+          // question has its own help, not the shared merged entry's.
+          (s) => s.book.saveHelpEdit(item.questionId, (
             why: why.text.trim(),
             how: how.text.trim(),
             where: [
@@ -621,9 +689,6 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
         return null;
       },
     );
-    why.dispose();
-    how.dispose();
-    where.dispose();
   }
 
   // ---- Build ----
@@ -655,7 +720,10 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Use the AI for follow-ups, wordings and ideas'),
                       subtitle: const Text(
-                        'It only rewords what you say and marks its ideas as Suggested until you confirm them.',
+                        'When on, the AI service you chose in Settings, under AI, is sent the question, your '
+                        'answer and follow-up answers, and the job title and employer. For ideas, it is also '
+                        'sent your other answers about that same job. Nothing else from your profile. It only '
+                        'rewords what you say, and its ideas stay Suggested until you confirm them.',
                       ),
                       value: settings?.ai ?? true,
                       onChanged: (on) => ref.mutate((s) => s.book.setInterviewAi(on)),
@@ -790,7 +858,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
             children: [
               FilledButton(
                 key: const ValueKey('interview.save'),
-                onPressed: () => _save(item),
+                onPressed: _busy ? null : () => _save(item),
                 child: const Text('Save answer'),
               ),
               OutlinedButton.icon(
@@ -801,7 +869,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
               ),
               if (q.isStory)
                 OutlinedButton.icon(
-                  onPressed: _workOutNumber,
+                  onPressed: _busy ? null : _workOutNumber,
                   icon: const Icon(Icons.calculate_outlined),
                   label: const Text('Work out a number'),
                 ),
@@ -811,7 +879,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                 icon: const Icon(Icons.help_outline),
                 label: const Text('I can\'t answer this'),
               ),
-              TextButton(onPressed: _skip, child: const Text('Skip for now')),
+              TextButton(onPressed: _busy ? null : _skip, child: const Text('Skip for now')),
             ],
           ),
         ],
@@ -836,13 +904,33 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
         ),
         const SizedBox(height: 8),
         Field(_followUp, 'Your follow-up answer', lines: 3),
+        CheckboxListTile(
+          key: const ValueKey('interview.followUpEstimate'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _followEstimate,
+          onChanged: (v) => setState(() => _followEstimate = v ?? false),
+          title: const Text('This includes an estimate'),
+          subtitle: const Text('It will be marked "You estimated". Say "about" and be ready to explain it.'),
+        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            FilledButton(onPressed: () => _answerFollowUp(item, skip: false), child: const Text('Add this')),
+            FilledButton(
+              key: const ValueKey('interview.followUpAdd'),
+              onPressed: _busy ? null : () => _answerFollowUp(item, skip: false),
+              child: const Text('Add this'),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('interview.followUpNumber'),
+              onPressed: _busy ? null : () => _workOutNumber(followUp: true),
+              icon: const Icon(Icons.calculate_outlined),
+              label: const Text('Work out a number'),
+            ),
             TextButton(
-              onPressed: () => _answerFollowUp(item, skip: true),
+              onPressed: _busy ? null : () => _answerFollowUp(item, skip: true),
               child: const Text('Skip this one'),
             ),
           ],
@@ -934,10 +1022,10 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
             children: [
               FilledButton(
                 key: const ValueKey('interview.keep'),
-                onPressed: () => _keep(item),
+                onPressed: _busy ? null : () => _keep(item),
                 child: const Text('Keep this line'),
               ),
-              TextButton(onPressed: _next, child: const Text('Next question')),
+              TextButton(onPressed: _busy ? null : _next, child: const Text('Next question')),
             ],
           ),
         ],
@@ -985,16 +1073,20 @@ class _HelpSheetState extends ConsumerState<_HelpSheet> {
       _error = null;
     });
     try {
-      final profile = await ref.read(profileProvider.future);
+      final item = widget.item;
       final answers = (ref.read(interviewAnswersProvider).value ?? const {}).values;
       final ideas = await advisor.interviewIdeas(
-        profile,
-        question: widget.item.text,
+        question: item.text,
+        jobTitle: item.job?.title ?? '',
+        employer: item.job?.organisation ?? '',
+        // Only earlier answers about this same job, never the rest (gaps,
+        // qualifications, other jobs), and this question's own starts.
         evidence: [
-          for (final a in answers)
-            if (a.answer.isNotEmpty) a.answer,
-          for (final p in widget.item.prefill) p.text,
-        ].take(30).toList(),
+          if (item.job != null && item.subject.isNotEmpty)
+            for (final a in answers)
+              if (a.subject == item.subject && !a.deleted && a.answer.isNotEmpty) a.answer,
+          for (final p in item.prefill) p.text,
+        ].take(12).toList(),
       );
       if (mounted) setState(() => _ideas = ideas);
     } on Object catch (e) {

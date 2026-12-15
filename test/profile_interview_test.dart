@@ -11,6 +11,7 @@ import 'package:udyoga/domain/activity.dart';
 import 'package:udyoga/domain/book.dart';
 import 'package:udyoga/domain/companion.dart';
 import 'package:udyoga/domain/companion_book.dart';
+import 'package:udyoga/domain/json.dart';
 import 'package:udyoga/domain/profile.dart';
 import 'package:udyoga/domain/profile_interview.dart';
 import 'package:udyoga/domain/todos.dart';
@@ -101,6 +102,39 @@ void main() {
       expect(EvidenceStrength.weak.label, contains('advice from coaches, not from panels'));
     });
 
+    test('sources are public pages, never a person\'s own staff or home page', () {
+      for (final q in library.questions) {
+        for (final s in q.sources) {
+          final path = Uri.parse(s.url).path.toLowerCase();
+          expect(path, isNot(contains('/staff/')), reason: s.url);
+          expect(path, isNot(contains('~')), reason: s.url);
+          expect(path, isNot(contains('%7e')), reason: s.url);
+        }
+      }
+    });
+
+    test('the merged check is Udyoga\'s own; duties advice is moderate, not strong', () {
+      final merged = library.merged!;
+      expect(merged.evidence, EvidenceStrength.own);
+      expect(merged.evidence.label, isNot(contains('coaches')));
+      expect(merged.framework, contains("Udyoga's own check"));
+      expect(library.byId('job.duties')!.evidence, EvidenceStrength.moderate);
+    });
+
+    test('the Agenda for Change help says a factor scores higher, not that it lifts a band', () {
+      final text = File(InterviewLibrary.assetPath).readAsStringSync();
+      expect(text, isNot(contains('lifts a role')));
+      expect(text, isNot(contains('mark of a higher band')));
+      expect(library.byId('current.communication')!.why, contains('scores higher on this factor'));
+    });
+
+    test('the work log help matches the screens: chips to press, and the Coach page card', () {
+      final q = library.byId('current.worklog')!;
+      expect(q.how, contains("'If true for you, start with one'"));
+      expect(q.how, isNot(contains('Tick')));
+      expect(q.where.first, contains("Coach page, the card 'From your Sachiva work log'"));
+    });
+
     test('the help names no people and no e-mail addresses', () {
       final text = File(InterviewLibrary.assetPath).readAsStringSync();
       // The made-up people in the tests, and any e-mail address.
@@ -128,6 +162,39 @@ void main() {
       // A new month brings a new monthly question.
       final next = interviewQueue(library, profile: clerk, month: '2027-01').last;
       expect(next.answerId, isNot(q.last.answerId));
+    });
+
+    test('a job keeps its answers when its title or start date is edited; two alike jobs do not collide', () {
+      final key = interviewJobs(clerk).first.key;
+      expect(key, 'sample-trust.ward-clerk');
+      // The start date edited: the same key.
+      const moved = CandidateProfile(
+        experience: [Experience(title: 'Ward Clerk', organisation: 'Sample Trust', start: '2021-09')],
+      );
+      expect(interviewJobs(moved).single.key, key);
+      // The title edited: the key the answers were saved under is kept.
+      const retitled = CandidateProfile(
+        experience: [Experience(title: 'Senior Ward Clerk', organisation: 'Sample Trust')],
+      );
+      expect(interviewJobs(retitled).single.key, 'sample-trust.senior-ward-clerk');
+      expect(interviewJobs(retitled, known: [key]).single.key, key);
+      final before = interviewQueue(library, profile: clerk, month: '2026-12').first;
+      final after = interviewQueue(library, profile: retitled, month: '2026-12', knownSubjects: [key]).first;
+      expect(after.answerId, before.answerId);
+      expect(after.subjectLabel, 'Senior Ward Clerk, Sample Trust');
+      // Another employer never takes it.
+      const elsewhere = CandidateProfile(
+        experience: [Experience(title: 'Ward Clerk', organisation: 'Example Health')],
+      );
+      expect(interviewJobs(elsewhere, known: [key]).single.key, 'example-health.ward-clerk');
+      // The same job held twice: two keys, two sets of answers.
+      const twice = CandidateProfile(
+        experience: [
+          Experience(title: 'Ward Clerk', organisation: 'Sample Trust', start: '2024-01'),
+          Experience(title: 'Ward Clerk', organisation: 'Sample Trust', start: '2020-01'),
+        ],
+      );
+      expect(interviewJobs(twice).map((j) => j.key), [key, '$key.2']);
     });
 
     test('with no jobs on the profile it asks about the most recent job', () {
@@ -237,9 +304,47 @@ void main() {
       expect(wordingRedLines('I led the go-live', 'Led the go-live'), isEmpty);
     });
 
+    test('"helped" dropped from what the person said is declined', () {
+      expect(wordingRedLines('I helped set up the new rota', 'Set up the new rota'), [RedLine.inflatedRole]);
+      expect(wordingRedLines('I helped set up the new rota', 'Helped set up the new rota'), isEmpty);
+      expect(wordingRedLines('I supported the audit', 'Carried out the audit'), [RedLine.inflatedRole]);
+    });
+
+    test('"lead" counts only as a verb, not as a title', () {
+      expect(strengthOf('I lead the morning huddle'), LineStrength.led);
+      expect(strengthOf('I was the team lead for rotas'), LineStrength.did);
+      expect(strengthOf('I booked rooms for the lead nurse'), LineStrength.did);
+      expect(wordingRedLines('I was the ward lead', 'I was the ward lead'), isEmpty);
+      expect(wordingRedLines('I was the ward lead', 'I lead the ward'), [RedLine.inflatedRole]);
+      expect(
+        wordingRedLines('I typed letters for the lead nurse', 'Typed letters for the lead nurse'),
+        isEmpty,
+      );
+    });
+
+    test('numbers written in words count as figures', () {
+      expect(figuresIn('about twenty-five a day'), {'25'});
+      expect(figuresIn('two hundred and fifty letters'), {'250'});
+      expect(figuresIn('one of the team, three and four'), {'3', '4'});
+      expect(wordingRedLines('I answered calls', 'Answered twenty calls a day'), [RedLine.inventedFigure]);
+      expect(wordingRedLines('I answered twelve calls', 'Answered 12 calls'), isEmpty);
+      expect(wordingRedLines('I answered 100 calls', 'Answered a hundred calls'), isEmpty);
+      expect(wordingRedLines('I was one of the team', 'One of the team'), isEmpty);
+    });
+
     test('UK equivalence and right to work are never added', () {
       expect(wordingRedLines('BSc from abroad', 'UK-equivalent BSc'), [RedLine.ukEquivalence]);
       expect(wordingRedLines('I can work in the UK', 'I have settled status'), [RedLine.rightToWork]);
+      for (final claim in [
+        'I am eligible to work in the UK',
+        'Full right to work',
+        'No sponsorship required',
+        "I don't need sponsorship",
+        'I do not require visa sponsorship',
+      ]) {
+        expect(wordingRedLines('I can start in January', claim), [RedLine.rightToWork], reason: claim);
+      }
+      expect(wordingRedLines('I am eligible to work in the UK', 'Eligible to work in the UK'), isEmpty);
     });
 
     test('AI wordings that cross a line fall back to Udyoga\'s own and say why', () {
@@ -304,6 +409,17 @@ void main() {
       a = (await book.interviewAnswer(id))!;
       expect(followUpAnswers(a), ['about 40 a week']);
       expect(wordingsOf(a).plain, contains('About 40 a week.'));
+      // A worked-out figure in a follow-up makes the answer an estimate.
+      await book.addInterviewFollowUp(
+        id,
+        'How many a year?',
+        'about 1,900 a year',
+        item: item,
+        estimated: true,
+      );
+      a = (await book.interviewAnswer(id))!;
+      expect(a.tag, 'estimated');
+      expect(objs(decodeList(a.followUps)).last['estimated'], isTrue);
       // Saving again keeps one row.
       await book.saveInterviewAnswer(item, 'I booked clinic appointments', tag: EvidenceTag.estimated);
       expect((await book.interviewAnswers()).length, 1);
@@ -352,6 +468,75 @@ void main() {
       expect(lines.firstWhere((l) => l.body == 'Booked clinics').sourceLink, 'answer:$id');
     });
 
+    test('an estimate in a follow-up never turns a suggestion into the person\'s own', () async {
+      final item = interviewQueue(library, profile: clerk, month: '2026-12').first;
+      final id = await book.saveInterviewAnswer(
+        item,
+        'I booked clinics',
+        tag: EvidenceTag.suggested,
+        source: 'ai',
+      );
+      await book.addInterviewFollowUp(id, 'How many?', 'about 40 a week', item: item, estimated: true);
+      expect((await book.interviewAnswer(id))!.tag, 'suggested');
+    });
+
+    test('a suggested answer to an old question reaches Confirm your profile only once confirmed', () async {
+      await book.addQuestions(const [
+        QuestionDraft(topic: 'Notice', question: 'What is your notice period?'),
+      ], today: '2026-12-01');
+      final item = interviewQueue(
+        library,
+        profile: clerk,
+        oldQuestions: await book.questions(),
+        month: '2026-12',
+      ).first;
+      expect(item.old, isNotNull);
+      final id = await book.saveInterviewAnswer(item, 'Four weeks', tag: EvidenceTag.suggested, source: 'ai');
+      expect((await book.questions()).single.status, 'open');
+      expect(await book.settled(), isEmpty);
+      expect(await book.unapplied(), isEmpty);
+      final line = await book.keepEvidenceLine(id, version: 'plain', body: 'Four weeks');
+      expect((await book.questions()).single.status, 'open', reason: 'kept, but not confirmed');
+      await book.confirmEvidenceLine(line);
+      final notice = (await book.questions()).single;
+      expect(notice.status, 'answered');
+      expect(notice.answer, 'Four weeks');
+      expect(await book.settled(), ['Notice: Four weeks']);
+      expect((await book.interviewAnswer(id))!.tag, 'said');
+    });
+
+    test('do later makes one to-do per question, ticked done when it is answered', () async {
+      final q = interviewQueue(library, profile: clerk, month: '2026-12');
+      await book.interviewLater(q[0], today: '2026-12-15', due: '2026-12-22');
+      await book.interviewLater(q[0], today: '2026-12-16', due: '2026-12-23');
+      var todo = (await book.todos()).single;
+      expect(todo.id, ProfileInterviewBook.laterTodoId(q[0].answerId));
+      expect(todo.target, '2026-12-23');
+      await book.saveInterviewAnswer(q[0], 'I booked clinics', now: DateTime(2026, 12, 18, 9));
+      todo = (await book.todos()).single;
+      expect(todo.status, 'done');
+      expect(todo.done, '2026-12-18');
+    });
+
+    test('help edits to old questions are kept for each question, not shared', () async {
+      await book.addQuestions(const [
+        QuestionDraft(topic: 'Start date', question: 'When did you start?'),
+        QuestionDraft(topic: 'Notice', question: 'What is your notice period?'),
+      ], today: '2026-12-01');
+      final q = interviewQueue(
+        library,
+        profile: clerk,
+        oldQuestions: await book.questions(),
+        month: '2026-12',
+      );
+      expect(q[0].questionId, isNot(q[1].questionId));
+      await book.saveHelpEdit(q[0].questionId, (why: null, how: 'Check your contract', where: null));
+      final edits = await book.helpEdits();
+      expect(q[0].question.withEdits(edits[q[0].questionId]).how, 'Check your contract');
+      expect(edits[q[1].questionId], isNull);
+      expect(edits[library.merged!.id], isNull);
+    });
+
     test('do later saves a to-do with where to look; skip comes back', () async {
       final q = interviewQueue(library, profile: clerk, month: '2026-12');
       await book.interviewLater(q[0], today: '2026-12-15', due: '2026-12-22');
@@ -397,6 +582,43 @@ void main() {
       expect(notice.answer, 'Four weeks');
       expect(await book.unapplied(), isNotEmpty);
       expect(await book.mergeOldAnswers(), 0, reason: 'already in the interview');
+    });
+
+    test('answers given to Confirm your profile count in the queue and stay in step', () async {
+      await book.addQuestions(const [
+        QuestionDraft(topic: 'Start date', question: 'When did you start?'),
+        QuestionDraft(topic: 'Notice', question: 'What is your notice period?'),
+      ], today: '2026-12-01');
+      final start = (await book.questions()).firstWhere((q) => q.topic == 'Start date');
+      await book.answerQuestion(start, '2022', today: '2026-12-02');
+      await book.mergeOldAnswers();
+      Future<Map<String, InterviewAnswerRow>> answers() async => {
+        for (final a in await book.interviewAnswers()) a.id: a,
+      };
+      final queue = interviewQueue(
+        library,
+        profile: clerk,
+        oldQuestions: await book.questions(),
+        month: '2026-12',
+      );
+      expect(queue.take(2).map((i) => i.text), ['When did you start?', 'What is your notice period?']);
+      expect(layerProgress(queue, await answers())[InterviewLayer.past]!.answered, 1);
+      expect(nextQuestions(queue, await answers()).first.text, 'What is your notice period?');
+
+      // Changed in Confirm your profile: changed here too.
+      await book.answerQuestion(
+        (await book.questions()).firstWhere((q) => q.id == start.id),
+        '2021',
+        today: '2026-12-03',
+      );
+      expect(await book.mergeOldAnswers(), 1);
+      expect((await book.interviewAnswer(queue.first.answerId))!.answer, '2021');
+
+      // Answered again in the interview: that answer wins, and both agree.
+      await book.saveInterviewAnswer(queue.first, 'March 2021');
+      expect((await book.questions()).firstWhere((q) => q.id == start.id).answer, 'March 2021');
+      expect(await book.mergeOldAnswers(), 0);
+      expect((await book.interviewAnswer(queue.first.answerId))!.answer, 'March 2021');
     });
 
     test('the AI switch is on by default and can be turned off; help edits are kept', () async {

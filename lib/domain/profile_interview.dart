@@ -37,7 +37,11 @@ typedef HelpSource = ({String title, String url});
 enum EvidenceStrength {
   strong('Strong: official guidance and panel accounts agree'),
   moderate('Moderate: official guidance or several recruiter accounts'),
-  weak('Weak: advice from coaches, not from panels');
+  weak('Weak: advice from coaches, not from panels'),
+
+  /// A question Udyoga asks for its own reasons (two documents disagree),
+  /// not advice taken from anyone.
+  own("Udyoga's own check, not advice from a source");
 
   const EvidenceStrength(this.label);
   final String label;
@@ -212,7 +216,8 @@ enum RedLine {
   ),
   inflatedRole(
     'Never make your part sound bigger',
-    'Words such as "led" or "managed" are used only where you said you did that.',
+    'Words such as "led" or "managed" are used only where you said you did that, and "helped" stays '
+        'where you said it.',
   ),
   ukEquivalence(
     'Never imply a UK qualification you do not hold',
@@ -233,8 +238,6 @@ enum RedLine {
 
 const _leadWords = [
   'led',
-  'lead',
-  'leading',
   'managed',
   'manage',
   'managing',
@@ -272,19 +275,116 @@ bool _hasWord(String text, String word) =>
 
 bool _hasAny(String text, List<String> words) => words.any((w) => _hasWord(text, w));
 
+/// "lead" or "leading" used as a noun or adjective ("team lead", "the lead
+/// nurse", "a leading provider"): a title or a description, not a claim
+/// that the person led something.
+final _leadNoun = RegExp(
+  r'\b(a|an|the|team|ward|clinical|project|deputy|joint|named|my|our|their|his|her|as)\s+lead(ing)?\b'
+  r'|\blead\s+(nurse|for|role|person|contact|officer|practitioner|clinician|administrator|admin|manager)\b',
+  caseSensitive: false,
+);
+
+/// Whether [text] says the person led or managed something. "lead" counts
+/// only as a verb ("I lead the huddle"), not as a title ("team lead").
+bool _claimsLead(String text) =>
+    _hasAny(text, _leadWords) ||
+    RegExp(r'\blead(ing)?\b', caseSensitive: false).hasMatch(text.replaceAll(_leadNoun, ' '));
+
 /// How strong a line's claim is. [kind] fact or list lines are facts.
 LineStrength strengthOf(String text, {String kind = 'story'}) {
   if (kind != 'story') return LineStrength.fact;
-  if (_hasAny(text, _leadWords)) return LineStrength.led;
+  if (_claimsLead(text)) return LineStrength.led;
   if (_hasAny(text, _supportWords)) return LineStrength.supported;
   return LineStrength.did;
 }
 
-/// The figures in [text], normalised ("1,200" and "1200" are the same).
+/// The figures in [text], normalised ("1,200", "1200" and "twelve hundred"
+/// are the same). Numbers written in words count too; a lone "one" does not
+/// ("one of the team" is not a figure).
 Set<String> figuresIn(String text) => {
   for (final m in RegExp(r'\d[\d,]*(?:\.\d+)?').allMatches(text))
     m[0]!.replaceAll(',', '').replaceFirst(RegExp(r'\.0+$'), ''),
+  ..._wordFigures(text),
 };
+
+const _units = {
+  'zero': 0,
+  'one': 1,
+  'two': 2,
+  'three': 3,
+  'four': 4,
+  'five': 5,
+  'six': 6,
+  'seven': 7,
+  'eight': 8,
+  'nine': 9,
+  'ten': 10,
+  'eleven': 11,
+  'twelve': 12,
+  'thirteen': 13,
+  'fourteen': 14,
+  'fifteen': 15,
+  'sixteen': 16,
+  'seventeen': 17,
+  'eighteen': 18,
+  'nineteen': 19,
+  'twenty': 20,
+  'thirty': 30,
+  'forty': 40,
+  'fifty': 50,
+  'sixty': 60,
+  'seventy': 70,
+  'eighty': 80,
+  'ninety': 90,
+};
+
+const _scales = {'dozen': 12, 'hundred': 100, 'thousand': 1000, 'million': 1000000};
+
+/// Numbers written in words ("twenty-five", "two hundred", "a dozen") as
+/// digits. Plurals ("hundreds") are size words, not figures.
+List<String> _wordFigures(String text) {
+  final words = RegExp(
+    '[a-z]+',
+    caseSensitive: false,
+  ).allMatches(text).map((m) => m[0]!.toLowerCase()).toList();
+  final out = <String>[];
+  var total = 0, current = 0, parts = 0;
+  void flush() {
+    if (parts > 0 && !(parts == 1 && total + current == 1)) out.add('${total + current}');
+    total = current = parts = 0;
+  }
+
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    final unit = _units[w], scale = _scales[w];
+    if (unit != null) {
+      current += unit;
+      parts++;
+    } else if (scale != null) {
+      final base = current == 0 ? 1 : current;
+      if (scale >= 1000) {
+        total += base * scale;
+        current = 0;
+      } else {
+        current = base * scale;
+      }
+      parts += 2;
+    } else if (w == 'and' &&
+        i > 0 &&
+        _scales.containsKey(words[i - 1]) &&
+        i + 1 < words.length &&
+        _units.containsKey(words[i + 1])) {
+      // "two hundred and fifty"
+      continue;
+    } else if (w == 'a' && i + 1 < words.length && _scales.containsKey(words[i + 1])) {
+      continue;
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return out;
+}
 
 const _sizeWords = ['dozens', 'hundreds', 'thousands', 'millions', 'countless', 'numerous'];
 
@@ -297,14 +397,22 @@ List<RedLine> wordingRedLines(String source, String candidate) {
       _sizeWords.any((w) => _hasWord(candidate, w) && !_hasWord(source, w))) {
     out.add(RedLine.inventedFigure);
   }
-  if (_hasAny(candidate, _leadWords) && !_hasAny(source, _leadWords)) out.add(RedLine.inflatedRole);
+  // A bigger part than the person gave: leading where they did not say so,
+  // or "helped" and "supported" dropped so their part reads as the whole.
+  if ((_claimsLead(candidate) && !_claimsLead(source)) ||
+      (_hasAny(source, _supportWords) && !_hasAny(candidate, _supportWords))) {
+    out.add(RedLine.inflatedRole);
+  }
   final uk = RegExp(
     r'\bUK[- ]equivalent\b|\bequivalent to a UK\b|\bUK (degree|honours)\b|\bhonours\b',
     caseSensitive: false,
   );
   if (uk.hasMatch(candidate) && !uk.hasMatch(source)) out.add(RedLine.ukEquivalence);
   final rights = RegExp(
-    r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen|do not need sponsorship',
+    r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen'
+    r"|(do not|don't|does not|doesn't|will not|won't|never) (need|require) (visa )?sponsorship"
+    r'|no (visa )?sponsorship (is )?(needed|required)|sponsorship (is )?not (needed|required)'
+    r'|(full|unlimited|permanent) right to work|eligible to work (in|across) the UK',
     caseSensitive: false,
   );
   if (rights.hasMatch(candidate) && !rights.hasMatch(source)) out.add(RedLine.rightToWork);
@@ -654,17 +762,62 @@ typedef InterviewJob = ({String key, String label, Experience job});
 String _slug(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
 
+/// The words of a job title, for a loose match ("Senior Ward Clerk" and
+/// "Ward clerk" share "ward" and "clerk").
+Set<String> _titleWords(String slug) => slug.split('-').where((w) => w.length > 1).toSet();
+
+bool _sameTitle(String a, String b) {
+  if (a == b) return true;
+  final x = _titleWords(a), y = _titleWords(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  // At least half the words of the shorter title.
+  return x.intersection(y).length * 2 >= (x.length < y.length ? x.length : y.length);
+}
+
 /// The jobs on the profile, each with a key that stays the same when the
-/// profile is read again ("ward-clerk.sample-trust.2021-04").
-List<InterviewJob> interviewJobs(CandidateProfile p) => [
-  for (final e in p.experience)
-    if (e.title.isNotEmpty || e.organisation.isNotEmpty)
+/// profile is read again: employer then title ("sample-trust.ward-clerk"),
+/// with ".2", ".3" for the same job held twice. Experience entries have no
+/// id of their own (the CV is read afresh each time), so a job whose title
+/// was edited keeps an old key from [known] (the subjects answers were
+/// saved under) when the employer is the same and the titles share their
+/// words. Its answers stay reachable.
+List<InterviewJob> interviewJobs(CandidateProfile p, {Iterable<String> known = const []}) {
+  final entries = [
+    for (final e in p.experience)
+      if (e.title.isNotEmpty || e.organisation.isNotEmpty) e,
+  ];
+  final seen = <String, int>{};
+  final keys = [
+    for (final e in entries)
+      () {
+        final base = '${_slug(e.organisation)}.${_slug(e.title)}';
+        final n = seen[base] = (seen[base] ?? 0) + 1;
+        return n == 1 ? base : '$base.$n';
+      }(),
+  ];
+  // Old keys no job now has: an edited title, or a job removed.
+  final spare = {...known.where((k) => k.contains('.'))}..removeAll(keys);
+  for (var i = 0; i < entries.length; i++) {
+    if (known.contains(keys[i])) continue;
+    final org = _slug(entries[i].organisation), title = _slug(entries[i].title);
+    final match = spare.where((k) {
+      final parts = k.split('.');
+      return parts.length >= 2 && parts[0] == org && _sameTitle(parts[1], title);
+    }).firstOrNull;
+    if (match != null) {
+      keys[i] = match;
+      spare.remove(match);
+    }
+  }
+  return [
+    for (var i = 0; i < entries.length; i++)
       (
-        key: [_slug(e.title), _slug(e.organisation), _slug(e.start)].join('.'),
-        label: [e.title, e.organisation].where((s) => s.isNotEmpty).join(', '),
-        job: e,
+        key: keys[i],
+        label: [entries[i].title, entries[i].organisation].where((s) => s.isNotEmpty).join(', '),
+        job: entries[i],
       ),
-];
+  ];
+}
 
 /// A pick-from start for a question and where it came from.
 typedef InterviewOption = ({String text, String source, String link});
@@ -707,11 +860,14 @@ class InterviewItem {
 String interviewAnswerId(String questionId, String subject) =>
     'interview.${crypto.sha256.convert(utf8.encode('$questionId|$subject')).toString().substring(0, 24)}';
 
-/// Every question of the interview in order: old questions still open from
-/// Confirm your profile first (they are merged in), then the Past layer
+/// Every question of the interview in order: old questions from Confirm
+/// your profile first (they are merged in; those already answered there
+/// count as answered, see [ProfileInterviewBook.mergeOldAnswers]), then the Past layer
 /// (each job's questions, then the questions asked once), then the Current
 /// layer, with this [month]'s prompt last. [workLog] and the profile's own
 /// CV lines, qualifications and certifications give the pick-from starts.
+/// [knownSubjects] (the subjects answers were saved under) keep a job's
+/// answers when its title is edited (see [interviewJobs]).
 List<InterviewItem> interviewQueue(
   InterviewLibrary library, {
   required CandidateProfile profile,
@@ -719,15 +875,16 @@ List<InterviewItem> interviewQueue(
   List<WorkLogEntry> workLog = const [],
   List<String> workLogBullets = const [],
   required String month,
+  Iterable<String> knownSubjects = const [],
 }) {
   final merged = library.merged;
   // The work log newest first; lines that say something did not happen are left out.
   final recent = [...workLog.where((e) => !e.negated)]..sort((a, b) => b.day.compareTo(a.day));
-  final jobs = interviewJobs(profile);
+  final jobs = interviewJobs(profile, known: knownSubjects);
   final items = <InterviewItem>[
     if (merged != null)
       for (final q in oldQuestions)
-        if (q.status == 'open' && !q.deleted)
+        if ((q.status == 'open' || q.status == 'answered') && !q.deleted)
           InterviewItem(
             question: LibraryQuestion(
               id: merged.id,
@@ -926,7 +1083,8 @@ extension ProfileInterviewBook on CareerBook {
   /// [tag] is said unless the person used an estimate (estimated) or took
   /// an idea they have not confirmed (suggested). An old Confirm your
   /// profile question is answered there too, so Update profile still
-  /// applies it. Returns the answer's id.
+  /// applies it, but a suggestion only once it is confirmed. A "Do it
+  /// later" to-do for the question is ticked done. Returns the answer's id.
   Future<String> saveInterviewAnswer(
     InterviewItem item,
     String text, {
@@ -970,21 +1128,56 @@ extension ProfileInterviewBook on CareerBook {
       ),
       id,
     );
-    if (item.old case final old?) {
-      await answerQuestion(old, answer, today: at.substring(0, 10));
-    }
+    // A suggestion the person has not confirmed never reaches Confirm your
+    // profile (and so never Update profile or the AI's settled facts):
+    // it is written there when they confirm it (see [confirmEvidenceLine]).
+    if (tag != EvidenceTag.suggested) await _answerOld(item.questionId, answer, today: at.substring(0, 10));
+    await _closeLaterTodo(id, today: at.substring(0, 10));
     return id;
   }
 
+  /// Answers the old Confirm your profile question [questionId], if it is
+  /// one and still open or answered differently, so both places agree.
+  Future<void> _answerOld(String questionId, String answer, {required String today}) async {
+    final old = await (db.select(
+      db.careerQuestions,
+    )..where((q) => q.id.equals(questionId) & q.deleted.not())).getSingleOrNull();
+    if (old == null || old.status == 'dismissed' || old.answer.trim() == answer.trim()) return;
+    await answerQuestion(old, answer, today: today);
+  }
+
+  /// The to-do that "Do it later" made for answer [answerId]: one per
+  /// question, whatever the device.
+  static String laterTodoId(String answerId) => '$answerId.todo';
+
+  Future<void> _closeLaterTodo(String answerId, {required String today}) async {
+    final todo = await (db.select(
+      db.careerGrowth,
+    )..where((g) => g.id.equals(laterTodoId(answerId)) & g.deleted.not())).getSingleOrNull();
+    if (todo != null && todo.status != 'done') await setTodoDone(todo, true, today: today);
+  }
+
   /// Adds a follow-up and its answer to answer [id], and words it again.
-  Future<void> addInterviewFollowUp(String id, String ask, String answer, {InterviewItem? item}) async {
+  /// An [estimated] answer (a number the person worked out, not counted)
+  /// marks the whole answer You estimated, unless it is still a suggestion.
+  Future<void> addInterviewFollowUp(
+    String id,
+    String ask,
+    String answer, {
+    InterviewItem? item,
+    bool estimated = false,
+  }) async {
     final a = await interviewAnswer(id);
     if (a == null) return;
     final list = [
       ...objs(decodeList(a.followUps)),
-      {'ask': ask, 'answer': answer.trim()},
+      {'ask': ask, 'answer': answer.trim(), if (estimated) 'estimated': true},
     ];
-    final row = a.copyWith(followUps: jsonEncode(list), changed: activityTime(DateTime.now()));
+    final row = a.copyWith(
+      followUps: jsonEncode(list),
+      tag: estimated && a.tag != EvidenceTag.suggested.name ? EvidenceTag.estimated.name : a.tag,
+      changed: activityTime(DateTime.now()),
+    );
     await save(
       db.careerInterviewAnswers,
       row.copyWith(
@@ -1055,11 +1248,12 @@ extension ProfileInterviewBook on CareerBook {
       id,
     );
     if (a != null) await save(db.careerInterviewAnswers, a.copyWith(chosen: version, changed: at), answerId);
+    if (!suggested) await _confirmAnswer(answerId, now: now);
     return id;
   }
 
   /// The person confirms a suggested line is true as written.
-  Future<void> confirmEvidenceLine(String id) async {
+  Future<void> confirmEvidenceLine(String id, {DateTime? now}) async {
     final l = await (db.select(db.careerEvidenceLines)..where((x) => x.id.equals(id))).getSingleOrNull();
     if (l == null || l.deleted) return;
     await save(
@@ -1067,10 +1261,24 @@ extension ProfileInterviewBook on CareerBook {
       l.copyWith(
         confirmed: true,
         tag: l.tag == EvidenceTag.suggested.name ? EvidenceTag.said.name : l.tag,
-        changed: activityTime(DateTime.now()),
+        changed: activityTime(now ?? DateTime.now()),
       ),
       id,
     );
+    await _confirmAnswer(l.answerId, now: now);
+  }
+
+  /// A confirmed line confirms the answer it came from: a suggested answer
+  /// becomes the person's own, and only now is an old Confirm your profile
+  /// question answered with it.
+  Future<void> _confirmAnswer(String answerId, {DateTime? now}) async {
+    final a = await interviewAnswer(answerId);
+    if (a == null) return;
+    final at = activityTime(now ?? DateTime.now());
+    if (a.tag == EvidenceTag.suggested.name) {
+      await save(db.careerInterviewAnswers, a.copyWith(tag: EvidenceTag.said.name, changed: at), answerId);
+    }
+    if (a.status == 'answered') await _answerOld(a.questionId, a.answer, today: at.substring(0, 10));
   }
 
   Future<void> deleteEvidenceLine(String id) => remove(db.careerEvidenceLines, id);
@@ -1094,9 +1302,13 @@ extension ProfileInterviewBook on CareerBook {
 
   /// Puts [item] off: it comes back after the other questions, and a to-do
   /// due [due] (yyyy-MM-dd) says where to find the answer.
+  /// The to-do's id comes from the question's, so putting it off twice, or
+  /// on two devices, keeps one to-do; answering the question ticks it done.
   Future<void> interviewLater(InterviewItem item, {required String today, required String due}) async {
     await _setStatus(item, 'later');
     await saveTodo(
+      id: laterTodoId(item.answerId),
+      status: 'planned',
       title: 'Find the answer: ${item.text}',
       notes: [
         'From the profile interview.',
@@ -1137,13 +1349,29 @@ extension ProfileInterviewBook on CareerBook {
 
   /// Merges answers already given to Confirm your profile into the
   /// interview, as the person's own words. Each is merged once (its id
-  /// comes from the old question's). Returns how many were added.
+  /// comes from the old question's). An answer later changed in Confirm
+  /// your profile is changed here too, unless it was since answered again
+  /// in the interview. Returns how many were added or changed.
   Future<int> mergeOldAnswers() async {
-    final have = {for (final a in await db.select(db.careerInterviewAnswers).get()) a.id};
+    final have = {for (final a in await db.select(db.careerInterviewAnswers).get()) a.id: a};
     var added = 0;
     for (final q in await questions(status: 'answered')) {
       final id = interviewAnswerId(q.id, '');
-      if (have.contains(id) || q.answer.trim().isEmpty) continue;
+      if (q.answer.trim().isEmpty) continue;
+      if (have[id] case final known?) {
+        if (known.deleted || known.source != 'question' || known.answer == q.answer) continue;
+        await save(
+          db.careerInterviewAnswers,
+          known.copyWith(
+            answer: q.answer,
+            wordings: jsonEncode(builtInWordings(q.answer).toJson()),
+            changed: activityTime(DateTime.now()),
+          ),
+          id,
+        );
+        added++;
+        continue;
+      }
       final at = '${q.answered ?? q.asked}T00:00:00';
       await save(
         db.careerInterviewAnswers,
