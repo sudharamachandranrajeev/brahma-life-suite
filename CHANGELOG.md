@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0-beta.5 (2026-12-15)
 
 - **Apply for this job** now opens the job's own site inside the Udyoga window, with your application beside it. The application starts as Preparing. When the site shows its confirmation page, Udyoga asks **Application sent?** as before. Sent it or started it somewhere else? Press **Already applied?** on the job page for the old two choices.
 - On Windows the site is part of the Udyoga window, not a separate window. Sign-ins you made in the old windows still work: they are kept in the same place in Udyoga's data folder. Links that would open a new window open in the same tab. Tabs you are not looking at pause, so they use less power. On Linux each page still opens in its own window, with a short note in Udyoga. On Android the page was already inside Udyoga; it now gets the same address bar, buttons and side panel.
