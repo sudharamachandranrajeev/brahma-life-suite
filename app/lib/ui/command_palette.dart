@@ -1,0 +1,216 @@
+import 'package:brahma_core/brahma_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app/apps.dart';
+import '../app/providers.dart';
+import 'manage_apps_page.dart';
+import 'settings_page.dart';
+
+/// Opens a Raycast-style quick search dialog across every built-in app,
+/// linked app, and suite tool (Sentinel, Manage apps, Settings).
+Future<void> showCommandPalette(BuildContext context, {required void Function(SuiteApp app) onOpenApp}) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _CommandPaletteDialog(onOpenApp: onOpenApp),
+    );
+
+class _Entry {
+  const _Entry({
+    required this.title,
+    required this.subtitle,
+    required this.category,
+    required this.icon,
+    required this.color,
+    required this.run,
+  });
+
+  final String title;
+  final String subtitle;
+  final String category;
+  final IconData icon;
+  final Color color;
+  final VoidCallback run;
+
+  bool matches(String query) {
+    if (query.isEmpty) return true;
+    final q = query.toLowerCase();
+    return title.toLowerCase().contains(q) ||
+        subtitle.toLowerCase().contains(q) ||
+        category.toLowerCase().contains(q);
+  }
+}
+
+class _CommandPaletteDialog extends ConsumerStatefulWidget {
+  const _CommandPaletteDialog({required this.onOpenApp});
+  final void Function(SuiteApp app) onOpenApp;
+
+  @override
+  ConsumerState<_CommandPaletteDialog> createState() => _CommandPaletteDialogState();
+}
+
+class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
+  final _controller = TextEditingController();
+  var _query = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  List<_Entry> _entries(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final suiteApps = ref.read(suiteProvider).apps;
+    return [
+      for (final app in suiteApps)
+        _Entry(
+          title: app.identity.name,
+          subtitle: app.tagline,
+          category: 'Built-in app',
+          icon: app.icon,
+          color: app.theme(ref, brightness).colorScheme.primary,
+          run: () {
+            Navigator.of(context).pop();
+            widget.onOpenApp(app);
+          },
+        ),
+      _Entry(
+        title: 'Sentinel',
+        subtitle: 'Security check-up and active global threats',
+        category: 'Suite tool',
+        icon: Icons.gpp_good_outlined,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          openSentinel(context);
+        },
+      ),
+      _Entry(
+        title: 'Manage apps',
+        subtitle: 'Choose which apps show on Home, pin or reorder',
+        category: 'Suite tool',
+        icon: Icons.tune,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
+        },
+      ),
+      _Entry(
+        title: 'Settings',
+        subtitle: 'Appearance, sync, app lock and about Brahma',
+        category: 'Suite tool',
+        icon: Icons.settings_outlined,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+        },
+      ),
+      for (final app in linkedApps)
+        _Entry(
+          title: app.name,
+          subtitle: app.tagline,
+          category: 'More Brahma apps',
+          icon: app.icon,
+          color: app.color,
+          run: () {
+            final messenger = ScaffoldMessenger.of(context);
+            Navigator.of(context).pop();
+            launchUrl(app.page, mode: LaunchMode.externalApplication).then((ok) {
+              if (!ok) {
+                messenger.showSnackBar(SnackBar(content: Text('Could not open ${app.page}')));
+              }
+            });
+          },
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _entries(context);
+    final matches = [
+      for (final e in all)
+        if (e.matches(_query)) e,
+    ];
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 540),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: 'Jump to an app or setting…',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _controller.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                  border: InputBorder.none,
+                ),
+                onChanged: (v) => setState(() => _query = v.trim()),
+                onSubmitted: (_) {
+                  if (matches.isNotEmpty) matches.first.run();
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: matches.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No apps or settings match "$_query".',
+                        style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: matches.length,
+                      itemBuilder: (context, i) {
+                        final item = matches[i];
+                        return ListTile(
+                          leading: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              color: item.color.withValues(alpha: 0.16),
+                            ),
+                            child: Icon(item.icon, size: 20, color: item.color),
+                          ),
+                          title: Text(item.title),
+                          subtitle: Text(item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Text(
+                            item.category,
+                            style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          onTap: item.run,
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
