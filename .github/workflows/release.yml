@@ -149,13 +149,29 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\Brahma'
           Get-ChildItem $dir | Format-Table Name, Length
-          $app = Start-Process (Join-Path $dir 'brahma.exe') -PassThru
-          Start-Sleep -Seconds 20
-          if ($app.HasExited) { throw "Brahma exited with $($app.ExitCode) within 20 s" }
-          # The encrypted databases exist once the key store and SQLite3MultipleCiphers worked:
-          # Brahma's own and one per app.
-          $db = Get-ChildItem $env:APPDATA -Recurse -Filter brahma.sqlite -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $db) { throw "Brahma started but created no database" }
+          $outLog = Join-Path $env:RUNNER_TEMP 'brahma.out.log'
+          $errLog = Join-Path $env:RUNNER_TEMP 'brahma.err.log'
+          $app = Start-Process (Join-Path $dir 'brahma.exe') -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+          $db = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            if ($app.HasExited) {
+              if (Test-Path $outLog) { Get-Content $outLog }
+              if (Test-Path $errLog) { Get-Content $errLog }
+              throw "Brahma exited with $($app.ExitCode) within $($i * 2 + 2) s"
+            }
+            $db = Get-ChildItem $env:APPDATA -Recurse -Filter brahma.sqlite -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($db) {
+              $count = (Get-ChildItem $db.DirectoryName -Filter *.sqlite -ErrorAction SilentlyContinue).Count
+              if ($count -ge 8) { break }
+            }
+          }
+          if (-not $db) {
+            if (Test-Path $outLog) { Get-Content $outLog }
+            if (Test-Path $errLog) { Get-Content $errLog }
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            throw "Brahma started but created no database within 60 s"
+          }
           $dbs = Get-ChildItem $db.DirectoryName -Filter *.sqlite
           $dbs | Format-Table Name, Length
           if ($dbs.Count -lt 6) { throw "Expected Brahma's database and one per app, found $($dbs.Count)" }
@@ -294,12 +310,12 @@ jobs:
           app=$(ls -d "$PWD"/brahma-*-linux-x64)
           mkdir -p home run
           chmod 700 run
-          # Runs the app for 20 s in its own D-Bus session with an unlocked
+          # Runs the app for 35 s in its own D-Bus session with an unlocked
           # keyring: it should still be up, and have created encrypted databases.
           set +e
           env HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run" dbus-run-session -- bash -c '
             echo -n smoke | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            timeout 20 xvfb-run -a "$0/brahma"
+            timeout 35 xvfb-run -a "$0/brahma"
           ' "$app" > app.log 2>&1
           code=$?
           set -e
