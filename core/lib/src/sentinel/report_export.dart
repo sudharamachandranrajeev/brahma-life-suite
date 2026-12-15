@@ -85,12 +85,12 @@ Map<String, Object?> buildSentinelReportData({
     'snoozedCount': report.snoozed,
     'rulesSignedDate': rules == null ? null : isoDate(rules.issued),
     'checks': [
-      for (final c in checks) {'id': c.id, 'title': redactReportText(c.title)},
+      for (final c in checks) {'id': redactReportText(c.id), 'title': redactReportText(c.title)},
     ],
     'findings': [
       for (final f in report.findings)
         {
-          'id': f.id,
+          'id': redactReportText(f.id),
           'severity': _statusLabel(f.status),
           'title': redactReportText(f.title),
           'why': redactReportText(f.why),
@@ -108,7 +108,20 @@ Map<String, Object?> buildSentinelReportData({
             'added': t.added,
           },
       ],
-    if (history.isNotEmpty) 'history': [for (final h in history.take(30)) h.toJson()],
+    if (history.isNotEmpty)
+      'history': [
+        for (final h in history.take(30))
+          {
+            'recordedAtUtc': redactReportText(h.recordedAtUtc),
+            'date': h.date,
+            'status': h.status.name,
+            'actionableCount': h.actionableCount,
+            'checksRun': h.checksRun,
+            'findingIds': [for (final id in h.findingIds) redactReportText(id)],
+            if (h.resolvedIds.isNotEmpty)
+              'resolvedIds': [for (final id in h.resolvedIds) redactReportText(id)],
+          },
+      ],
   };
 }
 
@@ -207,7 +220,9 @@ String formatSentinelMarkdown({
       ..writeln();
     for (final h in history.take(15)) {
       final summary = h.actionableCount == 0 ? 'All clear' : '${h.actionableCount} to look at';
-      final resolvedNote = h.resolvedIds.isEmpty ? '' : ' — resolved: ${h.resolvedIds.join(', ')}';
+      final resolvedNote = h.resolvedIds.isEmpty
+          ? ''
+          : ' — resolved: ${h.resolvedIds.map(redactReportText).join(', ')}';
       b.writeln('- **${h.date}** (${_statusLabel(h.status)}): $summary (${h.checksRun} checks)$resolvedNote');
     }
     b.writeln();

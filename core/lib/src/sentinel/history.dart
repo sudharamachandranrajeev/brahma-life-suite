@@ -55,6 +55,7 @@ class SentinelHistoryEntry {
     final actionableCount = raw['actionableCount'];
     final checksRun = raw['checksRun'];
     if (recordedAtUtc is! String ||
+        DateTime.tryParse(recordedAtUtc) == null ||
         date is! String ||
         !isValidIsoDate(date) ||
         statusName is! String ||
@@ -65,10 +66,10 @@ class SentinelHistoryEntry {
     final status = Status.values.where((s) => s.name == statusName).firstOrNull;
     if (status == null) return null;
     List<String> stringList(Object? v) => v is List
-        ? [
+        ? ({
             for (final item in v)
-              if (item is String && item.isNotEmpty) item,
-          ]
+              if (item is String && item.trim().isNotEmpty) item.trim(),
+          }.toList()..sort())
         : const [];
     return SentinelHistoryEntry(
       recordedAtUtc: recordedAtUtc,
@@ -101,7 +102,10 @@ List<SentinelHistoryEntry> appendHistoryEntry(
   if (report.checking) return current;
   final ref = now ?? DateTime.now();
   final date = isoDate(ref);
-  final activeIds = {for (final f in report.toFix) f.id}.toList()..sort();
+  final activeIds = {
+    for (final f in report.toFix)
+      if (f.id.trim().isNotEmpty) f.id.trim(),
+  }.toList()..sort();
 
   final latest = current.firstOrNull;
   if (latest != null &&
@@ -136,6 +140,13 @@ List<SentinelHistoryEntry> appendHistoryEntry(
 /// Persists Sentinel posture history (newest first) in local encrypted device settings.
 class SentinelHistoryNotifier extends AsyncNotifier<List<SentinelHistoryEntry>> {
   static const _key = 'sentinel.history.v1';
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
 
   @override
   Future<List<SentinelHistoryEntry>> build() async {
@@ -154,22 +165,27 @@ class SentinelHistoryNotifier extends AsyncNotifier<List<SentinelHistoryEntry>> 
 
   Future<List<SentinelHistoryEntry>> _current() async => state.value ?? await future;
 
-  Future<void> record(SentinelReport report, {required int checksRun, DateTime? now}) async {
-    if (report.checking) return;
-    final cur = await _current();
-    final next = appendHistoryEntry(cur, report, checksRun: checksRun, now: now);
-    if (identical(next, cur)) return;
-    await ref
-        .read(coreSessionProvider)
-        .db
-        .setLocalSetting(_key, jsonEncode([for (final e in next) e.toJson()]));
-    state = AsyncData(next);
-  }
+  Future<void> record(SentinelReport report, {required int checksRun, DateTime? now}) =>
+      _serialized(() async {
+        if (report.checking || !ref.mounted) return;
+        final cur = await _current();
+        if (!ref.mounted) return;
+        final next = appendHistoryEntry(cur, report, checksRun: checksRun, now: now);
+        if (identical(next, cur)) return;
+        await ref
+            .read(coreSessionProvider)
+            .db
+            .setLocalSetting(_key, jsonEncode([for (final e in next) e.toJson()]));
+        if (!ref.mounted) return;
+        state = AsyncData(next);
+      });
 
-  Future<void> clear() async {
+  Future<void> clear() => _serialized(() async {
+    if (!ref.mounted) return;
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, '[]');
+    if (!ref.mounted) return;
     state = const AsyncData([]);
-  }
+  });
 }
 
 final sentinelHistoryProvider = AsyncNotifierProvider<SentinelHistoryNotifier, List<SentinelHistoryEntry>>(

@@ -51,6 +51,47 @@ void main() {
     expect(rt!.date, '2026-12-16');
     expect(rt.resolvedIds, ['osv.demo']);
     expect(SentinelHistoryEntry.fromJson({'date': '2026-02-31'}), isNull);
+    expect(
+      SentinelHistoryEntry.fromJson({
+        'recordedAtUtc': 'not-a-timestamp',
+        'date': '2026-12-16',
+        'status': 'good',
+        'actionableCount': 0,
+        'checksRun': 4,
+      }),
+      isNull,
+    );
+
+    // Exported history redacts accidental emails/URLs/paths in findingIds and resolvedIds.
+    const leakyEntry = SentinelHistoryEntry(
+      recordedAtUtc: '2026-12-16T09:00:00.000Z',
+      date: '2026-12-16',
+      status: Status.warning,
+      actionableCount: 1,
+      checksRun: 4,
+      findingIds: ['check.https://private.ts.net/api'],
+      resolvedIds: ['check.alice@example.com'],
+    );
+    final redactedMd = formatSentinelMarkdown(
+      appName: 'Brahma',
+      report: allClear,
+      checks: const [],
+      history: const [leakyEntry],
+      generatedAt: DateTime.utc(2026, 12, 16),
+    );
+    expect(redactedMd, isNot(contains('alice@example.com')));
+    expect(redactedMd, contains('[redacted-email]'));
+    final redactedJson = formatSentinelJson(
+      appName: 'Brahma',
+      report: allClear,
+      checks: const [],
+      history: const [leakyEntry],
+      generatedAt: DateTime.utc(2026, 12, 16),
+    );
+    expect(redactedJson, isNot(contains('private.ts.net')));
+    expect(redactedJson, isNot(contains('alice@example.com')));
+    expect(redactedJson, contains('[redacted-url]'));
+    expect(redactedJson, contains('[redacted-email]'));
   });
 
   test('appendHistoryEntry enforces maxSentinelHistoryEntries cap and exports in MD/JSON', () {

@@ -70,7 +70,7 @@ class _SentinelPageState extends ConsumerState<SentinelPage> {
   Future<void> _recordIfReady() async {
     if (!mounted) return;
     final report = ref.read(sentinelProvider);
-    if (report.checking) return;
+    if (report.checking || ref.read(snoozesProvider).isLoading) return;
     final checksRun = ref.read(sentinelChecksProvider).length;
     try {
       await ref.read(sentinelHistoryProvider.notifier).record(report, checksRun: checksRun);
@@ -573,6 +573,7 @@ class SentinelDigestBanner extends ConsumerWidget {
     if (report.checking) return const SizedBox.shrink();
 
     final checks = ref.watch(sentinelChecksProvider);
+    final history = ref.watch(sentinelHistoryProvider).value ?? const <SentinelHistoryEntry>[];
     final threatsOn = ref.watch(threatWatchProvider).value ?? true;
     final threatList = ref.watch(threatsProvider).value;
     final rulesAsync = ref.watch(sentinelRulesProvider);
@@ -642,6 +643,7 @@ class SentinelDigestBanner extends ConsumerWidget {
                       checks: checks,
                       rules: rules,
                       threats: threatsOn ? threatList : null,
+                      history: history,
                     ),
                   ),
                   child: const Text('Export report'),
