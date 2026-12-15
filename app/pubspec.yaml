@@ -1,7 +1,7 @@
 name: brahma
 description: "Brahma - one app for every part of life the Brahma apps look after: money, property, career, social media and learning (Linux, Windows, Android)."
 publish_to: 'none'
-version: 1.2.0+15
+version: 1.3.0+16
 
 environment:
   sdk: ^3.13.5

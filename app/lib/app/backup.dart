@@ -18,11 +18,19 @@ final _windowsReservedStemRe = RegExp(r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$'
 
 /// Summary of an encrypted local Brahma backup archive.
 class BackupManifest {
-  const BackupManifest({required this.createdAtUtc, required this.fileNames, required this.totalBytes});
+  const BackupManifest({
+    required this.createdAtUtc,
+    required this.fileNames,
+    required this.totalBytes,
+    this.includesDatabaseKey = false,
+  });
 
   final String createdAtUtc;
   final List<String> fileNames;
   final int totalBytes;
+
+  /// True when the encrypted payload also seals `brahma.db.key` for cross-device restore.
+  final bool includesDatabaseKey;
 }
 
 /// Result of creating an encrypted local backup archive.
@@ -34,11 +42,17 @@ class BackupCreated {
 
 /// Result of restoring an encrypted local backup archive.
 class BackupRestored {
-  const BackupRestored({required this.restoredFiles, required this.snapshotDir, required this.manifest});
+  const BackupRestored({
+    required this.restoredFiles,
+    required this.snapshotDir,
+    required this.manifest,
+    this.databaseKeyRestored = false,
+  });
 
   final int restoredFiles;
   final Directory? snapshotDir;
   final BackupManifest manifest;
+  final bool databaseKeyRestored;
 }
 
 /// Returns the non-empty basename of [path] even if it has trailing separators.
@@ -153,12 +167,16 @@ final localBackupCountProvider = FutureProvider<int>((ref) async {
 Future<BackupCreated> createEncryptedBackup({
   required Directory dataDir,
   required String passphrase,
+  String? databaseKey,
   Directory? outputDir,
   Future<void> Function()? beforeSnapshot,
   DateTime? now,
 }) async {
   if (passphrase.length < minPasswordLength) {
     throw CryptoException('Use a passphrase of at least $minPasswordLength characters');
+  }
+  if (databaseKey != null && !KeyVault.validDatabaseKeyRe.hasMatch(databaseKey)) {
+    throw CryptoException('Database key format is not valid');
   }
   if (await FileSystemEntity.isLink(dataDir.path)) {
     throw FileSystemException('Refusing to read symlinked data directory', dataDir.path);
@@ -195,7 +213,12 @@ Future<BackupCreated> createEncryptedBackup({
   final salt = VaultCrypto.randomBytes(32);
   final saltB64 = base64Encode(salt);
   final key = await VaultCrypto.deriveBackupKey(passphrase, salt);
-  final payload = {'schema': backupSchema, 'createdAtUtc': createdAtUtc, 'files': entries};
+  final payload = {
+    'schema': backupSchema,
+    'createdAtUtc': createdAtUtc,
+    'files': entries,
+    if (databaseKey != null) 'databaseKey': databaseKey.toLowerCase(),
+  };
   final ciphertext = await VaultCrypto.seal(payload, key, '$backupSchema|$saltB64');
 
   final envelope = jsonEncode({
@@ -216,14 +239,20 @@ Future<BackupCreated> createEncryptedBackup({
 
   return BackupCreated(
     file: outFile,
-    manifest: BackupManifest(createdAtUtc: createdAtUtc, fileNames: names, totalBytes: totalBytes),
+    manifest: BackupManifest(
+      createdAtUtc: createdAtUtc,
+      fileNames: names,
+      totalBytes: totalBytes,
+      includesDatabaseKey: databaseKey != null,
+    ),
   );
 }
 
 class _DecodedBackup {
-  _DecodedBackup(this.manifest, this.files);
+  _DecodedBackup(this.manifest, this.files, this.databaseKey);
   final BackupManifest manifest;
   final Map<String, List<int>> files;
+  final String? databaseKey;
 }
 
 Future<_DecodedBackup> _decryptAndValidate(File backupFile, String passphrase) async {
@@ -314,10 +343,25 @@ Future<_DecodedBackup> _decryptAndValidate(File backupFile, String passphrase) a
     throw CryptoException('Backup archive contains no files');
   }
 
+  final rawDbKey = payloadObj['databaseKey'];
+  String? databaseKey;
+  if (rawDbKey != null) {
+    if (rawDbKey is! String || !KeyVault.validDatabaseKeyRe.hasMatch(rawDbKey)) {
+      throw CryptoException('Backup database key is damaged');
+    }
+    databaseKey = rawDbKey.toLowerCase();
+  }
+
   final names = files.keys.toList()..sort();
   return _DecodedBackup(
-    BackupManifest(createdAtUtc: createdAtUtc, fileNames: names, totalBytes: totalBytes),
+    BackupManifest(
+      createdAtUtc: createdAtUtc,
+      fileNames: names,
+      totalBytes: totalBytes,
+      includesDatabaseKey: databaseKey != null,
+    ),
     files,
+    databaseKey,
   );
 }
 
@@ -337,6 +381,7 @@ Future<BackupRestored> restoreEncryptedBackup({
   required File backupFile,
   required Directory dataDir,
   required String passphrase,
+  KeyVault? keyVault,
   Future<void> Function()? beforeWrite,
   DateTime? now,
 }) async {
@@ -374,7 +419,29 @@ Future<BackupRestored> restoreEncryptedBackup({
     }
   }
 
+  final existingNames = {for (final f in existingFiles) pathBasename(f.path)};
+
+  var databaseKeyRestored = false;
   try {
+    // If we are swapping `brahma.db.key` to a different key from a portable backup,
+    // remove any pre-existing DB/keybackup files in dataDir that are NOT in the backup
+    // archive (they are safely preserved in snapshotDir). Otherwise those extra DBs
+    // remain encrypted with the old device key and lock out Brahma on restart.
+    final willSwapKey =
+        decoded.databaseKey != null &&
+        keyVault != null &&
+        (await keyVault.readDatabaseKey()) != decoded.databaseKey;
+    if (willSwapKey) {
+      for (final existing in existingFiles) {
+        final name = pathBasename(existing.path);
+        if (decoded.files.containsKey(name)) continue;
+        if (await FileSystemEntity.isLink(existing.path)) {
+          throw FileSystemException('Refusing to delete symlinked database file', existing.path);
+        }
+        if (await existing.exists()) await existing.delete();
+      }
+    }
+
     // Remove stale WAL/SHM/journal sidecars for every restored `.sqlite` file so SQLite
     // never replays old WAL frames onto a restored database.
     for (final name in decoded.files.keys) {
@@ -394,8 +461,27 @@ Future<BackupRestored> restoreEncryptedBackup({
       final target = File('${dataDir.path}${Platform.pathSeparator}${entry.key}');
       await _atomicWriteBytes(target, entry.value);
     }
+
+    // Only update the OS keychain AFTER all restored database files are safely on disk.
+    // If keychain write fails, the catch block rolls back the database files from snapshotDir.
+    if (decoded.databaseKey != null && keyVault != null) {
+      await keyVault.replaceDatabaseKey(decoded.databaseKey!);
+      databaseKeyRestored = true;
+    }
   } catch (_) {
-    // Best-effort rollback from snapshot if any write/rename failed mid-restore.
+    // Delete any newly written files that did not exist before restore so rollback is clean.
+    for (final name in decoded.files.keys) {
+      if (existingNames.contains(name)) continue;
+      final written = File('${dataDir.path}${Platform.pathSeparator}$name');
+      try {
+        if (!await FileSystemEntity.isLink(written.path) && await written.exists()) {
+          await written.delete();
+        }
+      } on FileSystemException {
+        // Best-effort cleanup; preserve original error.
+      }
+    }
+    // Best-effort rollback from snapshot if any write/rename/keychain update failed mid-restore.
     if (snapshotDir != null && await snapshotDir.exists()) {
       await for (final entity in snapshotDir.list(followLinks: false)) {
         if (entity is! File) continue;
@@ -415,5 +501,6 @@ Future<BackupRestored> restoreEncryptedBackup({
     restoredFiles: decoded.files.length,
     snapshotDir: snapshotDir,
     manifest: decoded.manifest,
+    databaseKeyRestored: databaseKeyRestored,
   );
 }

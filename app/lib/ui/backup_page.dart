@@ -41,6 +41,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   final _passCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   var _obscure = true;
+  var _includeDatabaseKey = true;
   var _busy = false;
   String? _statusMessage;
   List<File> _backups = const [];
@@ -95,10 +96,16 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final container = ProviderScope.containerOf(context, listen: false);
     try {
       final dir = await _dataDir();
+      final dbKey = _includeDatabaseKey && widget.dataDirOverride == null
+          ? await container.read(coreSessionProvider).keys.databaseKey(create: false)
+          : null;
       final created = await createEncryptedBackup(
         dataDir: dir,
         passphrase: pass,
-        beforeSnapshot: widget.dataDirOverride == null ? () => ref.read(suiteProvider).checkpointAll() : null,
+        databaseKey: dbKey,
+        beforeSnapshot: widget.dataDirOverride == null
+            ? () => container.read(suiteProvider).checkpointAll()
+            : null,
       );
       container.invalidate(localBackupCountProvider);
       if (!mounted) return;
@@ -107,9 +114,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       await _refreshList();
       if (!mounted) return;
       final name = pathBasename(created.file.path);
+      final mode = created.manifest.includesDatabaseKey ? 'portable across devices' : 'same-device only';
       setState(() {
         _statusMessage =
-            'Saved $name (${created.manifest.fileNames.length} files, ${formatBytes(created.manifest.totalBytes)}).';
+            'Saved $name (${created.manifest.fileNames.length} files, ${formatBytes(created.manifest.totalBytes)}, $mode).';
       });
     } on Object catch (e) {
       if (mounted) {
@@ -133,7 +141,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       actionLabel: 'Verify',
       note: 'Checks the passphrase and cryptographic integrity tag without changing any files.',
     );
-    if (pass == null || pass.isEmpty) return;
+    if (pass == null || pass.isEmpty || !mounted) return;
 
     setState(() {
       _busy = true;
@@ -155,6 +163,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               children: [
                 Text('Created (UTC): ${manifest.createdAtUtc}'),
                 Text('Files: ${manifest.fileNames.length} (${formatBytes(manifest.totalBytes)})'),
+                Text(
+                  'Portability: ${manifest.includesDatabaseKey ? 'Cross-device (includes encrypted database key)' : 'Same-device only'}',
+                ),
                 const SizedBox(height: 10),
                 for (final name in manifest.fileNames)
                   Text('• $name', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
@@ -183,25 +194,35 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           'current files, and write the restored databases. Close and reopen Brahma immediately '
           'after restore completes.',
     );
-    if (pass == null || pass.isEmpty) return;
+    if (pass == null || pass.isEmpty || !mounted) return;
 
     setState(() {
       _busy = true;
       _statusMessage = 'Restoring ${pathBasename(file.path)}…';
     });
+    final container = ProviderScope.containerOf(context, listen: false);
+    var closedDatabases = false;
     try {
       final dir = await _dataDir();
       final result = await restoreEncryptedBackup(
         backupFile: file,
         dataDir: dir,
         passphrase: pass,
-        beforeWrite: widget.dataDirOverride == null ? () => ref.read(suiteProvider).close() : null,
+        keyVault: widget.dataDirOverride == null ? container.read(coreSessionProvider).keys : null,
+        beforeWrite: widget.dataDirOverride == null
+            ? () async {
+                closedDatabases = true;
+                await container.read(suiteProvider).close();
+              }
+            : null,
       );
       await _refreshList();
       if (!mounted) return;
       final snap = result.snapshotDir == null ? null : pathBasename(result.snapshotDir!.path);
+      final keyNote = result.databaseKeyRestored ? 'Database encryption key restored to your keychain. ' : '';
       final summary =
           'Restored ${result.restoredFiles} files. '
+          '$keyNote'
           '${snap != null && snap.isNotEmpty ? 'Previous files saved in backups/$snap. ' : ''}'
           'Please close and reopen Brahma now.';
       setState(() => _statusMessage = summary);
@@ -216,8 +237,24 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       );
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _statusMessage = null);
-        _showSnack('Restore failed: $e');
+        if (closedDatabases) {
+          final warning =
+              'Restore failed ($e). Your previous database files were rolled back, '
+              'but open databases were already closed — please close and reopen Brahma now.';
+          setState(() => _statusMessage = warning);
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Restore failed — restart Brahma'),
+              content: Text(warning),
+              actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+            ),
+          );
+        } else {
+          setState(() => _statusMessage = null);
+          _showSnack('Restore failed: $e');
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -266,11 +303,21 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             children: [
               Text(
                 'Packs all local Brahma .sqlite databases and .keybackup files into one encrypted '
-                '.brahma-backup file (Argon2id + XChaCha20-Poly1305) for same-device recovery '
-                '(or recovery with your Brahma Sync recovery key).',
+                '.brahma-backup file (Argon2id + XChaCha20-Poly1305). Turn on the database key '
+                'option below to restore cleanly on a new computer or after a fresh install.',
                 style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Include database key (portable across devices)'),
+                subtitle: const Text(
+                  'Seals your local database encryption key inside the passphrase-protected archive.',
+                ),
+                value: _includeDatabaseKey,
+                onChanged: _busy ? null : (v) => setState(() => _includeDatabaseKey = v),
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _passCtrl,
                 enabled: !_busy,
