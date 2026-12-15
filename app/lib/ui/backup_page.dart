@@ -1,0 +1,407 @@
+import 'dart:io';
+
+import 'package:brahma_core/brahma_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app/backup.dart';
+import '../app/providers.dart';
+import '../app/storage.dart';
+
+/// Settings card linking to [BackupPage].
+class BackupCard extends StatelessWidget {
+  const BackupCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    title: 'Backup & restore',
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.backup_outlined),
+      title: const Text('Encrypted local backups'),
+      subtitle: const Text('Create, verify, or restore a passphrase-encrypted backup of all Brahma apps.'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage())),
+    ),
+  );
+}
+
+/// Wizard for creating, verifying, and restoring passphrase-encrypted `.brahma-backup` archives.
+class BackupPage extends ConsumerStatefulWidget {
+  const BackupPage({super.key, this.dataDirOverride});
+
+  /// Optional override for widget tests.
+  final Directory? dataDirOverride;
+
+  @override
+  ConsumerState<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends ConsumerState<BackupPage> {
+  final _passCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  var _obscure = true;
+  var _busy = false;
+  String? _statusMessage;
+  List<File> _backups = const [];
+  var _loadingList = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshList();
+  }
+
+  @override
+  void dispose() {
+    _passCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<Directory> _dataDir() async => widget.dataDirOverride ?? appDataDirectory();
+
+  Future<void> _refreshList() async {
+    try {
+      final dir = await _dataDir();
+      final files = await listLocalBackups(dir);
+      if (mounted) {
+        setState(() {
+          _backups = files;
+          _loadingList = false;
+        });
+      }
+    } on Object {
+      if (mounted) setState(() => _loadingList = false);
+    }
+  }
+
+  Future<void> _createBackup() async {
+    final pass = _passCtrl.text;
+    final confirm = _confirmCtrl.text;
+    if (pass.length < minPasswordLength) {
+      _showSnack('Use a passphrase of at least $minPasswordLength characters.');
+      return;
+    }
+    if (pass != confirm) {
+      _showSnack('Passphrases do not match.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Checkpointing databases and encrypting with Argon2id + XChaCha20-Poly1305…';
+    });
+    try {
+      final dir = await _dataDir();
+      final created = await createEncryptedBackup(
+        dataDir: dir,
+        passphrase: pass,
+        beforeSnapshot: widget.dataDirOverride == null ? () => ref.read(suiteProvider).checkpointAll() : null,
+      );
+      _passCtrl.clear();
+      _confirmCtrl.clear();
+      await _refreshList();
+      if (!mounted) return;
+      final name = pathBasename(created.file.path);
+      setState(() {
+        _statusMessage =
+            'Saved $name (${created.manifest.fileNames.length} files, ${formatBytes(created.manifest.totalBytes)}).';
+      });
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _statusMessage = null);
+        _showSnack('Backup failed: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _askPassphrase({required String title, required String actionLabel, String? note}) =>
+      showDialog<String>(
+        context: context,
+        builder: (_) => _PassphraseDialog(title: title, actionLabel: actionLabel, note: note),
+      );
+
+  Future<void> _verify(File file) async {
+    final pass = await _askPassphrase(
+      title: 'Verify backup',
+      actionLabel: 'Verify',
+      note: 'Checks the passphrase and cryptographic integrity tag without changing any files.',
+    );
+    if (pass == null || pass.isEmpty) return;
+
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Verifying ${pathBasename(file.path)}…';
+    });
+    try {
+      final manifest = await verifyEncryptedBackup(backupFile: file, passphrase: pass);
+      if (!mounted) return;
+      setState(() => _statusMessage = null);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Backup verified'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Created (UTC): ${manifest.createdAtUtc}'),
+                Text('Files: ${manifest.fileNames.length} (${formatBytes(manifest.totalBytes)})'),
+                const SizedBox(height: 10),
+                for (final name in manifest.fileNames)
+                  Text('• $name', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+              ],
+            ),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+        ),
+      );
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _statusMessage = null);
+        _showSnack('Verification failed: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restore(File file) async {
+    final pass = await _askPassphrase(
+      title: 'Restore backup',
+      actionLabel: 'Restore now',
+      note:
+          'Brahma will close its open databases cleanly, save a pre-restore snapshot of your '
+          'current files, and write the restored databases. Close and reopen Brahma immediately '
+          'after restore completes.',
+    );
+    if (pass == null || pass.isEmpty) return;
+
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Restoring ${pathBasename(file.path)}…';
+    });
+    try {
+      final dir = await _dataDir();
+      final result = await restoreEncryptedBackup(
+        backupFile: file,
+        dataDir: dir,
+        passphrase: pass,
+        beforeWrite: widget.dataDirOverride == null ? () => ref.read(suiteProvider).close() : null,
+      );
+      await _refreshList();
+      if (!mounted) return;
+      final snap = result.snapshotDir == null ? null : pathBasename(result.snapshotDir!.path);
+      final summary =
+          'Restored ${result.restoredFiles} files. '
+          '${snap != null && snap.isNotEmpty ? 'Previous files saved in backups/$snap. ' : ''}'
+          'Please close and reopen Brahma now.';
+      setState(() => _statusMessage = summary);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore complete — restart Brahma'),
+          content: Text(summary),
+          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+        ),
+      );
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _statusMessage = null);
+        _showSnack('Restore failed: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    return PageScaffold(
+      title: 'Backup & restore',
+      children: [
+        if (_statusMessage != null)
+          Card(
+            color: scheme.secondaryContainer,
+            margin: const EdgeInsets.only(bottom: 16),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  if (_busy)
+                    const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  else
+                    Icon(Icons.check_circle_outline, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _statusMessage!,
+                      style: type.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        SectionCard(
+          title: 'Create encrypted backup',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Packs all local Brahma .sqlite databases and .keybackup files into one encrypted '
+                '.brahma-backup file (Argon2id + XChaCha20-Poly1305) for same-device recovery '
+                '(or recovery with your Brahma Sync recovery key).',
+                style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _passCtrl,
+                enabled: !_busy,
+                obscureText: _obscure,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Backup passphrase (at least $minPasswordLength characters)',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: _obscure ? 'Show passphrase' : 'Hide passphrase',
+                    icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _confirmCtrl,
+                enabled: !_busy,
+                obscureText: _obscure,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'Confirm backup passphrase',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _busy ? null : _createBackup,
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Create encrypted backup'),
+              ),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: 'Saved local backups',
+          child: _loadingList
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : _backups.isEmpty
+              ? Text(
+                  'No local backups yet. Create one above to keep an encrypted snapshot of your Brahma data.',
+                  style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                )
+              : Column(
+                  children: [
+                    for (final file in _backups)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.inventory_2_outlined),
+                        title: Text(pathBasename(file.path)),
+                        trailing: Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _busy ? null : () => _verify(file),
+                              child: const Text('Verify'),
+                            ),
+                            FilledButton.tonal(
+                              onPressed: _busy ? null : () => _restore(file),
+                              child: const Text('Restore'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PassphraseDialog extends StatefulWidget {
+  const _PassphraseDialog({required this.title, required this.actionLabel, this.note});
+
+  final String title;
+  final String actionLabel;
+  final String? note;
+
+  @override
+  State<_PassphraseDialog> createState() => _PassphraseDialogState();
+}
+
+class _PassphraseDialogState extends State<_PassphraseDialog> {
+  final _ctrl = TextEditingController();
+  var _obscure = true;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.note != null) ...[
+            Text(widget.note!, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: _ctrl,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Backup passphrase',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _obscure ? 'Show passphrase' : 'Hide passphrase',
+                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.of(context).pop(_ctrl.text), child: Text(widget.actionLabel)),
+    ],
+  );
+}

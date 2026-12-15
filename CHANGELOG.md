@@ -3,6 +3,11 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.1.0 (2026-12-15)
+
+- **Sentinel security report export**: tap the **Export security report** button in Sentinel to preview, copy, or save a redacted **Markdown** or **JSON** security report (`brahma-sentinel-report/v1`) — automatically strips emails, local paths, and tokens.
+- **Encrypted local backup & restore wizard**: open **Settings → Backup & restore** (or press `Ctrl+K` → `Backup`) to create, verify, and restore passphrase-encrypted `.brahma-backup` archives (Argon2id + XChaCha20-Poly1305) of all local Brahma `.sqlite` databases and `.keybackup` files, with automatic pre-restore snapshots.
+
 ## 1.0.0 (2026-12-15)
 
 - **Brahma Suite 1.0.0 milestone**: completes the core suite launcher and Sentinel security sentry across Windows, Linux, and Android — including modular app management, Sentinel Security Posture + CISA KEV + OSV.dev checks, Quick Search (`Ctrl+K`), persistent Appearance switcher, Storage cleaner, and searchable Help & FAQ.

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../db/synced_database.dart' show appDataDirectory;
 import '../help/ask_ai_ui.dart';
 import '../sentinel/core_checks.dart';
 import '../sentinel/osv.dart';
+import '../sentinel/report_export.dart';
 import '../sentinel/rules.dart';
 import '../sentinel/sentinel.dart';
 import '../sentinel/threats.dart';
@@ -65,6 +68,20 @@ class SentinelPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Sentinel',
       actions: [
+        IconButton(
+          tooltip: 'Export security report',
+          icon: const Icon(Icons.download_outlined),
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => _ExportReportDialog(
+              appName: ref.read(appIdentityProvider).name,
+              report: r,
+              checks: checks,
+              rules: rules,
+              threats: threatsOn ? threatList : null,
+            ),
+          ),
+        ),
         IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh), onPressed: () => recheck(ref)),
       ],
       children: [
@@ -339,6 +356,141 @@ class _FindingCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ExportReportDialog extends StatefulWidget {
+  const _ExportReportDialog({
+    required this.appName,
+    required this.report,
+    required this.checks,
+    required this.rules,
+    required this.threats,
+  });
+
+  final String appName;
+  final SentinelReport report;
+  final List<SecurityCheck> checks;
+  final SentinelRules? rules;
+  final ThreatList? threats;
+
+  @override
+  State<_ExportReportDialog> createState() => _ExportReportDialogState();
+}
+
+class _ExportReportDialogState extends State<_ExportReportDialog> {
+  var _format = SentinelExportFormat.markdown;
+  var _saving = false;
+  late final DateTime _generatedAt = DateTime.now().toUtc();
+
+  String get _text => _format == SentinelExportFormat.markdown
+      ? formatSentinelMarkdown(
+          appName: widget.appName,
+          report: widget.report,
+          checks: widget.checks,
+          rules: widget.rules,
+          threats: widget.threats,
+          generatedAt: _generatedAt,
+        )
+      : formatSentinelJson(
+          appName: widget.appName,
+          report: widget.report,
+          checks: widget.checks,
+          rules: widget.rules,
+          threats: widget.threats,
+          generatedAt: _generatedAt,
+        );
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: _text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Copied ${_format == SentinelExportFormat.markdown ? 'Markdown' : 'JSON'} report to clipboard.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final dir = await appDataDirectory();
+      final file = await saveSentinelReportFile(
+        baseDir: dir,
+        content: _text,
+        format: _format,
+        generatedAt: _generatedAt,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Saved ${file.uri.pathSegments.last} in reports folder.')));
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save report: $e')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = _text;
+    return AlertDialog(
+      title: const Text('Export security report'),
+      content: SizedBox(
+        width: 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Automatically redacted — no emails, keys, tokens, or local paths are included.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<SentinelExportFormat>(
+              segments: const [
+                ButtonSegment(value: SentinelExportFormat.markdown, label: Text('Markdown')),
+                ButtonSegment(value: SentinelExportFormat.json, label: Text('JSON')),
+              ],
+              selected: {_format},
+              onSelectionChanged: (s) => setState(() => _format = s.first),
+            ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
+        OutlinedButton.icon(
+          onPressed: _copy,
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Copy'),
+        ),
+        FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.save_alt, size: 18),
+          label: Text(_saving ? 'Saving…' : 'Save file'),
+        ),
+      ],
     );
   }
 }

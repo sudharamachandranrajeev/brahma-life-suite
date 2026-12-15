@@ -1,0 +1,408 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:brahma_core/brahma_core.dart';
+
+const backupSchema = 'brahma-backup/v1';
+const backupExtension = '.brahma-backup';
+
+/// Maximum accepted `.brahma-backup` archive size (256 MB) to prevent memory exhaustion.
+const maxBackupFileBytes = 256 * 1024 * 1024;
+
+// Exclude transient `.sqlite-shm` WAL index files; SQLite recreates them on open.
+const _allowedBackupExtensions = ['.sqlite', '.sqlite-wal', '.keybackup'];
+const _staleSidecarSuffixes = ['-wal', '-shm', '-journal'];
+final _safeFileNameRe = RegExp(r'^[A-Za-z0-9._-]+$');
+final _windowsReservedStemRe = RegExp(r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$', caseSensitive: false);
+
+/// Summary of an encrypted local Brahma backup archive.
+class BackupManifest {
+  const BackupManifest({required this.createdAtUtc, required this.fileNames, required this.totalBytes});
+
+  final String createdAtUtc;
+  final List<String> fileNames;
+  final int totalBytes;
+}
+
+/// Result of creating an encrypted local backup archive.
+class BackupCreated {
+  const BackupCreated({required this.file, required this.manifest});
+  final File file;
+  final BackupManifest manifest;
+}
+
+/// Result of restoring an encrypted local backup archive.
+class BackupRestored {
+  const BackupRestored({required this.restoredFiles, required this.snapshotDir, required this.manifest});
+
+  final int restoredFiles;
+  final Directory? snapshotDir;
+  final BackupManifest manifest;
+}
+
+/// Returns the non-empty basename of [path] even if it has trailing separators.
+String pathBasename(String path) {
+  final trimmed = path.replaceAll(RegExp(r'[\\/]+$'), '');
+  final idx = trimmed.lastIndexOf(RegExp(r'[\\/]'));
+  return idx == -1 ? trimmed : trimmed.substring(idx + 1);
+}
+
+/// Validates that [name] is a safe, allowlisted Brahma database/keybackup filename.
+bool isAllowedBackupFileName(String name) {
+  if (name.isEmpty || name == '.' || name == '..' || name.contains('..')) return false;
+  if (!_safeFileNameRe.hasMatch(name)) return false;
+  final dot = name.indexOf('.');
+  if (dot <= 0) return false;
+  final stem = name.substring(0, dot);
+  if (_windowsReservedStemRe.hasMatch(stem)) return false;
+  final lower = name.toLowerCase();
+  return _allowedBackupExtensions.any(lower.endsWith);
+}
+
+String _timestampTag(DateTime utc) {
+  String p(int n, [int w = 2]) => n.toString().padLeft(w, '0');
+  return '${utc.year}-${p(utc.month)}-${p(utc.day)}-${p(utc.hour)}${p(utc.minute)}${p(utc.second)}-${p(utc.millisecond, 3)}';
+}
+
+Future<Directory> _ensureSafeSubdir(Directory parent, String name) async {
+  final dir = Directory('${parent.path}${Platform.pathSeparator}$name');
+  if (await FileSystemEntity.isLink(dir.path)) {
+    throw FileSystemException('Refusing to use symlinked directory', dir.path);
+  }
+  await dir.create(recursive: true);
+  return dir;
+}
+
+Future<Directory> _createUniqueSubdir(Directory parent, String baseName) async {
+  var candidate = baseName;
+  var attempt = 1;
+  while (true) {
+    final dir = Directory('${parent.path}${Platform.pathSeparator}$candidate');
+    if (await FileSystemEntity.isLink(dir.path)) {
+      throw FileSystemException('Refusing to use symlinked directory', dir.path);
+    }
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+      return dir;
+    }
+    attempt++;
+    candidate = '$baseName-$attempt';
+  }
+}
+
+Future<File> _uniqueOutputFile(Directory dir, String baseStem, String ext) async {
+  var candidate = '$baseStem$ext';
+  var attempt = 1;
+  while (true) {
+    final file = File('${dir.path}${Platform.pathSeparator}$candidate');
+    if (!await file.exists() && !await FileSystemEntity.isLink(file.path)) return file;
+    attempt++;
+    candidate = '$baseStem-$attempt$ext';
+  }
+}
+
+Future<void> _atomicWriteBytes(File target, List<int> bytes) async {
+  if (await FileSystemEntity.isLink(target.path)) {
+    throw FileSystemException('Refusing to overwrite symlink', target.path);
+  }
+  final tmp = File('${target.path}.part');
+  if (await FileSystemEntity.isLink(tmp.path)) {
+    throw FileSystemException('Refusing to overwrite symlink temp file', tmp.path);
+  }
+  try {
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(target.path);
+  } catch (_) {
+    try {
+      if (await tmp.exists()) await tmp.delete();
+    } on FileSystemException {
+      // Best-effort cleanup of temp file.
+    }
+    rethrow;
+  }
+}
+
+/// Lists existing `.brahma-backup` files inside `<dataDir>/backups`, newest first.
+Future<List<File>> listLocalBackups(Directory dataDir) async {
+  final dir = Directory('${dataDir.path}${Platform.pathSeparator}backups');
+  if (!await dir.exists() || await FileSystemEntity.isLink(dir.path)) return const [];
+  final files = <File>[];
+  await for (final entity in dir.list(followLinks: false)) {
+    if (entity is! File) continue;
+    final base = pathBasename(entity.path);
+    if (base.endsWith(backupExtension)) files.add(entity);
+  }
+  files.sort((a, b) => pathBasename(b.path).compareTo(pathBasename(a.path)));
+  return files;
+}
+
+/// Creates a passphrase-encrypted `.brahma-backup` archive of all Brahma `.sqlite`
+/// databases and `.keybackup` files in [dataDir] using Argon2id + XChaCha20-Poly1305.
+/// Pass [beforeSnapshot] to checkpoint open SQLite WAL journals first.
+Future<BackupCreated> createEncryptedBackup({
+  required Directory dataDir,
+  required String passphrase,
+  Directory? outputDir,
+  Future<void> Function()? beforeSnapshot,
+  DateTime? now,
+}) async {
+  if (passphrase.length < minPasswordLength) {
+    throw CryptoException('Use a passphrase of at least $minPasswordLength characters');
+  }
+  if (await FileSystemEntity.isLink(dataDir.path)) {
+    throw FileSystemException('Refusing to read symlinked data directory', dataDir.path);
+  }
+  if (!await dataDir.exists()) {
+    throw const FileSystemException('Brahma data folder does not exist yet');
+  }
+
+  if (beforeSnapshot != null) {
+    await beforeSnapshot();
+  }
+
+  final entries = <Map<String, Object>>[];
+  final names = <String>[];
+  var totalBytes = 0;
+
+  await for (final entity in dataDir.list(followLinks: false)) {
+    if (entity is! File) continue;
+    final name = pathBasename(entity.path);
+    if (!isAllowedBackupFileName(name)) continue;
+    final bytes = await entity.readAsBytes();
+    entries.add({'name': name, 'bytes': base64Encode(bytes), 'size': bytes.length});
+    names.add(name);
+    totalBytes += bytes.length;
+  }
+
+  if (entries.isEmpty) {
+    throw const FileSystemException('No Brahma database files found to back up yet');
+  }
+  names.sort();
+
+  final utc = (now ?? DateTime.now()).toUtc();
+  final createdAtUtc = utc.toIso8601String();
+  final salt = VaultCrypto.randomBytes(32);
+  final saltB64 = base64Encode(salt);
+  final key = await VaultCrypto.deriveBackupKey(passphrase, salt);
+  final payload = {'schema': backupSchema, 'createdAtUtc': createdAtUtc, 'files': entries};
+  final ciphertext = await VaultCrypto.seal(payload, key, '$backupSchema|$saltB64');
+
+  final envelope = jsonEncode({
+    'schema': backupSchema,
+    'createdAtUtc': createdAtUtc,
+    'salt': saltB64,
+    'ciphertext': ciphertext,
+  });
+
+  final destDir = outputDir ?? await _ensureSafeSubdir(dataDir, 'backups');
+  if (await FileSystemEntity.isLink(destDir.path)) {
+    throw FileSystemException('Refusing to write into symlinked backup directory', destDir.path);
+  }
+  await destDir.create(recursive: true);
+
+  final outFile = await _uniqueOutputFile(destDir, 'Brahma-backup-${_timestampTag(utc)}', backupExtension);
+  await _atomicWriteBytes(outFile, utf8.encode('$envelope\n'));
+
+  return BackupCreated(
+    file: outFile,
+    manifest: BackupManifest(createdAtUtc: createdAtUtc, fileNames: names, totalBytes: totalBytes),
+  );
+}
+
+class _DecodedBackup {
+  _DecodedBackup(this.manifest, this.files);
+  final BackupManifest manifest;
+  final Map<String, List<int>> files;
+}
+
+Future<_DecodedBackup> _decryptAndValidate(File backupFile, String passphrase) async {
+  if (await FileSystemEntity.isLink(backupFile.path)) {
+    throw FileSystemException('Refusing to read symlinked backup file', backupFile.path);
+  }
+  final stat = await backupFile.stat();
+  if (stat.type == FileSystemEntityType.notFound) {
+    throw FileSystemException('Backup file not found', backupFile.path);
+  }
+  if (stat.type != FileSystemEntityType.file) {
+    throw CryptoException('Not a regular backup file');
+  }
+  if (stat.size > maxBackupFileBytes) {
+    throw CryptoException('Backup file exceeds the maximum supported size');
+  }
+
+  Map<String, Object?> envelope;
+  try {
+    final text = utf8.decode(await backupFile.readAsBytes());
+    final decoded = jsonDecode(text);
+    if (decoded is! Map<String, Object?>) {
+      throw CryptoException('Not a valid Brahma backup file');
+    }
+    envelope = decoded;
+  } on FormatException {
+    throw CryptoException('Not a valid Brahma backup file');
+  }
+
+  if (envelope['schema'] != backupSchema) {
+    throw CryptoException('Unsupported backup format');
+  }
+  final saltB64 = envelope['salt'];
+  final ciphertext = envelope['ciphertext'];
+  if (saltB64 is! String || ciphertext is! String) {
+    throw CryptoException('Backup file is missing required fields');
+  }
+
+  List<int> salt;
+  try {
+    salt = base64Decode(saltB64);
+  } on FormatException {
+    throw CryptoException('Backup file salt is damaged');
+  }
+
+  final key = await VaultCrypto.deriveBackupKey(passphrase, salt);
+  Object? payloadObj;
+  try {
+    payloadObj = await VaultCrypto.open(ciphertext, key, '$backupSchema|$saltB64');
+  } on CryptoException {
+    throw CryptoException('Wrong backup passphrase or damaged backup file');
+  }
+
+  if (payloadObj is! Map<String, Object?> || payloadObj['schema'] != backupSchema) {
+    throw CryptoException('Backup contents are damaged');
+  }
+  final rawFiles = payloadObj['files'];
+  final createdAtUtc = payloadObj['createdAtUtc'];
+  if (rawFiles is! List || createdAtUtc is! String) {
+    throw CryptoException('Backup contents are missing file records');
+  }
+
+  final files = <String, List<int>>{};
+  var totalBytes = 0;
+  for (final item in rawFiles) {
+    if (item is! Map<String, Object?>) {
+      throw CryptoException('Backup contains an invalid file record');
+    }
+    final name = item['name'];
+    final bytesB64 = item['bytes'];
+    if (name is! String || bytesB64 is! String || !isAllowedBackupFileName(name)) {
+      throw CryptoException('Backup contains an unsafe or invalid file name');
+    }
+    if (files.containsKey(name)) {
+      throw CryptoException('Backup contains duplicate file entries');
+    }
+    List<int> decodedBytes;
+    try {
+      decodedBytes = base64Decode(bytesB64);
+    } on FormatException {
+      throw CryptoException('Backup file data is damaged');
+    }
+    files[name] = decodedBytes;
+    totalBytes += decodedBytes.length;
+  }
+
+  if (files.isEmpty) {
+    throw CryptoException('Backup archive contains no files');
+  }
+
+  final names = files.keys.toList()..sort();
+  return _DecodedBackup(
+    BackupManifest(createdAtUtc: createdAtUtc, fileNames: names, totalBytes: totalBytes),
+    files,
+  );
+}
+
+/// Verifies a `.brahma-backup` file's passphrase, integrity tag, and file list
+/// without modifying anything on disk.
+Future<BackupManifest> verifyEncryptedBackup({required File backupFile, required String passphrase}) async =>
+    (await _decryptAndValidate(backupFile, passphrase)).manifest;
+
+/// Restores a verified `.brahma-backup` archive into [dataDir].
+///
+/// Always decrypts and validates the archive in memory BEFORE calling [beforeWrite]
+/// (which should close open SQLite handles) or modifying disk. Snapshots existing
+/// Brahma files into `<dataDir>/backups/pre-restore-<timestamp>/`, removes stale
+/// `-wal`/`-shm`/`-journal` sidecars for restored `.sqlite` files, and rolls back
+/// from the snapshot if any write fails.
+Future<BackupRestored> restoreEncryptedBackup({
+  required File backupFile,
+  required Directory dataDir,
+  required String passphrase,
+  Future<void> Function()? beforeWrite,
+  DateTime? now,
+}) async {
+  // Always decrypt and validate the full archive BEFORE touching open DBs or disk.
+  final decoded = await _decryptAndValidate(backupFile, passphrase);
+
+  if (await FileSystemEntity.isLink(dataDir.path)) {
+    throw FileSystemException('Refusing to restore into symlinked data directory', dataDir.path);
+  }
+  await dataDir.create(recursive: true);
+
+  if (beforeWrite != null) {
+    await beforeWrite();
+  }
+
+  // Snapshot existing files (including sidecars) so nothing is ever lost on restore.
+  final existingFiles = <File>[];
+  await for (final entity in dataDir.list(followLinks: false)) {
+    if (entity is! File) continue;
+    final name = pathBasename(entity.path);
+    final lower = name.toLowerCase();
+    final isSidecar = lower.endsWith('.sqlite-shm') || lower.endsWith('.sqlite-journal');
+    if (isAllowedBackupFileName(name) || isSidecar) existingFiles.add(entity);
+  }
+
+  Directory? snapshotDir;
+  if (existingFiles.isNotEmpty) {
+    final backupsDir = await _ensureSafeSubdir(dataDir, 'backups');
+    final utc = (now ?? DateTime.now()).toUtc();
+    snapshotDir = await _createUniqueSubdir(backupsDir, 'pre-restore-${_timestampTag(utc)}');
+    for (final existing in existingFiles) {
+      final name = pathBasename(existing.path);
+      final copyTarget = File('${snapshotDir.path}${Platform.pathSeparator}$name');
+      await _atomicWriteBytes(copyTarget, await existing.readAsBytes());
+    }
+  }
+
+  try {
+    // Remove stale WAL/SHM/journal sidecars for every restored `.sqlite` file so SQLite
+    // never replays old WAL frames onto a restored database.
+    for (final name in decoded.files.keys) {
+      if (!name.toLowerCase().endsWith('.sqlite')) continue;
+      for (final suffix in _staleSidecarSuffixes) {
+        final sidecarName = '$name$suffix';
+        if (decoded.files.containsKey(sidecarName)) continue;
+        final sidecar = File('${dataDir.path}${Platform.pathSeparator}$sidecarName');
+        if (await FileSystemEntity.isLink(sidecar.path)) {
+          throw FileSystemException('Refusing to delete symlinked sidecar', sidecar.path);
+        }
+        if (await sidecar.exists()) await sidecar.delete();
+      }
+    }
+
+    for (final entry in decoded.files.entries) {
+      final target = File('${dataDir.path}${Platform.pathSeparator}${entry.key}');
+      await _atomicWriteBytes(target, entry.value);
+    }
+  } catch (_) {
+    // Best-effort rollback from snapshot if any write/rename failed mid-restore.
+    if (snapshotDir != null && await snapshotDir.exists()) {
+      await for (final entity in snapshotDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = pathBasename(entity.path);
+        final target = File('${dataDir.path}${Platform.pathSeparator}$name');
+        try {
+          await _atomicWriteBytes(target, await entity.readAsBytes());
+        } on FileSystemException {
+          // Preserve original error if rollback cannot write a locked file.
+        }
+      }
+    }
+    rethrow;
+  }
+
+  return BackupRestored(
+    restoredFiles: decoded.files.length,
+    snapshotDir: snapshotDir,
+    manifest: decoded.manifest,
+  );
+}

@@ -44,6 +44,13 @@ class SuiteSession {
     return SuiteSession(hub, apps, sessions);
   }
 
+  /// Flushes SQLite WAL journals into the main `.sqlite` files before a local backup.
+  Future<void> checkpointAll() async {
+    for (final s in [hub, ...sessions]) {
+      await s.db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+    }
+  }
+
   Future<void> close() async {
     for (final s in [hub, ...sessions]) {
       await s.db.close();

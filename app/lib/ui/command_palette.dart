@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/apps.dart';
 import '../app/providers.dart';
+import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
@@ -98,6 +99,17 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         run: () {
           Navigator.of(context).pop();
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
+        },
+      ),
+      _Entry(
+        title: 'Backup & restore',
+        subtitle: 'Create, verify, or restore encrypted local backups',
+        category: 'Suite tool',
+        icon: Icons.backup_outlined,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
         },
       ),
       _Entry(
