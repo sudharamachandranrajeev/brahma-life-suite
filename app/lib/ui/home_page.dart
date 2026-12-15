@@ -121,6 +121,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       onManageApps: _openManage,
                       onSearch: _openSearch,
                     ),
+                    const SentinelDigestBanner(),
                     if (showWelcome) ...[
                       const SizedBox(height: 16),
                       _WelcomeAppsCard(

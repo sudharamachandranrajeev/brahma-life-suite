@@ -3,6 +3,11 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.3.0 (2026-12-15)
+
+- **Cross-device portable backups**: encrypted `.brahma-backup` archives now include your local database encryption key by default (sealed inside Argon2id + XChaCha20-Poly1305, with a plain toggle to turn it off) so backups restore cleanly on a new device or after a fresh install, with automatic rollback if restore fails.
+- **Sentinel scheduled security digest**: configurable **Daily** or **Weekly** in-app Sentinel digest banner on Home (on by default, toggle in **Sentinel → Settings**) with one-tap **Review in Sentinel**, **Export report**, and **Mark reviewed** actions.
+
 ## 1.2.0 (2026-12-15)
 
 - **Live Home glance strip**: shows real-time status pills below the Home greeting for Sentinel posture, active/pinned apps, encrypted local backup count, and Quick Search (`Ctrl+K`).

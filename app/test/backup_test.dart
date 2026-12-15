@@ -2,8 +2,26 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:brahma/app/backup.dart';
+import 'package:brahma/app/session.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _MemSecrets implements SecretStore {
+  final _map = <String, String>{};
+  bool failWrites = false;
+
+  @override
+  Future<String?> read(String key) async => _map[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrites) throw Exception('keychain unavailable');
+    _map[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async => _map.remove(key);
+}
 
 void main() {
   test('isAllowedBackupFileName rejects reserved names, traversal, and .sqlite-shm', () {
@@ -119,5 +137,59 @@ void main() {
       verifyEncryptedBackup(backupFile: created.file, passphrase: passphrase),
       throwsA(isA<CryptoException>()),
     );
+  });
+
+  test('portable backup seals and restores database key and rolls back DBs if keychain fails', () async {
+    final dataDir = await Directory.systemTemp.createTemp('brahma_backup_portable_');
+    addTearDown(() => dataDir.delete(recursive: true));
+
+    final db = File('${dataDir.path}${Platform.pathSeparator}brahma.sqlite');
+    await db.writeAsBytes([1, 2, 3]);
+
+    final sourceKey = 'f' * 64;
+    const passphrase = 'portable-backup-passphrase-123';
+    final created = await createEncryptedBackup(
+      dataDir: dataDir,
+      passphrase: passphrase,
+      databaseKey: sourceKey,
+    );
+    expect(created.manifest.includesDatabaseKey, isTrue);
+
+    final verified = await verifyEncryptedBackup(backupFile: created.file, passphrase: passphrase);
+    expect(verified.includesDatabaseKey, isTrue);
+
+    // Restore onto a "new device" KeyVault that already had a different key.
+    final targetSecrets = _MemSecrets();
+    final targetVault = KeyVault(targetSecrets, brahmaIdentity);
+    final oldDeviceKey = await targetVault.databaseKey();
+    expect(oldDeviceKey, isNot(sourceKey));
+
+    await db.writeAsBytes([9, 9, 9]);
+    final restored = await restoreEncryptedBackup(
+      backupFile: created.file,
+      dataDir: dataDir,
+      passphrase: passphrase,
+      keyVault: targetVault,
+    );
+    expect(restored.databaseKeyRestored, isTrue);
+    expect(await targetVault.databaseKey(create: false), sourceKey);
+    expect(await db.readAsBytes(), [1, 2, 3]);
+
+    // If keychain write fails, DB files must be rolled back to their pre-restore bytes.
+    final brokenSecrets = _MemSecrets();
+    final brokenVault = KeyVault(brokenSecrets, brahmaIdentity);
+    await brokenVault.databaseKey();
+    brokenSecrets.failWrites = true;
+    await db.writeAsBytes([7, 7, 7]);
+    await expectLater(
+      restoreEncryptedBackup(
+        backupFile: created.file,
+        dataDir: dataDir,
+        passphrase: passphrase,
+        keyVault: brokenVault,
+      ),
+      throwsA(isA<Exception>()),
+    );
+    expect(await db.readAsBytes(), [7, 7, 7]);
   });
 }

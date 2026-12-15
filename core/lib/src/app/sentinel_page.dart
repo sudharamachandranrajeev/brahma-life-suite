@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/synced_database.dart' show appDataDirectory;
 import '../help/ask_ai_ui.dart';
 import '../sentinel/core_checks.dart';
+import '../sentinel/digest.dart';
 import '../sentinel/osv.dart';
 import '../sentinel/report_export.dart';
 import '../sentinel/rules.dart';
@@ -61,6 +62,7 @@ class SentinelPage extends ConsumerWidget {
     final updates = ref.watch(updateChecksProvider).value ?? true;
     final threatsOn = ref.watch(threatWatchProvider).value ?? true;
     final osvOn = ref.watch(osvWatchProvider).value ?? true;
+    final digest = ref.watch(sentinelDigestProvider).value ?? const SentinelDigestPrefs();
     final threatList = ref.watch(threatsProvider).value;
     final rulesAsync = ref.watch(sentinelRulesProvider);
     final rules = rulesAsync.hasError ? null : rulesAsync.value;
@@ -118,6 +120,34 @@ class SentinelPage extends ConsumerWidget {
                 value: osvOn,
                 onChanged: (v) => ref.read(osvWatchProvider.notifier).set(v),
               ),
+              SwitchListTile(
+                title: const Text('Scheduled security digest'),
+                subtitle: Text(
+                  digest.lastReviewed == null
+                      ? 'Reminds you on Home to review Sentinel posture and active threats.'
+                      : 'Last reviewed ${digest.lastReviewed}.',
+                ),
+                value: digest.enabled,
+                onChanged: (v) => ref.read(sentinelDigestProvider.notifier).setEnabled(v),
+              ),
+              if (digest.enabled)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('Digest schedule')),
+                      SegmentedButton<SentinelDigestCadence>(
+                        segments: const [
+                          ButtonSegment(value: SentinelDigestCadence.daily, label: Text('Daily')),
+                          ButtonSegment(value: SentinelDigestCadence.weekly, label: Text('Weekly')),
+                        ],
+                        selected: {digest.cadence},
+                        onSelectionChanged: (s) =>
+                            ref.read(sentinelDigestProvider.notifier).setCadence(s.first),
+                      ),
+                    ],
+                  ),
+                ),
               ListTile(
                 title: const Text('Snoozed'),
                 subtitle: Text(r.snoozed == 0 ? 'Nothing snoozed.' : '${r.snoozed} hidden for now.'),
@@ -491,6 +521,106 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
           label: Text(_saving ? 'Saving…' : 'Save file'),
         ),
       ],
+    );
+  }
+}
+
+/// Dismissible in-app Sentinel digest banner shown when the scheduled digest is due.
+class SentinelDigestBanner extends ConsumerWidget {
+  const SentinelDigestBanner({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final digestAsync = ref.watch(sentinelDigestProvider);
+    final prefs = digestAsync.value;
+    if (prefs == null || !prefs.isDue()) return const SizedBox.shrink();
+
+    final report = ref.watch(sentinelProvider);
+    if (report.checking) return const SizedBox.shrink();
+
+    final checks = ref.watch(sentinelChecksProvider);
+    final threatsOn = ref.watch(threatWatchProvider).value ?? true;
+    final threatList = ref.watch(threatsProvider).value;
+    final rulesAsync = ref.watch(sentinelRulesProvider);
+    final rules = rulesAsync.hasError ? null : rulesAsync.value;
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+
+    final cadenceLabel = prefs.cadence == SentinelDigestCadence.daily ? 'Daily' : 'Weekly';
+    final threatsNote = (threatsOn && threatList != null && threatList.threats.isNotEmpty)
+        ? ' · ${threatList.threats.length} active global threats tracked'
+        : '';
+
+    return Card(
+      margin: const EdgeInsets.only(top: 14),
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: report.status == Status.good
+              ? scheme.outlineVariant.withValues(alpha: 0.6)
+              : report.status.color.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  sentinelIcon(report.status),
+                  color: report.status == Status.good ? scheme.primary : report.status.color,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$cadenceLabel Sentinel digest — ${sentinelSummary(report)}',
+                    style: type.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${checks.length} security checks monitored$threatsNote.',
+              style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonal(
+                  onPressed: () {
+                    ref.read(sentinelDigestProvider.notifier).markReviewed();
+                    openSentinel(context);
+                  },
+                  child: const Text('Review in Sentinel'),
+                ),
+                OutlinedButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _ExportReportDialog(
+                      appName: ref.read(appIdentityProvider).name,
+                      report: report,
+                      checks: checks,
+                      rules: rules,
+                      threats: threatsOn ? threatList : null,
+                    ),
+                  ),
+                  child: const Text('Export report'),
+                ),
+                TextButton(
+                  onPressed: () => ref.read(sentinelDigestProvider.notifier).markReviewed(),
+                  child: const Text('Mark reviewed'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
