@@ -125,8 +125,8 @@ packages:
     dependency: "direct main"
     description:
       path: core
-      ref: HEAD
-      resolved-ref: a3900f667fb94380c23b69df7b94af93f186019c
+      ref: "4da3da9daf734b3a4d0bc5317417b377160921f1"
+      resolved-ref: "4da3da9daf734b3a4d0bc5317417b377160921f1"
       url: "https://github.com/sudharamachandranrajeev/brahma-life-suite.git"
     source: git
     version: "0.1.0"
@@ -299,7 +299,7 @@ packages:
     source: hosted
     version: "0.3.5+5"
   crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4

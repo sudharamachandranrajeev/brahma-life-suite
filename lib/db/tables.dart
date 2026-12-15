@@ -433,6 +433,11 @@ class BridgeStudyPlans extends Table with SyncedRow, StudyPlanColumns {}
 @DataClassName('StudyProgressRow')
 class BridgeStudyProgress extends Table with SyncedRow, StudyProgressColumns {}
 
+/// Sachiva's work log (one row, `sachiva.worklog`): Sachiva writes it,
+/// Vidya only reads it for "From your work" suggestions (work_log.dart).
+@DataClassName('WorkLogRow')
+class BridgeWorkLog extends Table with SyncedRow, WorkLogColumns {}
+
 @DataClassName('Pref')
 class Prefs extends Table with SyncedRow, PrefColumns {}
 

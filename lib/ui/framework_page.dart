@@ -152,7 +152,7 @@ class FrameworkPage extends ConsumerWidget {
                         key: const Key('framework-gaps'),
                         title: 'Work on next',
                         child: v.gaps.isEmpty
-                            ? const Text('No gaps: every standard is rated 2 or more and has a story.')
+                            ? const Text('No gaps: every standard is rated 2 or more and has evidence.')
                             : Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [for (final s in v.gaps) _Gap(s, d.topics)],
@@ -272,6 +272,13 @@ class _Standard extends ConsumerWidget {
                 : 'Evidence: ${[for (final e in s.evidence) e.happened.isEmpty ? e.title : '${e.title} (${niceDate(e.happened)})'].join('; ')}',
             style: text.bodySmall,
           ),
+          if (s.work.isNotEmpty)
+            Text(
+              'From Sachiva: ${s.work.length} ${s.work.length == 1 ? 'entry' : 'entries'}, latest '
+              '${[for (final e in s.work.take(3)) '${e.text} (${niceDate(e.day)})'].join('; ')}',
+              key: Key('framework-work-${s.standard.id}'),
+              style: text.bodySmall,
+            ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
