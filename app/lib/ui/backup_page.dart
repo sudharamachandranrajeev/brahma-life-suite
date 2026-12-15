@@ -272,11 +272,32 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         type: FileType.any,
       );
       if (picked == null) return;
+      if (picked.path case final pickedPath?) {
+        if (await FileSystemEntity.isLink(pickedPath)) {
+          throw FileSystemException('Refusing to read symlinked backup file', pickedPath);
+        }
+        final stat = await File(pickedPath).stat();
+        if (stat.type != FileSystemEntityType.file) {
+          throw CryptoException('Not a regular backup file');
+        }
+        if (stat.size > maxBackupFileBytes) {
+          throw CryptoException('Backup file exceeds the maximum supported size');
+        }
+      }
       final length = await picked.length();
       if (length != null && length > maxBackupFileBytes) {
         throw CryptoException('Backup file exceeds the maximum supported size');
       }
-      final bytes = await picked.readAsBytes();
+      final builder = BytesBuilder(copy: false);
+      var totalBytes = 0;
+      await for (final chunk in picked.readAsByteStream()) {
+        totalBytes += chunk.length;
+        if (totalBytes > maxBackupFileBytes) {
+          throw CryptoException('Backup file exceeds the maximum supported size');
+        }
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
       final dir = await _dataDir();
       final imported = await importBackupBytes(fileName: picked.name, bytes: bytes, dataDir: dir);
       container.invalidate(localBackupCountProvider);
@@ -289,6 +310,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     } on Object catch (e) {
       if (mounted) _showSnack('Import failed: $e');
     } finally {
+      try {
+        await FilePicker.clearTemporaryFiles();
+      } on Object {
+        // Best-effort cleanup of Android file_picker cache.
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -297,11 +323,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     setState(() => _busy = true);
     try {
       final name = pathBasename(file.path);
-      final bytes = await file.readAsBytes();
+      final bytes = await readValidatedBackupBytes(file);
       final saved = await FilePicker.saveFile(
         dialogTitle: 'Save encrypted backup copy',
         fileName: name,
-        bytes: Uint8List.fromList(bytes),
+        bytes: bytes,
         mimeType: 'application/json',
       );
       if (saved != null && mounted) {
@@ -436,34 +462,90 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                 )
               else
-                Column(
-                  children: [
-                    for (final file in _backups)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.inventory_2_outlined),
-                        title: Text(pathBasename(file.path), overflow: TextOverflow.ellipsis),
-                        trailing: Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            IconButton(
-                              tooltip: 'Save a copy to another folder',
-                              icon: const Icon(Icons.save_alt, size: 20),
-                              onPressed: _busy ? null : () => _exportCopy(file),
-                            ),
-                            OutlinedButton(
-                              onPressed: _busy ? null : () => _verify(file),
-                              child: const Text('Verify'),
-                            ),
-                            FilledButton.tonal(
-                              onPressed: _busy ? null : () => _restore(file),
-                              child: const Text('Restore'),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 520;
+                    return Column(
+                      children: [
+                        for (final file in _backups)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: compact
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.inventory_2_outlined),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              pathBasename(file.path),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: type.titleSmall,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Align(
+                                        alignment: AlignmentDirectional.centerEnd,
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'Save a copy to another folder',
+                                              icon: const Icon(Icons.save_alt, size: 20),
+                                              onPressed: _busy ? null : () => _exportCopy(file),
+                                            ),
+                                            OutlinedButton(
+                                              onPressed: _busy ? null : () => _verify(file),
+                                              child: const Text('Verify'),
+                                            ),
+                                            FilledButton.tonal(
+                                              onPressed: _busy ? null : () => _restore(file),
+                                              child: const Text('Restore'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      const Icon(Icons.inventory_2_outlined),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          pathBasename(file.path),
+                                          overflow: TextOverflow.ellipsis,
+                                          style: type.titleSmall,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        tooltip: 'Save a copy to another folder',
+                                        icon: const Icon(Icons.save_alt, size: 20),
+                                        onPressed: _busy ? null : () => _exportCopy(file),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      OutlinedButton(
+                                        onPressed: _busy ? null : () => _verify(file),
+                                        child: const Text('Verify'),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      FilledButton.tonal(
+                                        onPressed: _busy ? null : () => _restore(file),
+                                        child: const Text('Restore'),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
             ],
           ),

@@ -238,9 +238,24 @@ void main() {
       throwsA(isA<CryptoException>()),
     );
 
-    // Reserved Windows stems and unsafe characters are sanitized cleanly.
+    // Bogus salt/ciphertext JSON envelopes are rejected at import time.
+    final bogusEnvelope = File('${externalDir.path}${Platform.pathSeparator}bogus.brahma-backup');
+    await bogusEnvelope.writeAsString(jsonEncode({'schema': backupSchema, 'salt': 'bad', 'ciphertext': ''}));
+    await expectLater(
+      importBackupFile(sourceBackup: bogusEnvelope, dataDir: dstData),
+      throwsA(isA<CryptoException>()),
+    );
+
+    // Reserved Windows stems (including dotted variants) and unsafe characters are sanitized cleanly.
     expect(sanitizeBackupStem('CON.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('CON.foo.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('..CON.foo.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('CON..brahma-backup'), 'Brahma-imported');
     expect(sanitizeBackupStem('..weird name!.brahma-backup'), 'weird_name_');
     expect(sanitizeBackupStem('...brahma-backup'), 'Brahma-imported');
+
+    // readValidatedBackupBytes returns valid Uint8List bytes.
+    final validated = await readValidatedBackupBytes(exported);
+    expect(validated, isNotEmpty);
   });
 }
