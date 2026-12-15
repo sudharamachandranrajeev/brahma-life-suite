@@ -135,10 +135,14 @@ class _MapCardState extends ConsumerState<_MapCard> {
     final o = objectives.where((x) => x.key == _key).firstOrNull ?? MapObjective.whole;
     final versions = byObjective[o.key] ?? const <Report>[];
     final latest = versions.firstOrNull;
+    final stale =
+        latest != null &&
+        !o.removed &&
+        MapBrief.of(o, widget.p, plans).changedSince(decodeObject(latest.content));
     return SectionCard(
       title: 'Career map',
       hint: 'career.map',
-      trailing: widget.canBuild
+      trailing: widget.canBuild && !o.removed
           ? TextButton(
               key: const ValueKey('career.map.build'),
               onPressed: () => _build(o),
@@ -158,7 +162,7 @@ class _MapCardState extends ConsumerState<_MapCard> {
                 for (final x in objectives)
                   ChoiceChip(
                     key: ValueKey('career.map.objective.${x.key}'),
-                    label: Text(x.kind == 'role' ? '${x.label} (target role)' : x.builtFor),
+                    label: Text(x.chip),
                     selected: x.key == o.key,
                     onSelected: (_) => setState(() => _key = x.key),
                   ),
@@ -166,6 +170,19 @@ class _MapCardState extends ConsumerState<_MapCard> {
             ),
             const SizedBox(height: 12),
           ],
+          if (o.removed)
+            Text(
+              'This ${o.kind == 'plan' ? 'search plan' : 'target role'} was removed or renamed, so its map is not '
+              'built any more. Its past maps are kept to read, pin and export.',
+              key: const ValueKey('career.map.removed'),
+              style: TextStyle(color: Status.warning.color),
+            )
+          else if (stale)
+            Text(
+              'Your priorities changed since this map was made — press Refresh.',
+              key: const ValueKey('career.map.stale'),
+              style: TextStyle(color: Status.warning.color),
+            ),
           if (latest == null)
             Text(_intro(o))
           else
@@ -174,6 +191,7 @@ class _MapCardState extends ConsumerState<_MapCard> {
               previous: versions.elementAtOrNull(1),
               versions: versions.length,
               onPast: () => _past(o),
+              readOnly: o.removed,
             ),
         ],
       ),
@@ -181,9 +199,7 @@ class _MapCardState extends ConsumerState<_MapCard> {
   }
 
   static String _intro(MapObjective o) {
-    const sent =
-        ' The AI is sent your profile, your latest assessment, and your search plans\' names, priorities, roles, '
-        'places and countries (no contact details).';
+    const sent = ' $mapSentNote';
     if (o.isWhole) {
       return 'Every realistic way on from your current role (up, sideways, specialist, management, a change of '
           'field or going independent) with the steps, timeframes, pay, requirements, the odds and how AI is '
@@ -343,7 +359,7 @@ class MapView extends ConsumerWidget {
         Text('Updated ${niceDateTime(report.created)}${pinned ? ' · Pinned' : ''}', style: small),
         if (before != null)
           Text(
-            'What changed since ${niceDateTime(before.created)}: '
+            'What changed since ${niceDateTime(before.created)} (path names as the AI gave them): '
             '${MapChange.between(map, CareerMap(decodeObject(before.content))).line}',
             key: const ValueKey('career.map.changed'),
             style: small,

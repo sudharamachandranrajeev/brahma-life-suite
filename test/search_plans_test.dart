@@ -122,6 +122,18 @@ void main() {
       ]);
       expect(order.map((p) => p.id), ['i', 'b', 'c']);
     });
+
+    test('plans of the same priority keep their order, not the alphabet; unordered ones come last', () {
+      final order = inRunOrder(const [
+        SearchPlan(id: 'old', name: 'Aardvark (stored before plans had an order)'),
+        SearchPlan(id: 'z', name: 'Zed', order: 0),
+        SearchPlan(id: 'mine', name: 'Apple', order: userPlanOrder),
+        SearchPlan(id: 'a', name: 'Alpha', order: 1),
+        SearchPlan(id: 'i', name: 'Yak', priority: PlanPriority.immediate, order: 5),
+      ]);
+      expect(order.map((p) => p.id), ['i', 'z', 'a', 'mine', 'old']);
+      expect(SearchPlan.fromJson(order[1].toJson()).order, 0, reason: 'the order is stored');
+    });
   });
 
   group('commute limit', () {

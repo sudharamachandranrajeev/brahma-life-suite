@@ -4,7 +4,7 @@ import 'dart:convert';
 import '../db/database.dart';
 import 'advisor.dart';
 import 'book.dart';
-import 'career_file.dart' show unknownKeysLine;
+import 'career_file.dart' show CareerFile, unknownKeysLine;
 import 'career_file_sync.dart';
 import 'companion.dart';
 import 'companion_book.dart';
@@ -118,7 +118,10 @@ class Companion {
     var unknownKeys = const <String>[];
     if (!quiet) {
       try {
-        unknownKeys = (await runCareerFile(book, folders, today: today))?.unknownKeys ?? const [];
+        // Named on every read while the file has them, not only when it changed.
+        unknownKeys =
+            (await runCareerFile(book, folders, today: today))?.unknownKeys ??
+            await CareerFile.unknownKeysApplied(book);
       } on Object {
         // A broken settings file must not stop the documents being read; the
         // routine refresh reports it.

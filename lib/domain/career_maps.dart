@@ -28,9 +28,49 @@ const wholeMapKey = 'whole';
 /// How many maps are kept per objective, not counting pinned ones.
 const mapCap = 12;
 
+/// What a career map request sends, for the screen: it must match
+/// [mapCandidate] and [MapBrief.forPrompt].
+const mapSentNote =
+    'The AI is sent your profile without your name, email, phone, LinkedIn or website (they are also taken '
+    'out of your CV text), your latest assessment, your target roles, and for each search plan that is not '
+    'paused (and the plan the map is for): its name, priority, roles, places, commute limit, search radius '
+    'and countries. Never a plan\'s note.';
+
+/// The keys of the profile a career map does not need: name and contact
+/// details.
+const _contactKeys = ['name', 'email', 'phone', 'linkedin', 'website'];
+
+/// The profile as a career map request sends it: [CandidateProfile.forPrompt]
+/// without the name and contact details, which are also blanked out of the
+/// CV text.
+Json mapCandidate(CandidateProfile p) {
+  final j = {...p.forPrompt()};
+  final values = [
+    for (final k in _contactKeys)
+      if (str(j[k]).length >= 3) str(j[k]),
+  ];
+  for (final k in _contactKeys) {
+    j.remove(k);
+  }
+  if (j['cvText'] case final String cv when cv.isNotEmpty) {
+    var t = cv;
+    for (final v in values) {
+      t = t.replaceAll(RegExp(RegExp.escape(v), caseSensitive: false), '[removed]');
+    }
+    j['cvText'] = t;
+  }
+  return j;
+}
+
 /// What a map is for.
 class MapObjective {
-  const MapObjective({required this.key, required this.label, this.priority = '', this.kind = 'whole'});
+  const MapObjective({
+    required this.key,
+    required this.label,
+    this.priority = '',
+    this.kind = 'whole',
+    this.removed = false,
+  });
 
   /// [wholeMapKey], `plan:<plan id>` or `role:<role in lower case>`.
   final String key;
@@ -41,6 +81,10 @@ class MapObjective {
 
   /// whole | plan | role
   final String kind;
+
+  /// Only old maps name it: the plan or role was removed or renamed. Its
+  /// maps can be read, pinned and exported, but not built again.
+  final bool removed;
 
   static const whole = MapObjective(key: wholeMapKey, label: 'Whole profile');
 
@@ -69,12 +113,20 @@ class MapObjective {
 
   /// "Near home (immediate)", or the label alone.
   String get builtFor => priority.isEmpty ? label : '$label ($priority)';
+
+  /// The name on its picker chip.
+  String get chip =>
+      [if (kind == 'role') '$label (target role)' else builtFor, if (removed) '(removed)'].join(' ');
+
+  MapObjective get asRemoved =>
+      MapObjective(key: key, label: label, priority: priority, kind: kind, removed: true);
 }
 
 /// The objectives to map: the whole profile, then each search plan
-/// (immediate ones first), then each target role in the person's order.
-/// Objectives that only old maps name (a plan since removed) come last, so
-/// their maps stay reachable.
+/// (immediate ones first, then in the person's order), then each target
+/// role in the person's order. Objectives that only old maps name (a plan
+/// or role since removed or renamed) come last, marked removed, so their
+/// maps stay readable.
 List<MapObjective> mapObjectives(
   CandidateProfile p,
   List<SearchPlan> plans, {
@@ -90,29 +142,39 @@ List<MapObjective> mapObjectives(
     out.putIfAbsent(o.key, () => o);
   }
   for (final o in stored) {
-    out.putIfAbsent(o.key, () => o);
+    out.putIfAbsent(o.key, () => o.asRemoved);
   }
   return out.values.toList();
 }
 
-/// What goes with a map request: the objective, the search plans in force
-/// (immediate first) and the target roles in order.
+/// What goes with a map request: the objective, the search plans that
+/// rank it (immediate first, paused ones left out) and the target roles in
+/// order.
 class MapBrief {
-  const MapBrief({this.objective = MapObjective.whole, this.plans = const [], this.roles = const []});
+  const MapBrief({
+    this.objective = MapObjective.whole,
+    this.plans = const [],
+    this.roles = const [],
+    this.objectivePlan,
+  });
 
   /// The brief for [objective], from the profile [p] and the plans in force.
   factory MapBrief.of(MapObjective objective, CandidateProfile p, List<SearchPlan> plans) => MapBrief(
     objective: objective,
-    plans: inRunOrder(plans.where((x) => !x.isDefault)),
+    plans: inRunOrder(plans.where((x) => !x.isDefault && !x.paused)),
     roles: [
       for (final r in p.targets.roles)
         if (r.trim().isNotEmpty) r.trim(),
     ],
+    objectivePlan: plans.where((x) => 'plan:${x.id}' == objective.key).firstOrNull,
   );
 
   final MapObjective objective;
   final List<SearchPlan> plans;
   final List<String> roles;
+
+  /// The plan the map is for, when it is for one (paused or not).
+  final SearchPlan? objectivePlan;
 
   bool get hasPriorities => plans.isNotEmpty || roles.isNotEmpty;
 
@@ -122,28 +184,41 @@ class MapBrief {
     for (final r in roles) 'Target role: $r',
   ];
 
-  /// The priorities as sent to the AI. A plan goes with its name, priority,
-  /// roles, places, commute limit and countries only: never contact details
-  /// or the plan's own note.
+  /// True when the map in [content] was ranked by other priorities than
+  /// these, or for its objective at another priority. A map from before
+  /// priorities were recorded counts as different once there are plans.
+  bool changedSince(Json content) {
+    if (!content.containsKey('priorities')) return plans.isNotEmpty;
+    final was = strs(content['priorities']);
+    if (was.length != priorities.length) return true;
+    for (final (i, s) in priorities.indexed) {
+      if (was[i] != s) return true;
+    }
+    return objectiveOf(content).priority != objective.priority;
+  }
+
+  /// A plan as sent to the AI: its name, priority, roles, places, commute
+  /// limit, search radius and countries; never its note.
+  static Json _plan(SearchPlan pl, CandidateProfile p) => {
+    'name': pl.name,
+    'priority': pl.priority,
+    'roles': pl.roles.isEmpty ? 'the profile\'s target roles' : pl.roles,
+    'places': [for (final a in pl.areasFor(p)) a.place],
+    if (pl.commuteMinutes != null) 'commute': 'at most ${pl.commuteMinutes} minutes door to door',
+    if (pl.radiusMiles != null) 'radiusMiles': pl.radiusMiles,
+    'countries': pl.countriesFor(p),
+  };
+
+  /// The priorities as sent to the AI.
   Json forPrompt(CandidateProfile p) => {
     'objective': {
       'name': objective.label,
       'kind': objective.isWhole ? 'whole profile' : objective.kind,
       if (objective.priority.isNotEmpty) 'priority': objective.priority,
+      if (objectivePlan case final pl?) 'plan': _plan(pl, p),
     },
     'searchPlans': [
-      for (final (i, pl) in plans.indexed)
-        {
-          'rank': i + 1,
-          'name': pl.name,
-          'priority': pl.priority,
-          'roles': pl.roles.isEmpty ? 'the profile\'s target roles' : pl.roles,
-          'places': [for (final a in pl.areasFor(p)) a.place],
-          if (pl.commuteMinutes != null) 'commute': 'at most ${pl.commuteMinutes} minutes door to door',
-          if (pl.radiusMiles != null) 'radiusMiles': pl.radiusMiles,
-          'countries': pl.countriesFor(p),
-          if (pl.paused) 'paused': true,
-        },
+      for (final (i, pl) in plans.indexed) {'rank': i + 1, ..._plan(pl, p)},
     ],
     'targetRoles': roles,
   };
@@ -179,8 +254,9 @@ Map<String, List<Report>> mapsByObjective(Iterable<Report> newestFirst) {
   return out;
 }
 
-/// What changed between two versions of a map: plain comparison of path
-/// names and the recommended path, no AI.
+/// What changed between two versions of a map: plain comparison of the
+/// path names as the AI gave them (ignoring case only, no fuzzy matching)
+/// and of the recommended path, no AI.
 class MapChange {
   const MapChange({this.added = const [], this.removed = const [], this.recommendedFrom, this.recommendedTo});
 
@@ -309,7 +385,8 @@ extension CareerMapBook on CareerBook {
     at: at,
   );
 
-  /// Pins or unpins a map; a pinned map is never pruned.
+  /// Pins or unpins a map; a pinned map is never pruned, and one unpinned
+  /// past the cap goes at once.
   Future<void> pinMap(Report r, {required bool pinned}) async {
     final j = {...decodeObject(r.content)};
     if (pinned) {
@@ -318,5 +395,6 @@ extension CareerMapBook on CareerBook {
       j.remove('pinned');
     }
     await save(db.careerReports, r.copyWith(content: jsonEncode(j)), r.id);
+    if (!pinned) await pruneReports('career_map');
   }
 }

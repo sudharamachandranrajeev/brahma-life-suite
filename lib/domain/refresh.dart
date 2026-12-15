@@ -756,18 +756,30 @@ class Refresher {
 
   /// The monthly map refresh: the whole-profile map (built when there is
   /// none) and the maps of immediate search plans that already have one,
-  /// each when its newest version is over [mapAgeDays] old. Backup plans'
-  /// and target roles' maps are refreshed by hand only, to keep the AI cost
-  /// down.
+  /// each when its newest version is [mapAgeDays] days old or more (by
+  /// date, not time of day). The whole-profile map is also rebuilt when the
+  /// priorities changed since it was made, at most once a week. Paused
+  /// plans, backup plans' and target roles' maps are refreshed by hand
+  /// only, to keep the AI cost down.
   Future<void> _map(CandidateProfile p, RefreshReport report, String today, Progress? onProgress) async {
     final plans = await book.searchPlans();
+    final paused = {for (final pl in plans) 'plan:${pl.id}': pl.paused};
     final latest = {for (final e in mapsByObjective(await book.careerMaps()).entries) e.key: e.value.first};
+    bool olderThan(String created, int days) =>
+        created.substring(0, 10).compareTo(addDays(today, -days)) <= 0;
     final due = [
       for (final o in mapObjectives(p, plans))
         if (o.isWhole ||
-            (o.kind == 'plan' && o.priority == PlanPriority.immediate && latest.containsKey(o.key)))
+            (o.kind == 'plan' &&
+                o.priority == PlanPriority.immediate &&
+                paused[o.key] != true &&
+                latest.containsKey(o.key)))
           if (latest[o.key] case final last
-              when last == null || last.created.compareTo(addDays(today, -mapAgeDays)) <= 0)
+              when last == null ||
+                  olderThan(last.created, mapAgeDays) ||
+                  (o.isWhole &&
+                      olderThan(last.created, 7) &&
+                      MapBrief.of(o, p, plans).changedSince(decodeObject(last.content))))
             o,
     ];
     if (due.isEmpty) return;

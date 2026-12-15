@@ -279,8 +279,7 @@ void main() {
     // Keys in the file Udyoga does not use are named, not dropped in silence.
     expect(
       find.text(
-        "Udyoga doesn't use these keys in your career file, so they changed nothing: priorities, "
-        'targets.objective.',
+        "Udyoga doesn't use these in your career file, so check them: priorities; targets.objective.",
       ),
       findsOneWidget,
     );

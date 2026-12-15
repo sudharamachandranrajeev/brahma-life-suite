@@ -202,7 +202,7 @@ class CareerMap {
     'current': object({'role': string(), 'level': string(), 'summary': string()}),
     'paths': array(
       CareerPath.schema,
-      description: 'Five to eight distinct paths, ranked by the candidate\'s stated priorities, best first',
+      description: 'Up to eight realistic, distinct paths; do not pad with weak ones. Ranked by the candidate\'s stated priorities, best first',
     ),
     'recommended': string('Name of the path you recommend'),
     'rationale': string('Why, in terms of the candidate\'s priorities and the evidence'),

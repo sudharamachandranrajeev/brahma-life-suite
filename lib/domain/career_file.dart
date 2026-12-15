@@ -122,18 +122,56 @@ class CareerFileSettings {
     'plans',
   };
 
-  /// The keys in [j] that Udyoga does not use: at the top, and under
-  /// `targets` as `targets.<key>`.
+  /// The keys Udyoga reads on a search plan in `targets.plans`.
+  static const planKeys = {
+    'id',
+    'name',
+    'priority',
+    'places',
+    'locations',
+    'commuteMinutes',
+    'radiusMiles',
+    'commute',
+    'commuteTable',
+    'countries',
+    'needsSponsorship',
+    'flagSponsors',
+    'roles',
+    'everyMinutes',
+    'note',
+    'paused',
+  };
+
+  /// The keys in [j] that Udyoga does not use: at the top, under `targets`
+  /// as `targets.<key>`, and on a plan as `targets.plans[<name>].<key>`;
+  /// and a plan priority other than immediate or backup, which is read as
+  /// backup.
   static List<String> unknownIn(Json j) {
     bool note(String k) => k.startsWith(r'$') || k.startsWith('_');
     final t = j['targets'];
+    final plans = t is Map ? t['plans'] : null;
     return [
       for (final k in j.keys)
         if (!topKeys.contains(k) && !note(k)) k,
       if (t is Map)
         for (final k in t.keys.map((k) => '$k'))
           if (!targetKeys.contains(k) && !note(k)) 'targets.$k',
+      if (plans is List)
+        for (final (i, o) in plans.indexed)
+          if (o is Map) ...[
+            for (final k in o.keys.map((k) => '$k'))
+              if (!planKeys.contains(k) && !note(k)) 'targets.plans[${_planName(o, i)}].$k',
+            if (o['priority'] case final v?
+                when !const {PlanPriority.immediate, PlanPriority.backup}.contains('$v'.toLowerCase()))
+              'targets.plans[${_planName(o, i)}].priority "$v" (read as backup: use immediate or backup)',
+          ],
     ];
+  }
+
+  /// A plan's name for a message: its name, its id, or its place (from 1).
+  static String _planName(Map<Object?, Object?> o, int i) {
+    final n = str(o['name']).isNotEmpty ? str(o['name']) : str(o['id']);
+    return n.isNotEmpty ? n : '${i + 1}';
   }
 
   /// Search plans from `targets.plans`; empty when the file has none, and
@@ -325,9 +363,8 @@ String _words(String key) =>
 
 /// The plain line naming the career-file [keys] Udyoga does not use, or ''
 /// when there are none.
-String unknownKeysLine(List<String> keys) => keys.isEmpty
-    ? ''
-    : 'Udyoga doesn\'t use these keys in your career file, so they changed nothing: ${keys.join(', ')}.';
+String unknownKeysLine(List<String> keys) =>
+    keys.isEmpty ? '' : 'Udyoga doesn\'t use these in your career file, so check them: ${keys.join('; ')}.';
 
 /// What applying the career file did.
 class CareerFileResult {
@@ -397,12 +434,31 @@ class CareerFile {
     return applyText(await file.readAsString(), today: today, path: file.path);
   }
 
+  static Object? _tryDecode(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Applies the file's [text] (from the folder or from sync) when it
   /// differs from what was last applied on this device. The error for
   /// broken JSON never quotes the file, so none of it reaches a report.
   Future<CareerFileResult?> applyText(String text, {required String today, String path = ''}) async {
     final mark = sha256.convert(utf8.encode(text)).toString();
-    if (await book.db.localSetting(LocalKeys.careerFile) == mark) return null;
+    if (await book.db.localSetting(LocalKeys.careerFile) == mark) {
+      // Applied by a version that did not list unknown keys or keep the
+      // plans' order: catch up on those two only, so nothing the person
+      // changed in the app since is overwritten.
+      if (await book.db.localSetting(LocalKeys.careerFileUnknown) == null) {
+        final j = obj(_tryDecode(text));
+        final s = CareerFileSettings.fromJson(j);
+        await book.importPlans(s.plans);
+        await book.db.setLocalSetting(LocalKeys.careerFileUnknown, jsonEncode(s.unknownKeys));
+      }
+      return null;
+    }
     final Object? decoded;
     try {
       decoded = jsonDecode(text);

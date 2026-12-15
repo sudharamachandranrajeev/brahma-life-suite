@@ -58,8 +58,8 @@ String careerMapInstruction(MapBrief brief) {
             'pay, right to work, the places or the commute), say so honestly and kindly in conflicts, with what '
             'would close the gap. Fill builtFor with the objective\'s name and prioritiesUsed with the priorities '
             'you ranked by, highest first.'
-      : 'Recommend one path and say why. Fill builtFor with "Whole profile" and leave prioritiesUsed and '
-            'conflicts empty.';
+      : 'Recommend one path and say why. Fill builtFor with the objective\'s name ("${promptLine(o.label)}") '
+            'and leave prioritiesUsed and conflicts empty.';
   return '$scope $steps $rank Research current pay scales, grade structures and hiring trends.';
 }
 
@@ -207,7 +207,8 @@ Cover: where they stand today and how competitive they are; strengths with evide
   }) => ai.ask(
     system: _system(p),
     content: [
-      _candidate(p),
+      // No name or contact details: a map needs the career, not the person.
+      _text('<candidate>\n${jsonEncode(mapCandidate(p))}\n</candidate>'),
       if (assessment != null) _text('<assessment>\n${jsonEncode(assessment.j)}\n</assessment>'),
       if (brief.hasPriorities || !brief.objective.isWhole)
         _text('<priorities>\n${jsonEncode(brief.forPrompt(p))}\n</priorities>'),

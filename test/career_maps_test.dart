@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/db/database.dart' show Report;
 import 'package:udyoga/domain/advisor.dart';
 import 'package:udyoga/domain/ai.dart';
 import 'package:udyoga/domain/book.dart';
-import 'package:udyoga/domain/career_file.dart' show unknownKeysLine;
+import 'package:udyoga/domain/career_file.dart';
 import 'package:udyoga/domain/career_maps.dart';
 import 'package:udyoga/domain/companion_service.dart';
 import 'package:udyoga/domain/insights.dart';
@@ -136,12 +137,104 @@ void main() {
       await Advisor(ai, today: today).careerMap(sampleProfile, brief: brief);
       final t = text(ai.requests.single);
       expect(t, contains('This map is for one objective: "Near home (immediate)"'));
-      expect(obj(priorities(ai.requests.single)['objective']), {
-        'name': 'Near home',
-        'kind': 'plan',
-        'priority': 'immediate',
-      });
+      final objective = obj(priorities(ai.requests.single)['objective']);
+      expect(objective, containsPair('name', 'Near home'));
+      expect(objective, containsPair('kind', 'plan'));
+      expect(objective, containsPair('priority', 'immediate'));
+      // The plan itself goes too, even when paused, without its note.
+      expect(obj(objective['plan'])['places'], ['Exampletown']);
+      expect(jsonEncode(objective), isNot(contains('07700')));
     });
+
+    test('the map prompt has no name or contact details, and the screen note says what is sent', () async {
+      final ai = _Recorder();
+      const p = CandidateProfile(
+        name: 'Sam Sample',
+        email: 'sam@example.com',
+        phone: '07700 900123',
+        linkedin: 'https://www.linkedin.com/in/sam-sample-example',
+        website: 'https://sam.example.com',
+        currentRole: 'Staff Nurse',
+        cvText: 'Sam Sample. sam@example.com. 07700 900123. Staff Nurse at Example Health Trust.',
+        targets: Targets(roles: ['Clinical Informatics Nurse']),
+      );
+      const radius = SearchPlan(
+        id: 'r',
+        name: 'Radius',
+        radiusMiles: 20,
+        places: [HomeArea(place: 'Exampletown')],
+      );
+      await Advisor(
+        ai,
+        today: today,
+      ).careerMap(p, brief: MapBrief.of(MapObjective.whole, p, const [near, radius]));
+      final t = text(ai.requests.single);
+      for (final secret in [
+        'Sam Sample',
+        'sam@example.com',
+        '07700 900123',
+        'linkedin.com',
+        'sam.example.com',
+      ]) {
+        expect(t, isNot(contains(secret)), reason: secret);
+      }
+      final candidate = obj(
+        jsonDecode(RegExp(r'<candidate>\n(.*)\n</candidate>', dotAll: true).firstMatch(t)![1]!),
+      );
+      for (final k in ['name', 'email', 'phone', 'linkedin', 'website']) {
+        expect(candidate.containsKey(k), isFalse, reason: k);
+      }
+      expect(candidate['cvText'], contains('Staff Nurse at Example Health Trust'));
+      expect(candidate['currentRole'], 'Staff Nurse');
+      // Each plan detail the screen names is what goes: commute limit and radius included.
+      final plans = objs(priorities(ai.requests.single)['searchPlans']);
+      expect(plans.first.keys, containsAll(['name', 'priority', 'roles', 'places', 'commute', 'countries']));
+      expect(plans.last['radiusMiles'], 20);
+      for (final word in [
+        'name',
+        'priority',
+        'roles',
+        'places',
+        'commute limit',
+        'search radius',
+        'countries',
+      ]) {
+        expect(mapSentNote, contains(word));
+      }
+      expect(mapSentNote, contains('without your name, email, phone, LinkedIn or website'));
+    });
+
+    test('paused plans are left out of the ranking, but a paused plan\'s own map still names it', () async {
+      final paused = abroad.copyWith(paused: true);
+      final whole = MapBrief.of(MapObjective.whole, sampleProfile, [near, paused]);
+      expect(whole.plans.map((p) => p.id), ['near-home']);
+      final own = MapBrief.of(MapObjective.plan(paused), sampleProfile, [near, paused]);
+      expect(own.plans.map((p) => p.id), ['near-home']);
+      expect(obj(own.forPrompt(sampleProfile)['objective'])['plan'], isA<Map<String, Object?>>());
+    });
+
+    test(
+      'a stored objective whose plan is gone is removed, and its prompt does not say Whole profile',
+      () async {
+        final os = mapObjectives(
+          sampleProfile,
+          const [near],
+          stored: [const MapObjective(key: 'plan:gone', label: 'Old plan', priority: 'backup', kind: 'plan')],
+        );
+        expect(os.last.removed, isTrue);
+        expect(os.last.chip, 'Old plan (backup) (removed)');
+        expect(os.where((o) => o.removed).length, 1);
+        final ai = _Recorder();
+        final p = sampleProfile.copyWith(targets: sampleProfile.targets.copyWith(roles: const []));
+        await Advisor(
+          ai,
+          today: today,
+        ).careerMap(p, brief: MapBrief(objective: MapObjective.role('Ward Manager')));
+        final t = text(ai.requests.single);
+        expect(t, isNot(contains('Whole profile')));
+        expect(t, contains('Fill builtFor with the objective\'s name ("Ward Manager")'));
+      },
+    );
 
     test('without plans or target roles the whole-profile map works as before', () async {
       final ai = _Recorder();
@@ -222,10 +315,11 @@ void main() {
       expect(by['plan:near-home']!.length, 12);
       expect(by['plan:near-home']!.last.created, '2026-02-03T00:00:00');
 
-      // Unpinned, it goes at the next prune.
+      // Unpinned past the cap, it goes at once.
       await book.pinMap((await book.careerMaps()).firstWhere((r) => r.id == pinned.id), pinned: false);
-      expect(await book.pruneReports('career_map'), 1);
       expect(mapsByObjective(await book.careerMaps())[wholeMapKey]!.length, 12);
+      expect((await book.careerMaps()).where((r) => r.id == pinned.id), isEmpty);
+      expect(await book.pruneReports('career_map'), 0);
     });
 
     test('the monthly routine refreshes the whole profile and immediate plans that have a map', () async {
@@ -245,6 +339,144 @@ void main() {
       expect(by['plan:abroad']!.length, 1, reason: 'backup maps are refreshed by hand');
       expect(by['plan:near-home']!.first.created, startsWith(today));
     });
+
+    Future<Map<String, List<Report>>> routine(String day) async {
+      // Each call stands for a later week's run: forget when it last ran.
+      await book.db.customStatement('DELETE FROM local_settings WHERE key = ?', [LocalKeys.aiChecked]);
+      await book.setPref(PrefKeys.aiLease, const <String, Object?>{});
+      await Refresher(book, quietClient(), advisor: Advisor(_Recorder(), today: day)).run(today: day);
+      return mapsByObjective(await book.careerMaps());
+    }
+
+    test('monthly means 30 days by date: a map made late on day 0 is due on day 30, not day 29', () async {
+      await book.saveProfile(sampleProfile);
+      await book.setPref(PrefKeys.aiRoutine, 'weekly');
+      await book.savePlan(near);
+      final brief = MapBrief.of(MapObjective.plan(near), sampleProfile, await book.searchPlans());
+      final whole = MapBrief.of(MapObjective.whole, sampleProfile, await book.searchPlans());
+      await book.saveCareerMap(AiResult(map(['A'])), brief, at: '2026-10-20T23:30:00');
+      await book.saveCareerMap(AiResult(map(['A'])), whole, at: '2026-10-20T23:30:00');
+      expect((await routine('2026-11-18'))['plan:near-home']!.length, 1, reason: 'day 29');
+      final by = await routine('2026-11-19');
+      expect(by['plan:near-home']!.length, 2, reason: 'day 30, though the time of day is earlier');
+      expect(by[wholeMapKey]!.length, 2);
+    });
+
+    test('paused immediate plans are not refreshed by the routine', () async {
+      await book.saveProfile(sampleProfile);
+      await book.setPref(PrefKeys.aiRoutine, 'weekly');
+      await book.savePlan(near.copyWith(paused: true));
+      await save(MapObjective.plan(near), '2026-09-01T08:00:00');
+      final by = await routine(today);
+      expect(by['plan:near-home']!.length, 1);
+      // Nor does the paused plan rank the whole-profile map.
+      final whole = decodeObject(by[wholeMapKey]!.first.content);
+      expect(strs(whole['priorities']), isNot(contains('Near home (immediate)')));
+    });
+
+    test(
+      'a whole-profile map made before a priority change is flagged and rebuilt, at most weekly',
+      () async {
+        await book.saveProfile(sampleProfile);
+        await book.setPref(PrefKeys.aiRoutine, 'weekly');
+        await book.savePlan(near);
+        final plans = await book.searchPlans();
+        await book.saveCareerMap(
+          AiResult(map(['A'])),
+          MapBrief.of(MapObjective.whole, sampleProfile, plans),
+          at: '2026-11-10T09:00:00',
+        );
+        final made = decodeObject((await book.careerMaps()).first.content);
+        expect(MapBrief.of(MapObjective.whole, sampleProfile, plans).changedSince(made), isFalse);
+
+        // Near home becomes a backup plan.
+        await book.savePlan(plans.single.copyWith(priority: PlanPriority.backup));
+        final now = await book.searchPlans();
+        expect(MapBrief.of(MapObjective.whole, sampleProfile, now).changedSince(made), isTrue);
+        // A map from before priorities were kept counts as changed once there are plans.
+        expect(MapBrief.of(MapObjective.whole, sampleProfile, now).changedSince(map(['A'])), isTrue);
+        expect(MapBrief.of(MapObjective.whole, sampleProfile, const []).changedSince(map(['A'])), isFalse);
+
+        expect((await routine('2026-11-16'))[wholeMapKey]!.length, 1, reason: '6 days: not yet');
+        final by = await routine('2026-11-17');
+        expect(by[wholeMapKey]!.length, 2, reason: 'a week on, rebuilt with the new priorities');
+        expect(strs(decodeObject(by[wholeMapKey]!.first.content)['priorities']).first, 'Near home (backup)');
+        expect((await routine('2026-11-18'))[wholeMapKey]!.length, 2, reason: 'up to date now');
+      },
+    );
+  });
+
+  test('end to end: udyoga.json plans keep their file order into the map prompt', () async {
+    final book = CareerBook(await Store.open(memoryDatabase()));
+    await book.saveProfile(sampleProfile);
+    final text0 = jsonEncode({
+      'targets': {
+        'roles': ['Clinical Informatics Nurse'],
+        'plans': [
+          {
+            'id': 'zeta',
+            'name': 'Zeta first',
+            'priority': 'backup',
+            'countries': ['IE'],
+          },
+          {
+            'id': 'mid',
+            'name': 'Midtown',
+            'priority': 'immediate',
+            'places': ['Exampletown'],
+          },
+          {
+            'id': 'alpha',
+            'name': 'Alpha second',
+            'priority': 'backup',
+            'countries': ['GB'],
+          },
+          {
+            'id': 'beta',
+            'name': 'Beta',
+            'priority': 'immediate',
+            'places': ['Sampleby'],
+          },
+        ],
+      },
+    });
+    await CareerFile(book).applyText(text0, today: today);
+    // A plan made in the app goes after the file's plans of its priority.
+    await book.savePlan(const SearchPlan(id: 'mine', name: 'Aaa mine', countries: ['GB']));
+    final plans = await book.searchPlans();
+    expect(plans.map((p) => p.id), ['mid', 'beta', 'zeta', 'alpha', 'mine']);
+    final ai = _Recorder();
+    final p = await book.profile();
+    await Advisor(ai, today: today).careerMap(p, brief: MapBrief.of(MapObjective.whole, p, plans));
+    expect(objs(priorities(ai.requests.single)['searchPlans']).map((x) => (x['rank'], x['name'])), [
+      (1, 'Midtown'),
+      (2, 'Beta'),
+      (3, 'Zeta first'),
+      (4, 'Alpha second'),
+      (5, 'Aaa mine'),
+    ]);
+    expect(mapObjectives(p, plans).map((o) => o.key).take(6), [
+      wholeMapKey,
+      'plan:mid',
+      'plan:beta',
+      'plan:zeta',
+      'plan:alpha',
+      'plan:mine',
+    ]);
+
+    // Reordered in the file: the order follows.
+    final moved = obj(jsonDecode(text0));
+    final list = [...objs(obj(moved['targets'])['plans'])];
+    await CareerFile(book).applyText(
+      jsonEncode({
+        'targets': {
+          'roles': ['Clinical Informatics Nurse'],
+          'plans': [list[3], list[2], list[1], list[0]],
+        },
+      }),
+      today: today,
+    );
+    expect((await book.searchPlans()).map((p) => p.id), ['beta', 'mid', 'alpha', 'zeta', 'mine']);
   });
 
   group('what changed', () {
