@@ -3,6 +3,12 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.6.0 (2026-12-15)
+
+- **First-launch "Make Brahma yours" card**: new installs get a one-tap welcome card on Home to choose which apps to show, pin favourites, or keep all apps (dismissed automatically once you choose).
+- **Live release version pills on linked apps**: More Brahma apps cards (Kosha, Sachiva, Samriddhi, Nidhi, Paattu, Chithram, Vastra, Arogya, Bhandara, Ganana) show their latest GitHub release version when available (cached for 12 hours locally and respects Sentinel's "Look for new versions" off switch).
+- **Tests**: added unit and widget tests for `LinkedReleaseCache`, `AppPrefs.welcomed`, linked-app repo metadata, and `AppearanceCard`.
+
 ## 0.5.0 (2026-12-15)
 
 - **Quick search (`Ctrl+K`)**: tap the search icon on the home screen (or press `Ctrl+K` / `Cmd+K`) to jump straight to any built-in app, linked Brahma app, Sentinel, Manage apps, or Settings.

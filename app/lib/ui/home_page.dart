@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app/app.dart';
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
+import '../app/linked_releases.dart';
 import '../app/providers.dart';
 import 'command_palette.dart';
 import 'hosted_app.dart';
@@ -81,7 +82,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         _focusNode.requestFocus();
       }
     });
-    final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
+    final prefsAsync = ref.watch(appPrefsProvider);
+    final prefs = prefsAsync.value ?? const AppPrefs();
+    final showWelcome = prefsAsync.hasValue && !prefs.welcomed && !prefs.isCustomized;
+    final linkedTags = ref.watch(linkedReleasesProvider).value ?? const <String, String>{};
     final allSuite = ref.watch(suiteProvider).apps;
     final apps = prefs.visibleSuiteApps(allSuite);
     final linked = prefs.visibleLinkedApps(linkedApps);
@@ -107,6 +111,16 @@ class _HomePageState extends ConsumerState<HomePage> {
                   padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
                   children: [
                     FadeIn(child: _Hero(onSearch: _openSearch)),
+                    if (showWelcome) ...[
+                      const SizedBox(height: 16),
+                      _WelcomeAppsCard(
+                        onChoose: () {
+                          ref.read(appPrefsProvider.notifier).dismissWelcome();
+                          _openManage();
+                        },
+                        onKeepAll: () => ref.read(appPrefsProvider.notifier).dismissWelcome(),
+                      ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
                       child: Row(
@@ -156,7 +170,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                         child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
                       ),
                       ..._grid(
-                        [for (final app in linked) _LinkedCard(app)],
+                        [for (final app in linked) _LinkedCard(app, version: linkedTags[app.repo])],
                         columns,
                         gap,
                         after: apps.length,
@@ -519,8 +533,9 @@ class _AppCardState extends ConsumerState<_AppCard> {
 /// A linked app's card: the same frame as [_AppCard], without figures. It
 /// opens the app's download page in the browser.
 class _LinkedCard extends StatelessWidget {
-  const _LinkedCard(this.app);
+  const _LinkedCard(this.app, {this.version});
   final LinkedApp app;
+  final String? version;
 
   Future<void> _open(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -576,7 +591,38 @@ class _LinkedCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(app.name, style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              app.name,
+                              style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (version != null) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: accent.withValues(alpha: 0.14),
+                                ),
+                                child: Text(
+                                  version!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: type.labelSmall?.copyWith(
+                                    color: accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       Text(
                         app.tagline,
                         style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -593,6 +639,57 @@ class _LinkedCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One-time welcome banner introducing the modular app picker on first launch.
+class _WelcomeAppsCard extends StatelessWidget {
+  const _WelcomeAppsCard({required this.onChoose, required this.onKeepAll});
+  final VoidCallback onChoose;
+  final VoidCallback onKeepAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    return Card(
+      color: scheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.apps_outlined, color: scheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Make Brahma yours',
+                    style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pick which apps appear on Home, pin your favourites to the top, or drag to reorder. '
+              'Hiding an app never deletes your encrypted data.',
+              style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(onPressed: onKeepAll, child: const Text('Keep all')),
+                FilledButton.tonal(onPressed: onChoose, child: const Text('Choose apps')),
+              ],
+            ),
+          ],
         ),
       ),
     );
