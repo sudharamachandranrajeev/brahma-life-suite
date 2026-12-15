@@ -187,6 +187,31 @@ void main() {
     },
   );
 
+  testWidgets('the camera check lists every camera, keeps the choice, and shows the system reason', (
+    tester,
+  ) async {
+    const a = r'Laptop Camera (\\?\usb#vid_1234&pid_0001)', b = r'Desk Camera (\\?\usb#vid_1234&pid_0002)';
+    final camera = FakeCamera(names: [a, b], silent: {a: 'Camera started but no frames were received'});
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: _seed);
+    await app.run(overrides: [coachCameraProvider.overrideWith((ref) async => camera)]);
+    await _openInterviewer(app);
+    expect(find.text('Camera (2 found)'), findsOneWidget);
+    await app.tapText('Turn the camera on');
+    expect(
+      find.textContaining('Laptop Camera is not available: Camera started but no frames were received'),
+      findsOneWidget,
+    );
+    await app.tap(find.byKey(const Key('camera-choice')));
+    await app.tapText('Desk Camera');
+    await app.tapText('Turn the camera on');
+    expect(find.text('Camera on'), findsOneWidget);
+    expect(camera.asked.last, b);
+    final saved = await tester.runAsync(() => readLocalJson(app.session.db, InterviewDeviceSettings.key));
+    expect(ie.InterviewDevice.fromJson(saved!).camera, b, reason: 'kept on this device');
+    await app.close();
+  });
+
   testWidgets('a typed round with no models and no AI: self-rating saved on the drill', (tester) async {
     final engines = FakeSpokenEngines(missingIds: ie.roundModelIds);
     final app = AppHarness(tester)..phone();
