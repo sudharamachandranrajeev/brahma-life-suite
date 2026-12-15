@@ -54,32 +54,43 @@ final linkedReleasesProvider = FutureProvider<Map<String, String>>((ref) async {
   final http = ref.read(releasesClientProvider);
   final fresh = <String, String>{...?kept?.tags};
   final repos = [for (final a in linkedApps) ?a.repo];
-  await Future.wait([
-    for (final repo in repos)
-      _fetchLatestTag(http, repo).then((tag) {
-        if (tag != null) fresh[repo] = tag;
-      }),
-  ]);
-  await db.setLocalSetting(key, jsonEncode(LinkedReleaseCache(now, fresh).toJson()));
+  var anySucceeded = false;
+  for (final repo in repos) {
+    if (!ref.mounted) return fresh;
+    final outcome = await _fetchLatestTag(http, repo);
+    if (outcome.rateLimited) break;
+    if (outcome.ok) {
+      anySucceeded = true;
+      if (outcome.tag != null) fresh[repo] = outcome.tag!;
+    }
+  }
+  if (anySucceeded && ref.mounted) {
+    await db.setLocalSetting(key, jsonEncode(LinkedReleaseCache(now, fresh).toJson()));
+  }
   return fresh;
 }, retry: (_, _) => null);
 
-Future<String?> _fetchLatestTag(dynamic http, String repo) async {
+Future<({bool ok, bool rateLimited, String? tag})> _fetchLatestTag(dynamic http, String repo) async {
   try {
     final uri = Uri.https('api.github.com', '/repos/$repo/releases', {'per_page': '1'});
     final res = await http
         .get(uri, headers: const {'Accept': 'application/vnd.github+json', 'User-Agent': 'Brahma'})
         .timeout(const Duration(seconds: 15));
-    if (res.statusCode != 200) return null;
-    final list = jsonDecode(res.body);
-    if (list is! List || list.isEmpty) return null;
+    if (res.statusCode == 403 || res.statusCode == 429) {
+      return (ok: false, rateLimited: true, tag: null);
+    }
+    if (res.statusCode == 404) return (ok: true, rateLimited: false, tag: null);
+    if (res.statusCode != 200) return (ok: false, rateLimited: false, tag: null);
+    final list = jsonDecode(utf8.decode(res.bodyBytes as List<int>));
+    if (list is! List || list.isEmpty) return (ok: true, rateLimited: false, tag: null);
     final first = list.first;
     if (first is Map && first['draft'] != true && first['tag_name'] is String) {
       final tag = (first['tag_name'] as String).trim();
-      return tag.isEmpty ? null : tag;
+      return (ok: true, rateLimited: false, tag: tag.isEmpty ? null : tag);
     }
+    return (ok: true, rateLimited: false, tag: null);
   } on Object {
-    // Offline or rate-limited: show no badge rather than failing Home.
+    // Offline or timeout: show no badge rather than failing Home.
+    return (ok: false, rateLimited: false, tag: null);
   }
-  return null;
 }

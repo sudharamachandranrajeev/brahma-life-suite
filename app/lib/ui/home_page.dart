@@ -602,15 +602,22 @@ class _LinkedCard extends StatelessWidget {
                           ),
                           if (version != null) ...[
                             const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(999),
-                                color: accent.withValues(alpha: 0.14),
-                              ),
-                              child: Text(
-                                version!,
-                                style: type.labelSmall?.copyWith(color: accent, fontWeight: FontWeight.w600),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: accent.withValues(alpha: 0.14),
+                                ),
+                                child: Text(
+                                  version!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: type.labelSmall?.copyWith(
+                                    color: accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ),
                           ],

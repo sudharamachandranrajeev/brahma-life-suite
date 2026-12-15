@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:brahma/app/app.dart';
 import 'package:brahma/app/apps.dart';
+import 'package:brahma/app/linked_releases.dart';
 import 'package:brahma/app/providers.dart';
 import 'package:brahma/app/session.dart';
 import 'package:brahma/ui/fonts.dart';
@@ -101,6 +102,7 @@ void main() {
                 // No GitHub: the panel reads "All clear".
                 updateCheck.findings.overrideWith((_) async => const []),
                 startupUpdateProvider.overrideWith((_) async => null),
+                linkedReleasesProvider.overrideWith((_) async => const {}),
                 deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
                 sentinelRulesProvider.overrideWith(
                   (_) async => SentinelRules(DateTime.now(), null, const []),
