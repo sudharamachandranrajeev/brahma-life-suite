@@ -8,6 +8,7 @@ import '../app/app.dart';
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
 import '../app/backup.dart';
+import '../app/backup_reminder.dart';
 import '../app/linked_releases.dart';
 import '../app/providers.dart';
 import 'backup_page.dart';
@@ -858,16 +859,30 @@ class HomeGlanceStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final sentinel = ref.watch(sentinelProvider);
-    final backupCount = ref.watch(localBackupCountProvider).value ?? 0;
+    final backupStatus = ref.watch(backupStatusProvider).value;
+    final backupCount = backupStatus?.count ?? (ref.watch(localBackupCountProvider).value ?? 0);
+    final backupOverdue = backupStatus?.isOverdue ?? false;
 
     final sentinelColor = sentinel.status == Status.good ? scheme.primary : sentinel.status.color;
     final appWord = activeAppCount == 1 ? 'app' : 'apps';
     final appsLabel = pinnedAppCount > 0
         ? '$activeAppCount $appWord · $pinnedAppCount pinned'
         : '$activeAppCount $appWord active';
-    final backupLabel = backupCount > 0
-        ? '$backupCount local ${backupCount == 1 ? 'backup' : 'backups'}'
-        : 'Back up data';
+    final String backupLabel;
+    if (backupOverdue) {
+      final days = backupStatus?.daysSinceLatest;
+      backupLabel = days == null ? 'No local backup yet' : 'Backup overdue (${days}d)';
+    } else if (backupCount > 0) {
+      backupLabel = '$backupCount local ${backupCount == 1 ? 'backup' : 'backups'}';
+    } else {
+      backupLabel = 'Back up data';
+    }
+    final backupColor = backupOverdue
+        ? Status.warning.color
+        : (backupCount > 0 ? scheme.tertiary : scheme.secondary);
+    final backupIcon = backupOverdue
+        ? Icons.warning_amber_rounded
+        : (backupCount > 0 ? Icons.verified_user_outlined : Icons.backup_outlined);
 
     return Wrap(
       spacing: 8,
@@ -881,9 +896,9 @@ class HomeGlanceStrip extends ConsumerWidget {
         ),
         _GlancePill(icon: Icons.apps_outlined, label: appsLabel, color: scheme.primary, onTap: onManageApps),
         _GlancePill(
-          icon: backupCount > 0 ? Icons.verified_user_outlined : Icons.backup_outlined,
+          icon: backupIcon,
           label: backupLabel,
-          color: backupCount > 0 ? scheme.tertiary : scheme.secondary,
+          color: backupColor,
           onTap: () =>
               Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage())),
         ),

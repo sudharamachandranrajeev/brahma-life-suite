@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.6.0 (2026-12-15)
+
+- **Automated backup reminder badge**: Sentinel and the Home glance strip now alert you when no encrypted local `.brahma-backup` has been taken within your chosen interval (default **14 days**, configurable to **7 / 14 / 30 days** or off in **Settings → Backup & restore**), with a one-tap **Back up now** quick fix.
+
 ## 1.5.0 (2026-12-15)
 
 - **Sentinel security posture history & audit log**: Sentinel now keeps a privacy-safe local timeline (up to 90 snapshots of dates, status, check counts, and resolved finding IDs — never personal data) shown under **Posture history** in Sentinel and included in exported **Markdown** and **JSON** security reports.

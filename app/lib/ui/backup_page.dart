@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/backup.dart';
+import '../app/backup_reminder.dart';
 import '../app/providers.dart';
 import '../app/storage.dart';
 
@@ -110,6 +111,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             : null,
       );
       container.invalidate(localBackupCountProvider);
+      container.invalidate(backupStatusProvider);
       if (!mounted) return;
       _passCtrl.clear();
       _confirmCtrl.clear();
@@ -301,6 +303,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final dir = await _dataDir();
       final imported = await importBackupBytes(fileName: picked.name, bytes: bytes, dataDir: dir);
       container.invalidate(localBackupCountProvider);
+      container.invalidate(backupStatusProvider);
       if (!mounted) return;
       await _refreshList();
       if (!mounted) return;
@@ -349,6 +352,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
+    final reminder = ref.watch(backupReminderPrefsProvider).value ?? const BackupReminderPrefs();
     return PageScaffold(
       title: 'Backup & restore',
       children: [
@@ -431,6 +435,55 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 icon: const Icon(Icons.lock_outline),
                 label: const Text('Create encrypted backup'),
               ),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: 'Backup reminder',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Remind when local backup is overdue'),
+                subtitle: Text(
+                  'Shows a Sentinel check and Home badge if no backup has been created in ${reminder.intervalDays} days.',
+                ),
+                value: reminder.enabled,
+                onChanged: _busy
+                    ? null
+                    : (v) => guarded(
+                        context,
+                        () => ref.read(backupReminderPrefsProvider.notifier).setEnabled(v),
+                      ),
+              ),
+              if (reminder.enabled)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('Remind every')),
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 7, label: Text('7d')),
+                          ButtonSegment(value: 14, label: Text('14d')),
+                          ButtonSegment(value: 30, label: Text('30d')),
+                        ],
+                        selected: {
+                          backupReminderIntervals.contains(reminder.intervalDays)
+                              ? reminder.intervalDays
+                              : 14,
+                        },
+                        onSelectionChanged: _busy
+                            ? null
+                            : (s) => guarded(
+                                context,
+                                () => ref.read(backupReminderPrefsProvider.notifier).setIntervalDays(s.first),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
