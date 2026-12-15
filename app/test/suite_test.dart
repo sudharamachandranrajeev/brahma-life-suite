@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:brahma/app/app.dart';
 import 'package:brahma/app/apps.dart';
+import 'package:brahma/app/linked_releases.dart';
 import 'package:brahma/app/providers.dart';
 import 'package:brahma/app/session.dart';
 import 'package:brahma_core/brahma_core.dart';
@@ -54,6 +55,7 @@ void main() {
           ...suiteOverrides(suite),
           updateCheck.findings.overrideWith((_) async => updates),
           startupUpdateProvider.overrideWith((_) async => null),
+          linkedReleasesProvider.overrideWith((_) async => const {}),
           deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
           sentinelRulesProvider.overrideWith((_) async => SentinelRules(DateTime.now(), null, const [])),
           threatFeedProvider.overrideWith((_) async {

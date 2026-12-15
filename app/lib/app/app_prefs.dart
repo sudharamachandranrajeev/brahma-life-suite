@@ -8,7 +8,12 @@ import 'apps.dart';
 /// User choices for which Brahma apps appear on the home screen, in what
 /// order, and which ones are pinned to the top. Kept on this device only.
 class AppPrefs {
-  const AppPrefs({this.hidden = const {}, this.pinned = const {}, this.order = const []});
+  const AppPrefs({
+    this.hidden = const {},
+    this.pinned = const {},
+    this.order = const [],
+    this.welcomed = false,
+  });
 
   /// Ids of hidden apps: [AppIdentity.id] for built-in apps, or
   /// [linkedAppKey] for linked apps.
@@ -20,6 +25,9 @@ class AppPrefs {
   /// Preferred order of built-in app ids. Any new app not listed yet appears
   /// at the end in its default order.
   final List<String> order;
+
+  /// Whether the first-launch "Choose your apps" prompt has been dismissed.
+  final bool welcomed;
 
   static String linkedAppKey(LinkedApp app) => 'linked:${app.name.toLowerCase()}';
 
@@ -63,6 +71,7 @@ class AppPrefs {
       hidden: list(raw['hidden']).toSet(),
       pinned: list(raw['pinned']).toSet(),
       order: list(raw['order']),
+      welcomed: raw['welcomed'] == true,
     );
   }
 
@@ -70,6 +79,7 @@ class AppPrefs {
     'hidden': hidden.toList()..sort(),
     'pinned': pinned.toList()..sort(),
     'order': order,
+    'welcomed': welcomed,
   };
 }
 
@@ -103,14 +113,14 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
     } else {
       nextHidden.add(id);
     }
-    await _save(AppPrefs(hidden: nextHidden, pinned: cur.pinned, order: cur.order));
+    await _save(AppPrefs(hidden: nextHidden, pinned: cur.pinned, order: cur.order, welcomed: true));
   }
 
   Future<void> togglePinned(String id) async {
     final cur = await _current();
     final nextPinned = {...cur.pinned};
     if (!nextPinned.remove(id)) nextPinned.add(id);
-    await _save(AppPrefs(hidden: cur.hidden, pinned: nextPinned, order: cur.order));
+    await _save(AppPrefs(hidden: cur.hidden, pinned: nextPinned, order: cur.order, welcomed: true));
   }
 
   Future<void> reorder(List<SuiteApp> currentOrdered, int oldIndex, int newIndex) async {
@@ -120,10 +130,15 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
     final target = newIndex.clamp(0, ids.length - 1);
     final moved = ids.removeAt(oldIndex);
     ids.insert(target, moved);
-    await _save(AppPrefs(hidden: cur.hidden, pinned: cur.pinned, order: ids));
+    await _save(AppPrefs(hidden: cur.hidden, pinned: cur.pinned, order: ids, welcomed: true));
   }
 
-  Future<void> resetDefaults() => _save(const AppPrefs());
+  Future<void> dismissWelcome() async {
+    final cur = await _current();
+    await _save(AppPrefs(hidden: cur.hidden, pinned: cur.pinned, order: cur.order, welcomed: true));
+  }
+
+  Future<void> resetDefaults() => _save(const AppPrefs(welcomed: true));
 }
 
 final appPrefsProvider = AsyncNotifierProvider<AppPrefsNotifier, AppPrefs>(AppPrefsNotifier.new);

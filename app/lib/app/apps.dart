@@ -30,6 +30,7 @@ class LinkedApp {
     required this.icon,
     required this.color,
     required this.page,
+    this.repo,
   });
 
   final String name;
@@ -37,9 +38,13 @@ class LinkedApp {
   final IconData icon;
   final Color color;
   final Uri page;
+
+  /// Optional GitHub `owner/repo` slug used to check the newest release tag.
+  final String? repo;
 }
 
-const _owner = 'https://github.com/sudharamachandranrajeev';
+const _ownerSlug = 'sudharamachandranrajeev';
+const _owner = 'https://github.com/$_ownerSlug';
 
 /// The linked apps, in home-screen order after [suiteApps].
 final linkedApps = <LinkedApp>[
@@ -49,6 +54,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.checkroom_outlined,
     color: const Color(0xFFB0507A),
     page: Uri.parse('$_owner/vastra-fashion-finds/releases'),
+    repo: '$_ownerSlug/vastra-fashion-finds',
   ),
   LinkedApp(
     name: 'Arogya',
@@ -56,6 +62,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.medical_services_outlined,
     color: const Color(0xFF2E8B7A),
     page: Uri.parse('$_owner/arogya-health-records-ehr/releases'),
+    repo: '$_ownerSlug/arogya-health-records-ehr',
   ),
   LinkedApp(
     name: 'Bhandara',
@@ -63,6 +70,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.storage_outlined,
     color: const Color(0xFF5B6BB0),
     page: Uri.parse('$_owner/bhandara-storage-monitor/releases'),
+    repo: '$_ownerSlug/bhandara-storage-monitor',
   ),
   // No release yet, so the card opens the repository.
   LinkedApp(
@@ -71,6 +79,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.data_usage_outlined,
     color: const Color(0xFFB07A2E),
     page: Uri.parse('$_owner/ganana-ai-usage-tracker'),
+    repo: '$_ownerSlug/ganana-ai-usage-tracker',
   ),
   LinkedApp(
     name: 'Kosha',
@@ -78,6 +87,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.cloud_sync_outlined,
     color: const Color(0xFF3F7FA6),
     page: Uri.parse('$_owner/kosha-sync-manager/releases'),
+    repo: '$_ownerSlug/kosha-sync-manager',
   ),
   LinkedApp(
     name: 'Sachiva',
@@ -85,6 +95,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.inbox_outlined,
     color: const Color(0xFF5A7D6B),
     page: Uri.parse('$_owner/sachiva/releases'),
+    repo: '$_ownerSlug/sachiva',
   ),
   LinkedApp(
     name: 'Samriddhi',
@@ -92,6 +103,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.account_balance_outlined,
     color: const Color(0xFF2B7A5B),
     page: Uri.parse('$_owner/samriddhi-wealth-manager/releases'),
+    repo: '$_ownerSlug/samriddhi-wealth-manager',
   ),
   LinkedApp(
     name: 'Nidhi',
@@ -99,6 +111,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.savings_outlined,
     color: const Color(0xFF8C6239),
     page: Uri.parse('$_owner/nidhi-wealth-file/releases'),
+    repo: '$_ownerSlug/nidhi-wealth-file',
   ),
   LinkedApp(
     name: 'Paattu',
@@ -106,6 +119,7 @@ final linkedApps = <LinkedApp>[
     icon: Icons.music_note_outlined,
     color: const Color(0xFF7B4CA0),
     page: Uri.parse('$_owner/paattu/releases'),
+    repo: '$_ownerSlug/paattu',
   ),
   LinkedApp(
     name: 'Chithram',
@@ -113,5 +127,6 @@ final linkedApps = <LinkedApp>[
     icon: Icons.live_tv_outlined,
     color: const Color(0xFFC04B3E),
     page: Uri.parse('$_owner/chithram/releases'),
+    repo: '$_ownerSlug/chithram',
   ),
 ];
