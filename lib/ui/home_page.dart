@@ -18,6 +18,7 @@ import 'notes_page.dart';
 import 'readiness_page.dart';
 import 'ready_by_card.dart';
 import 'review_page.dart';
+import 'work_log_page.dart';
 import 'zen.dart';
 
 String _greeting() {
@@ -107,6 +108,7 @@ class _Body extends ConsumerWidget {
                 ),
                 const _OfferedPlans(),
                 const BlurFadeIn(index: 1, child: NextUpCard()),
+                const BlurFadeIn(index: 1, child: FromYourWorkCard()),
                 const BlurFadeIn(index: 2, child: ReadinessCard()),
                 const BlurFadeIn(index: 2, child: ReadyByHomeCard()),
                 BlurFadeIn(index: 3, child: _LevelCard(s, streaks: streaks)),

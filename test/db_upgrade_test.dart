@@ -21,6 +21,7 @@ import 'package:vidya/db/database.dart';
     10: [db.learnRounds.actualTableName],
     11: [db.learnJourneys.actualTableName],
     12: [db.learnFactSources.actualTableName, db.learnFacts.actualTableName],
+    13: [db.bridgeWorkLog.actualTableName],
   },
   columns: {
     3: {
@@ -117,14 +118,14 @@ void main() {
   setUp(() async => dir = await Directory.systemTemp.createTemp('vidya-upgrade-'));
   tearDown(() => dir.delete(recursive: true));
 
-  test('today\'s schema is version 12', () {
+  test('today\'s schema is version 13', () {
     final db = AppDatabase(NativeDatabase.memory());
-    expect(db.schemaVersion, 12);
+    expect(db.schemaVersion, 13);
     addTearDown(db.close);
   });
 
-  for (var from = 1; from < 12; from++) {
-    test('version $from upgrades to 12 and keeps every row', () async {
+  for (var from = 1; from < 13; from++) {
+    test('version $from upgrades to 13 and keeps every row', () async {
       final file = File('${dir.path}/v$from.db');
       var db = AppDatabase(NativeDatabase(file));
       await db.customSelect('SELECT 1').get();
@@ -143,7 +144,7 @@ void main() {
               .get()) {
         await db.customStatement('DROP INDEX "${r.read<String>('name')}"');
       }
-      for (var v = 12; v > from; v--) {
+      for (var v = 13; v > from; v--) {
         for (final t in a.tables[v] ?? const <String>[]) {
           await db.customStatement('DROP TABLE "$t"');
         }
@@ -169,7 +170,7 @@ void main() {
 
       db = AppDatabase(NativeDatabase(file));
       await db.customSelect('SELECT 1').get();
-      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 12);
+      expect((await db.customSelect('PRAGMA user_version').getSingle()).data.values.single, 13);
       final after = await _snapshot(db, columns);
       for (final t in columns.keys) {
         expect(after[t]!.length, 3, reason: '$t row count');
@@ -183,7 +184,7 @@ void main() {
       }
       await fresh.close();
       // ignore: avoid_print
-      print('v$from -> 12: ${columns.length} tables, ${columns.length * 3} rows kept');
+      print('v$from -> 13: ${columns.length} tables, ${columns.length * 3} rows kept');
       await db.close();
     });
   }

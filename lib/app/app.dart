@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ui/common.dart';
+import '../ui/work_log_page.dart' show workLogProvider;
 import '../ui/zen.dart';
 import 'interview_providers.dart';
 import 'modules.dart';
@@ -43,7 +44,8 @@ class _Root extends StatelessWidget {
 /// Each achievement a write earns is announced once, quietly. [onHome]
 /// leads back to the Brahma suite's home screen when the suite hosts Vidya.
 /// Opening the app, or coming back to it, sends progress to Udyoga (at most
-/// once per ten minutes).
+/// once per ten minutes) and reads Sachiva's work-log file again if it
+/// changed.
 class VidyaHome extends ConsumerStatefulWidget {
   const VidyaHome({super.key, this.onHome});
   final VoidCallback? onHome;
@@ -59,7 +61,12 @@ class _VidyaHomeState extends ConsumerState<VidyaHome> {
   void initState() {
     super.initState();
     final reporter = ref.read(progressReporterProvider);
-    _life = AppLifecycleListener(onResume: () => unawaited(reporter.request()));
+    _life = AppLifecycleListener(
+      onResume: () {
+        unawaited(reporter.request());
+        ref.invalidate(workLogProvider);
+      },
+    );
     unawaited(reporter.request());
   }
 

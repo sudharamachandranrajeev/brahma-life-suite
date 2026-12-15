@@ -1,0 +1,971 @@
+{
+ "v": 1,
+ "about": "Vidya's own topic ideas for suggestions from Sachiva's work log (L8). Titles only, written for Vidya; no course text. Topics default to 30 minutes.",
+ "newCourse": "From my work",
+ "activities": {
+  "booking": {
+   "title": "Booking appointments",
+   "did": "booked",
+   "keywords": [
+    "booking",
+    "appointments",
+    "clinic booking",
+    "scheduling",
+    "outpatients"
+   ],
+   "topics": [
+    {
+     "title": "Clinic templates and slot types"
+    },
+    {
+     "title": "Booking rules for new and follow-up appointments"
+    },
+    {
+     "title": "Did-not-attend (DNA) handling and rebooking"
+    }
+   ]
+  },
+  "cancellation_slots": {
+   "title": "Filling cancellation slots",
+   "did": "filled",
+   "keywords": [
+    "cancellation",
+    "cancellations",
+    "waiting list",
+    "referral to treatment",
+    "rtt",
+    "clinic slots"
+   ],
+   "topics": [
+    {
+     "title": "RTT rules and validation",
+     "minutes": 45
+    },
+    {
+     "title": "Clock starts, pauses and stops"
+    },
+    {
+     "title": "Prioritising a waiting list by urgency and wait"
+    }
+   ]
+  },
+  "waiting_list": {
+   "title": "Waiting list work",
+   "did": "worked through",
+   "keywords": [
+    "waiting list",
+    "waiting lists",
+    "referral to treatment",
+    "rtt",
+    "patient tracking list",
+    "ptl"
+   ],
+   "topics": [
+    {
+     "title": "RTT rules and validation",
+     "minutes": 45
+    },
+    {
+     "title": "Waiting list validation: clerical, administrative and clinical"
+    },
+    {
+     "title": "Reading a patient tracking list (PTL)"
+    }
+   ]
+  },
+  "chasing": {
+   "title": "Chasing and follow-up",
+   "did": "chased",
+   "keywords": [
+    "chasing",
+    "follow up",
+    "purchase orders",
+    "supplier",
+    "suppliers"
+   ],
+   "topics": [
+    {
+     "title": "Purchase order lifecycle and invoice matching",
+     "minutes": 45
+    },
+    {
+     "title": "Escalating overdue requests: when and to whom"
+    },
+    {
+     "title": "Keeping a follow-up log others can pick up"
+    }
+   ]
+  },
+  "procurement": {
+   "title": "Procurement and ordering",
+   "did": "ordered",
+   "keywords": [
+    "procurement",
+    "purchasing",
+    "purchase orders",
+    "ordering",
+    "supplier",
+    "invoices"
+   ],
+   "topics": [
+    {
+     "title": "Purchase order lifecycle and invoice matching",
+     "minutes": 45
+    },
+    {
+     "title": "Requisitions, approvals and budget codes"
+    },
+    {
+     "title": "Stock control and reorder levels"
+    }
+   ]
+  },
+  "reporting": {
+   "title": "Reports and data returns",
+   "did": "produced",
+   "keywords": [
+    "reporting",
+    "reports",
+    "data returns",
+    "spreadsheets",
+    "excel",
+    "dashboards"
+   ],
+   "topics": [
+    {
+     "title": "Spreadsheet skills: lookups, pivot tables and checks",
+     "minutes": 60
+    },
+    {
+     "title": "Data quality: completeness, validity and timeliness"
+    },
+    {
+     "title": "Presenting numbers clearly in a short report"
+    }
+   ]
+  },
+  "patient_contact": {
+   "title": "Patient contact",
+   "did": "handled",
+   "keywords": [
+    "patient contact",
+    "reception",
+    "telephone",
+    "customer service",
+    "patient experience"
+   ],
+   "topics": [
+    {
+     "title": "Handling difficult calls calmly"
+    },
+    {
+     "title": "Accessible information and reasonable adjustments"
+    },
+    {
+     "title": "Checking identity before sharing information"
+    }
+   ]
+  },
+  "information_governance": {
+   "title": "Information governance",
+   "did": "handled",
+   "keywords": [
+    "information governance",
+    "data protection",
+    "gdpr",
+    "confidentiality",
+    "records management"
+   ],
+   "topics": [
+    {
+     "title": "UK GDPR and the Data Protection Act in daily admin"
+    },
+    {
+     "title": "Caldicott principles"
+    },
+    {
+     "title": "Reporting and learning from a data breach"
+    }
+   ]
+  },
+  "improvement": {
+   "title": "Service improvement",
+   "did": "made",
+   "keywords": [
+    "service improvement",
+    "quality improvement",
+    "improvement",
+    "lean",
+    "process mapping"
+   ],
+   "topics": [
+    {
+     "title": "Plan-Do-Study-Act cycles"
+    },
+    {
+     "title": "Process mapping a booking or ordering flow"
+    },
+    {
+     "title": "Measuring a change with run charts"
+    }
+   ]
+  },
+  "supporting_colleagues": {
+   "title": "Supporting colleagues",
+   "did": "supported",
+   "keywords": [
+    "induction",
+    "coaching",
+    "mentoring",
+    "training others",
+    "new starters"
+   ],
+   "topics": [
+    {
+     "title": "Training a new starter: plan, show, check"
+    },
+    {
+     "title": "Writing a simple how-to guide"
+    },
+    {
+     "title": "Giving feedback that helps"
+    }
+   ]
+  },
+  "own_learning": {
+   "title": "Your own learning",
+   "did": "completed",
+   "keywords": [
+    "personal development",
+    "cpd",
+    "mandatory training",
+    "learning"
+   ],
+   "topics": [
+    {
+     "title": "Setting a personal development plan"
+    },
+    {
+     "title": "Reflective practice in a few lines a week"
+    }
+   ]
+  },
+  "complaints": {
+   "title": "Complaints and concerns",
+   "did": "handled",
+   "keywords": [
+    "complaints",
+    "concerns",
+    "pals",
+    "patient advice"
+   ],
+   "topics": [
+    {
+     "title": "The NHS complaints process and its timescales"
+    },
+    {
+     "title": "Listening and responding to a concern"
+    },
+    {
+     "title": "Learning from complaints"
+    }
+   ]
+  },
+  "meetings": {
+   "title": "Meetings",
+   "did": "supported",
+   "keywords": [
+    "meetings",
+    "minutes",
+    "agendas",
+    "minute taking"
+   ],
+   "topics": [
+    {
+     "title": "Taking clear minutes and action logs"
+    },
+    {
+     "title": "Planning an agenda that keeps time"
+    }
+   ]
+  },
+  "health_safety": {
+   "title": "Health and safety",
+   "did": "dealt with",
+   "keywords": [
+    "health and safety",
+    "risk assessment",
+    "incidents",
+    "fire safety"
+   ],
+   "topics": [
+    {
+     "title": "Risk assessment basics"
+    },
+    {
+     "title": "Incident reporting and follow-up"
+    }
+   ]
+  },
+  "correspondence": {
+   "title": "Correspondence",
+   "did": "sent",
+   "keywords": [
+    "correspondence",
+    "letters",
+    "clinic letters",
+    "shared inbox",
+    "typing"
+   ],
+   "topics": [
+    {
+     "title": "Clear letter writing: plain English for patients"
+    },
+    {
+     "title": "Managing a shared inbox"
+    },
+    {
+     "title": "Clinic letter turnaround and checks"
+    }
+   ]
+  },
+  "other": {
+   "title": "Other work",
+   "did": "did",
+   "keywords": [],
+   "topics": []
+  }
+ },
+ "competencies": {
+  "prioritising": {
+   "title": "Prioritising",
+   "keywords": [
+    "prioritising",
+    "prioritisation",
+    "priorities",
+    "time management",
+    "organising work"
+   ],
+   "topics": [
+    {
+     "title": "Prioritising competing tasks: urgent and important"
+    },
+    {
+     "title": "Planning a week around fixed deadlines"
+    }
+   ]
+  },
+  "accuracy": {
+   "title": "Accuracy and attention to detail",
+   "keywords": [
+    "accuracy",
+    "attention to detail",
+    "data quality",
+    "checking work"
+   ],
+   "topics": [
+    {
+     "title": "Checking your own work: a simple routine"
+    },
+    {
+     "title": "Data quality: completeness, validity and timeliness"
+    },
+    {
+     "title": "Patient identification and record matching"
+    }
+   ]
+  },
+  "communication": {
+   "title": "Communication",
+   "keywords": [
+    "communication",
+    "communicating",
+    "written communication",
+    "listening"
+   ],
+   "topics": [
+    {
+     "title": "Clear letter writing: plain English for patients"
+    },
+    {
+     "title": "Handling difficult calls calmly"
+    }
+   ]
+  },
+  "teamwork": {
+   "title": "Teamwork",
+   "keywords": [
+    "teamwork",
+    "team working",
+    "collaboration",
+    "working with others"
+   ],
+   "topics": [
+    {
+     "title": "Safe handovers between colleagues"
+    },
+    {
+     "title": "Working across teams: who does what"
+    }
+   ]
+  },
+  "problem_solving": {
+   "title": "Problem solving",
+   "keywords": [
+    "problem solving",
+    "root cause",
+    "troubleshooting"
+   ],
+   "topics": [
+    {
+     "title": "Finding the root cause: five whys and fishbone"
+    },
+    {
+     "title": "Choosing between options with a simple matrix"
+    }
+   ]
+  },
+  "improvement": {
+   "title": "Improving services",
+   "keywords": [
+    "service improvement",
+    "quality improvement",
+    "improvement"
+   ],
+   "topics": [
+    {
+     "title": "Plan-Do-Study-Act cycles"
+    },
+    {
+     "title": "Measuring a change with run charts"
+    }
+   ]
+  },
+  "service": {
+   "title": "Service to patients and colleagues",
+   "keywords": [
+    "customer service",
+    "patient experience",
+    "service user",
+    "patient focus"
+   ],
+   "topics": [
+    {
+     "title": "Patient experience: what people remember"
+    },
+    {
+     "title": "Accessible information and reasonable adjustments"
+    }
+   ]
+  },
+  "confidentiality": {
+   "title": "Confidentiality",
+   "keywords": [
+    "confidentiality",
+    "information governance",
+    "data protection",
+    "gdpr"
+   ],
+   "topics": [
+    {
+     "title": "Caldicott principles"
+    },
+    {
+     "title": "UK GDPR and the Data Protection Act in daily admin"
+    }
+   ]
+  },
+  "systems": {
+   "title": "Systems and IT",
+   "keywords": [
+    "it skills",
+    "computer skills",
+    "patient administration system",
+    "spreadsheets",
+    "excel",
+    "microsoft office"
+   ],
+   "topics": [
+    {
+     "title": "Patient administration system (PAS) workflows"
+    },
+    {
+     "title": "Spreadsheet skills: lookups, pivot tables and checks",
+     "minutes": 60
+    }
+   ]
+  },
+  "supporting": {
+   "title": "Supporting others",
+   "keywords": [
+    "coaching",
+    "mentoring",
+    "training others",
+    "induction",
+    "supporting colleagues"
+   ],
+   "topics": [
+    {
+     "title": "Training a new starter: plan, show, check"
+    },
+    {
+     "title": "Giving feedback that helps"
+    }
+   ]
+  },
+  "pressure": {
+   "title": "Working under pressure",
+   "keywords": [
+    "pressure",
+    "resilience",
+    "workload",
+    "deadlines"
+   ],
+   "topics": [
+    {
+     "title": "Managing workload when everything is urgent"
+    },
+    {
+     "title": "Resilience: recovering after a hard day"
+    }
+   ]
+  },
+  "values": {
+   "title": "NHS values",
+   "keywords": [
+    "nhs values",
+    "nhs constitution",
+    "compassion",
+    "respect and dignity"
+   ],
+   "topics": [
+    {
+     "title": "The NHS Constitution and its values in admin work"
+    },
+    {
+     "title": "Equality, diversity and inclusion at the front desk"
+    }
+   ]
+  }
+ },
+ "ksf": {
+  "core1": {
+   "title": "Communication",
+   "keywords": [
+    "communication",
+    "communicating"
+   ],
+   "topics": [
+    {
+     "title": "Clear letter writing: plain English for patients"
+    },
+    {
+     "title": "Communicating with people who have different needs"
+    }
+   ]
+  },
+  "core2": {
+   "title": "Personal and people development",
+   "keywords": [
+    "personal development",
+    "people development",
+    "appraisal"
+   ],
+   "topics": [
+    {
+     "title": "Setting a personal development plan"
+    },
+    {
+     "title": "Training a new starter: plan, show, check"
+    }
+   ]
+  },
+  "core3": {
+   "title": "Health, safety and security",
+   "keywords": [
+    "health and safety",
+    "security",
+    "risk assessment"
+   ],
+   "topics": [
+    {
+     "title": "Risk assessment basics"
+    },
+    {
+     "title": "Incident reporting and follow-up"
+    }
+   ]
+  },
+  "core4": {
+   "title": "Service improvement",
+   "keywords": [
+    "service improvement",
+    "improvement"
+   ],
+   "topics": [
+    {
+     "title": "Plan-Do-Study-Act cycles"
+    },
+    {
+     "title": "Process mapping a booking or ordering flow"
+    }
+   ]
+  },
+  "core5": {
+   "title": "Quality",
+   "keywords": [
+    "quality",
+    "audit",
+    "standards"
+   ],
+   "topics": [
+    {
+     "title": "Running a simple audit"
+    },
+    {
+     "title": "Data quality: completeness, validity and timeliness"
+    }
+   ]
+  },
+  "core6": {
+   "title": "Equality and diversity",
+   "keywords": [
+    "equality",
+    "diversity",
+    "inclusion"
+   ],
+   "topics": [
+    {
+     "title": "Equality, diversity and inclusion at the front desk"
+    },
+    {
+     "title": "Accessible information and reasonable adjustments"
+    }
+   ]
+  },
+  "hwb1": {
+   "title": "Promotion of health and wellbeing",
+   "keywords": [
+    "health promotion",
+    "wellbeing"
+   ],
+   "topics": [
+    {
+     "title": "Making every contact count: brief health conversations"
+    }
+   ]
+  },
+  "hwb2": {
+   "title": "Assessment and care planning",
+   "keywords": [
+    "care planning",
+    "care plans"
+   ],
+   "topics": [
+    {
+     "title": "How care plans are made and recorded"
+    }
+   ]
+  },
+  "hwb3": {
+   "title": "Protection of health and wellbeing",
+   "keywords": [
+    "safeguarding",
+    "protection"
+   ],
+   "topics": [
+    {
+     "title": "Safeguarding adults and children: spotting and reporting concerns"
+    }
+   ]
+  },
+  "hwb4": {
+   "title": "Enablement",
+   "keywords": [
+    "enablement",
+    "independence",
+    "self care"
+   ],
+   "topics": [
+    {
+     "title": "Supporting people to manage their own care"
+    }
+   ]
+  },
+  "hwb5": {
+   "title": "Provision of care",
+   "keywords": [
+    "patient care",
+    "provision of care"
+   ],
+   "topics": [
+    {
+     "title": "The patient journey through outpatients"
+    }
+   ]
+  },
+  "hwb6": {
+   "title": "Assessment and treatment planning",
+   "keywords": [
+    "treatment planning",
+    "referrals"
+   ],
+   "topics": [
+    {
+     "title": "How referrals become treatment plans"
+    }
+   ]
+  },
+  "hwb7": {
+   "title": "Interventions and treatments",
+   "keywords": [
+    "interventions",
+    "treatments",
+    "consent"
+   ],
+   "topics": [
+    {
+     "title": "Consent and what admin staff must check"
+    }
+   ]
+  },
+  "hwb8": {
+   "title": "Biomedical engineering",
+   "keywords": [
+    "biomedical engineering",
+    "medical devices"
+   ],
+   "topics": [
+    {
+     "title": "Medical device records and maintenance schedules"
+    }
+   ]
+  },
+  "hwb9": {
+   "title": "Equipment and devices",
+   "keywords": [
+    "equipment",
+    "devices"
+   ],
+   "topics": [
+    {
+     "title": "Equipment loans: tracking, returns and cleaning records"
+    }
+   ]
+  },
+  "hwb10": {
+   "title": "Products for health and wellbeing",
+   "keywords": [
+    "products",
+    "pharmacy",
+    "dispensing"
+   ],
+   "topics": [
+    {
+     "title": "Ordering and storing clinical products safely"
+    }
+   ]
+  },
+  "ef1": {
+   "title": "Systems, vehicles and equipment",
+   "keywords": [
+    "maintenance",
+    "equipment faults"
+   ],
+   "topics": [
+    {
+     "title": "Logging faults and planned maintenance"
+    }
+   ]
+  },
+  "ef2": {
+   "title": "Environments and buildings",
+   "keywords": [
+    "estates",
+    "buildings",
+    "facilities"
+   ],
+   "topics": [
+    {
+     "title": "Reporting estates and facilities issues"
+    }
+   ]
+  },
+  "ef3": {
+   "title": "Transport and logistics",
+   "keywords": [
+    "transport",
+    "logistics",
+    "deliveries"
+   ],
+   "topics": [
+    {
+     "title": "Patient transport booking rules"
+    },
+    {
+     "title": "Receiving and checking deliveries"
+    }
+   ]
+  },
+  "ik1": {
+   "title": "Information processing",
+   "keywords": [
+    "information processing",
+    "data entry",
+    "records"
+   ],
+   "topics": [
+    {
+     "title": "Patient administration system (PAS) workflows"
+    },
+    {
+     "title": "Patient identification and record matching"
+    }
+   ]
+  },
+  "ik2": {
+   "title": "Information collection and analysis",
+   "keywords": [
+    "data analysis",
+    "information collection",
+    "analysis"
+   ],
+   "topics": [
+    {
+     "title": "Spreadsheet skills: lookups, pivot tables and checks"
+    },
+    {
+     "title": "Presenting numbers clearly in a short report"
+    }
+   ]
+  },
+  "ik3": {
+   "title": "Knowledge and information resources",
+   "keywords": [
+    "knowledge management",
+    "information resources"
+   ],
+   "topics": [
+    {
+     "title": "Finding and judging reliable guidance"
+    },
+    {
+     "title": "Keeping a team knowledge base up to date"
+    }
+   ]
+  },
+  "g1": {
+   "title": "Learning and development",
+   "keywords": [
+    "learning and development",
+    "teaching",
+    "training sessions"
+   ],
+   "topics": [
+    {
+     "title": "Planning and delivering a short training session"
+    }
+   ]
+  },
+  "g2": {
+   "title": "Development and innovation",
+   "keywords": [
+    "innovation"
+   ],
+   "topics": [
+    {
+     "title": "Testing a new idea safely on a small scale"
+    }
+   ]
+  },
+  "g3": {
+   "title": "Procurement and commissioning",
+   "keywords": [
+    "procurement",
+    "commissioning",
+    "purchasing"
+   ],
+   "topics": [
+    {
+     "title": "Purchase order lifecycle and invoice matching"
+    },
+    {
+     "title": "Requisitions, approvals and budget codes"
+    }
+   ]
+  },
+  "g4": {
+   "title": "Financial management",
+   "keywords": [
+    "finance",
+    "budgets",
+    "financial management"
+   ],
+   "topics": [
+    {
+     "title": "Budget basics: cost centres, codes and variance"
+    },
+    {
+     "title": "Reading a monthly budget report"
+    }
+   ]
+  },
+  "g5": {
+   "title": "Services and project management",
+   "keywords": [
+    "project management",
+    "service management",
+    "projects"
+   ],
+   "topics": [
+    {
+     "title": "Project basics: scope, plan, risks and actions"
+    },
+    {
+     "title": "Running a small change project"
+    }
+   ]
+  },
+  "g6": {
+   "title": "People management",
+   "keywords": [
+    "people management",
+    "line management",
+    "rotas"
+   ],
+   "topics": [
+    {
+     "title": "Rotas and leave: fair, safe and recorded"
+    },
+    {
+     "title": "Supporting a colleague through a hard time"
+    }
+   ]
+  },
+  "g7": {
+   "title": "Capacity and capability",
+   "keywords": [
+    "capacity",
+    "capability",
+    "workforce planning"
+   ],
+   "topics": [
+    {
+     "title": "Matching capacity to demand: a simple model"
+    }
+   ]
+  },
+  "g8": {
+   "title": "Public relations and marketing",
+   "keywords": [
+    "public relations",
+    "marketing"
+   ],
+   "topics": [
+    {
+     "title": "Writing for a newsletter or website"
+    }
+   ]
+  }
+ }
+}

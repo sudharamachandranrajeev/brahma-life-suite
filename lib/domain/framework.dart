@@ -10,8 +10,13 @@
 /// framework id and standard id; ids compare in lower case with `-` and `_`
 /// the same, so `nhs-lmf` matches Udyoga's `nhs_lmf`.
 ///
+/// Work done also counts: entries from Sachiva's work log (work_log.dart)
+/// whose competency or KSF ids name a standard's id are shown as "From
+/// Sachiva" next to the stories. Work that did not happen (negated) never
+/// counts.
+///
 /// A standard is a **gap** when its latest rating is 1 or less, or when no
-/// story evidences it. Gaps are listed as "Work on next" with the topics
+/// story and no work-log entry evidences it. Gaps are listed as "Work on next" with the topics
 /// the standard names, and reach job readiness through the standard's
 /// `criteria` as weak evidence. A self-rating never covers a criterion:
 /// it is the learner's own view, not checked work.
@@ -34,6 +39,7 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import 'book.dart';
 import 'readiness.dart';
+import 'work_log.dart';
 
 // Limits keep a runaway plan small.
 const maxStandards = 40, maxStages = 6, maxAreas = 20, maxDescriptor = 1000;
@@ -430,7 +436,7 @@ List<TaggedStory> evidenceFor(Framework f, FrameworkStandard s, List<TaggedStory
 /// Why a standard is a gap.
 enum GapReason {
   lowRating('Rated 1 or less'),
-  noEvidence('No story evidences it yet');
+  noEvidence('No story or work evidence yet');
 
   const GapReason(this.label);
   final String label;
@@ -438,18 +444,26 @@ enum GapReason {
 
 /// One standard on the page.
 class StandardView {
-  const StandardView({required this.standard, required this.history, required this.evidence});
+  const StandardView({
+    required this.standard,
+    required this.history,
+    required this.evidence,
+    this.work = const [],
+  });
   final FrameworkStandard standard;
 
   /// Ratings at the target stage, oldest first.
   final List<DatedRating> history;
   final List<TaggedStory> evidence;
 
+  /// Entries from Sachiva's work log that evidence it, newest first.
+  final List<WorkLogEntry> work;
+
   DatedRating? get latest => history.lastOrNull;
 
   List<GapReason> get gapReasons => [
     if (latest case final l? when l.rating.rating <= gapAtOrBelow) GapReason.lowRating,
-    if (evidence.isEmpty) GapReason.noEvidence,
+    if (evidence.isEmpty && work.isEmpty) GapReason.noEvidence,
   ];
 
   /// Rated 1 or less, or with no evidence.
@@ -473,12 +487,14 @@ class FrameworkView {
 }
 
 /// Builds the page from rows already read: [ratings] are the program's
-/// framework rating rows (any order), [stories] the tagged stories.
+/// framework rating rows (any order), [stories] the tagged stories, [work]
+/// the work-log entries (see [workEvidenceFor]).
 FrameworkView buildFrameworkView(
   Framework f, {
   required String stage,
   required List<Assessment> ratings,
   required List<TaggedStory> stories,
+  List<WorkLogEntry> work = const [],
 }) {
   final rows =
       [
@@ -502,6 +518,7 @@ FrameworkView buildFrameworkView(
               if (normId(r.standard) == normId(s.id)) (day: a.day, rating: r),
           ],
           evidence: evidenceFor(f, s, stories),
+          work: workEvidenceFor(s, work),
         ),
     ],
   );
@@ -662,6 +679,7 @@ extension FrameworkBook on LearningBook {
       stage: await frameworkStage(programId, f),
       ratings: ratings,
       stories: await taggedStories(),
+      work: (await currentWorkLog()).log.entries,
     );
   }
 }
