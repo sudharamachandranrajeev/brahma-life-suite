@@ -13,6 +13,7 @@ import '../domain/activity.dart';
 import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
 import 'activity_ui.dart';
+import 'sections_ui.dart' show ApplicationSections, SectionsPage;
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -67,6 +68,13 @@ class _ApplicationsPageState extends ConsumerState<ApplicationsPage> {
         icon: Icons.event_available_outlined,
         label: 'Follow-ups to calendar',
         onPressed: () => exportReminders(context, ref),
+      ),
+      IconButton(
+        key: const ValueKey('apps.sections'),
+        tooltip: 'All your sections',
+        icon: const Icon(Icons.checklist),
+        onPressed: () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SectionsPage())),
       ),
     ],
     fab: FloatingActionButton.extended(
@@ -714,6 +722,7 @@ class ApplicationPage extends ConsumerWidget {
             ),
           ),
         ChecksSection(a),
+        ApplicationSections(id),
         if (stage == Stage.rejected && hasAi)
           SectionCard(
             title: 'Feedback',

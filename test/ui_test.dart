@@ -301,7 +301,7 @@ void main() {
     await app.close();
   });
 
-  test('sixteen pages sit under five entries, each keeping its old id', () {
+  test('seventeen pages sit under five entries, each keeping its old id', () {
     expect(allDestinations.map((d) => d.id), ['today', 'jobs', 'network', 'prepare', 'you']);
     expect(allPages.map((p) => p.id), [
       'today',
@@ -309,6 +309,7 @@ void main() {
       'applications',
       'answers',
       'journal',
+      'case-study',
       'explore',
       'conversations',
       'contacts',
@@ -325,6 +326,7 @@ void main() {
     expect(groupOf('explore')?.id, 'jobs');
     expect(groupOf('answers')?.id, 'jobs');
     expect(groupOf('journal')?.id, 'jobs');
+    expect(groupOf('case-study')?.id, 'jobs');
     expect(groupOf('settings')?.id, 'you');
     expect(groupOf('today'), isNull);
     expect(groupOf('conversations')?.id, 'network');

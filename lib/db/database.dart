@@ -49,6 +49,8 @@ part 'database.g.dart';
     CareerFormAnswers,
     CareerAnswerUses,
     CareerEmployerNotes,
+    CareerSections,
+    CareerSectionItems,
     Prefs,
     Outbox,
     SyncCursors,
@@ -101,11 +103,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_form_answers',
     'career_answer_uses',
     'career_employer_notes',
+    'career_sections',
+    'career_section_items',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -343,6 +347,15 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           await customStatement(sql);
         }
       }
+      if (from < 24) {
+        // Custom sections and their items (both synced). CREATE TABLE IF
+        // NOT EXISTS, so it can run again.
+        await m.createTable(careerSections);
+        await m.createTable(careerSectionItems);
+        for (final sql in _v24Indexes) {
+          await customStatement(sql);
+        }
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -365,6 +378,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     _v18Index,
     _v22Index,
     ..._v23Indexes,
+    ..._v24Indexes,
+  ];
+
+  /// Added in schema 24 (custom sections).
+  static const _v24Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_sections_application ON career_sections (application_id)',
+    'CREATE INDEX IF NOT EXISTS career_section_items_section ON career_section_items (section_id, position)',
   ];
 
   /// Added in schema 23 (question inventory, employer notes).

@@ -66,6 +66,7 @@ import '../ui/hints.dart';
 import 'mail_alerts.dart';
 import 'security_checks.dart';
 import 'background.dart' show platformNotify;
+import 'case_checks.dart';
 import 'session.dart';
 
 /// The open session; main() overrides this before the first frame.
@@ -633,8 +634,9 @@ class RefreshController extends Notifier<RefreshState> {
   @override
   RefreshState build() => const RefreshState();
 
-  /// [plan] runs just that search plan now ("Search now").
-  Future<RefreshReport?> run({bool force = false, bool ai = false, String? plan}) async {
+  /// [plan] runs just that search plan now ("Search now"); [watch] runs
+  /// the employer and site watches now (the case study's checks).
+  Future<RefreshReport?> run({bool force = false, bool ai = false, String? plan, bool watch = false}) async {
     if (state.running) return null;
     state = RefreshState(running: true, status: 'Starting…', last: state.last);
     // The background refresh may be running in another process.
@@ -665,6 +667,7 @@ class RefreshController extends Notifier<RefreshState> {
           ).run(
             today: today(),
             force: force,
+            watchNow: watch,
             ai: ai,
             onlyPlan: plan,
             onProgress: (m) {
@@ -995,7 +998,13 @@ final refreshTickerProvider = Provider<void>((ref) {
 
   void tick({bool start = false}) {
     ref.read(refreshProvider.notifier).run().catchError((_) => null).ignore();
-    ref.read(mailSyncProvider.notifier).run().catchError((_) => null).ignore();
+    // The case study notes each hourly mail check while it runs.
+    ref
+        .read(mailSyncProvider.notifier)
+        .run()
+        .then((r) => ref.read(caseCheckProvider.notifier).mailChecked(r))
+        .catchError((_) => null)
+        .ignore();
     ref.read(handoffProvider.notifier).run().catchError((_) => null).ignore();
     workLog().ignore();
     if (!start) scanDocuments();
@@ -1010,6 +1019,9 @@ final refreshTickerProvider = Provider<void>((ref) {
   // Search plans on a short clock: every few minutes, a refresh when a plan
   // is due (each plan's own timing decides; nothing else is fetched early).
   final plans = Timer.periodic(planTick, (_) async {
+    // The case study's morning and evening checks, when it runs and one is
+    // due (nothing when paused or ended).
+    ref.read(caseCheckProvider.notifier).runIfDue().catchError((_) {}).ignore();
     try {
       if (await anyPlanDue(ref.read(sessionProvider).book)) {
         await ref.read(refreshProvider.notifier).run();

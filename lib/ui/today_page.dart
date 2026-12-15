@@ -15,6 +15,9 @@ import '../domain/pipeline.dart';
 import '../domain/profile.dart';
 import '../domain/visa_clock.dart';
 import 'applications_page.dart';
+import 'case_study_page.dart' show CaseWeekCard;
+import 'sections_ui.dart' show SectionDueTile, sectionItemsProvider, sectionsProvider;
+import '../domain/sections.dart' show sectionItemsDue;
 import 'coach_page.dart';
 import 'archive_page.dart';
 import 'common.dart';
@@ -220,6 +223,12 @@ class TodayPage extends ConsumerWidget {
         ),
     ]..sort((a, b) => a.date.compareTo(b.date));
     final next = deadlines.firstOrNull;
+    // Items of your sections not done and due within two days (or overdue).
+    final sectionDue = sectionItemsDue(
+      ref.watch(sectionsProvider).value ?? const <SectionRow>[],
+      ref.watch(sectionItemsProvider).value ?? const <SectionItemRow>[],
+      addDays(now, 2),
+    );
     // Threads where they wrote last, or that are marked replied.
     final replies = filterThreads(
       ref.watch(threadRowsProvider).value ?? const <ThreadRow>[],
@@ -425,6 +434,11 @@ class TodayPage extends ConsumerWidget {
                   for (final w in watched) JobTile(w.job, list: 'watched'),
                 ]),
               ),
+            if (sectionDue.isNotEmpty)
+              SectionCard(
+                title: 'Section items due',
+                child: _FirstFew('Section items due', [for (final d in sectionDue) SectionDueTile(d)]),
+              ),
             if (closing.isNotEmpty)
               SectionCard(
                 title: 'Closing this week',
@@ -440,11 +454,13 @@ class TodayPage extends ConsumerWidget {
               visas.length +
               licence.length +
               switches.length +
-              watched.length,
+              watched.length +
+              sectionDue.length,
           pace: pace == null || pace.level == PaceLevel.calm ? null : pace,
           nothingLabel: fresh.isEmpty ? 'Open Jobs' : 'See new matches',
           onNothing: () => goToPage(ref, 'jobs'),
         ),
+        const CaseWeekCard(),
         if ((eveningNow && (checkIn == null || checkIn.entry.isEmpty)) || toConfirm > 0 || fromVidya > 0)
           SectionCard(
             title: 'Your coach',

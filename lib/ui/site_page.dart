@@ -17,6 +17,7 @@ import '../domain/linkedin.dart' show LinkedInTool;
 import '../domain/pipeline.dart';
 import '../domain/recipes.dart';
 import '../domain/research_mode.dart';
+import 'sections_ui.dart' show proposeSectionFrom;
 import 'common.dart';
 import 'employer_notes_ui.dart';
 import 'form_fill_ui.dart';
@@ -432,6 +433,21 @@ class _SitePageState extends ConsumerState<SitePage> {
     return (url: url, title: capText(p.title, maxLabel), text: p.text);
   }
 
+  /// "Udyoga proposes, you confirm": drafts a section from the task list
+  /// on this page (pre-employment checks, next steps, documents required).
+  Future<void> _proposeSection() async {
+    final p = await _page();
+    if (p == null || !mounted) return;
+    await proposeSectionFrom(
+      context,
+      ref,
+      text: p.text,
+      title: p.title,
+      url: p.url,
+      applicationId: _tab?.applicationId,
+    );
+  }
+
   Future<void> _keepCopy() async {
     final p = await _page();
     final app = _tab?.applicationId;
@@ -667,6 +683,13 @@ class _SitePageState extends ConsumerState<SitePage> {
                   addPageToBrief(context, ref, t!.browser, employer: company, applicationId: t.applicationId)
             : null,
       ),
+      if (!social)
+        IconButton(
+          key: const ValueKey('site.section'),
+          icon: const Icon(Icons.playlist_add_check),
+          tooltip: 'Make a section from this page',
+          onPressed: opened ? _proposeSection : null,
+        ),
       IconButton(
         icon: const Icon(Icons.open_in_browser),
         tooltip: 'Open in my browser',
