@@ -21,7 +21,7 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/ui_kit
-      ref: v0.5.0
+      ref: v0.5.1
   # The spoken interviewer shared with Udyoga: Kokoro voice, Moonshine
   # transcripts, probes, personas, verified-quote scoring and the camera
   # setup check. Speech models are downloaded only when the learner asks.
@@ -30,7 +30,7 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/interview_engine
-      ref: v0.5.0
+      ref: v0.5.1
   # SHA-256 of Sachiva's work-log file, so an unchanged file is not read
   # again.
   crypto: ^3.0.6
