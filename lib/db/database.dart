@@ -51,6 +51,8 @@ part 'database.g.dart';
     CareerEmployerNotes,
     CareerSections,
     CareerSectionItems,
+    CareerInterviewAnswers,
+    CareerEvidenceLines,
     Prefs,
     Outbox,
     SyncCursors,
@@ -105,11 +107,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_employer_notes',
     'career_sections',
     'career_section_items',
+    'career_interview_answers',
+    'career_evidence_lines',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -356,6 +360,15 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           await customStatement(sql);
         }
       }
+      if (from < 25) {
+        // The profile interview: answers and evidence lines (both synced).
+        // CREATE TABLE IF NOT EXISTS, so it can run again.
+        await m.createTable(careerInterviewAnswers);
+        await m.createTable(careerEvidenceLines);
+        for (final sql in _v25Indexes) {
+          await customStatement(sql);
+        }
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -379,6 +392,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     _v22Index,
     ..._v23Indexes,
     ..._v24Indexes,
+    ..._v25Indexes,
+  ];
+
+  /// Added in schema 25 (the profile interview).
+  static const _v25Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_interview_answers_question ON career_interview_answers (question_id, subject)',
+    'CREATE INDEX IF NOT EXISTS career_evidence_lines_answer ON career_evidence_lines (answer_id)',
   ];
 
   /// Added in schema 24 (custom sections).

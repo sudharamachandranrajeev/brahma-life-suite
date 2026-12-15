@@ -126,6 +126,9 @@ const udyogaHints = <String, String>{
   'page.coach':
       'A question at the end of each day turns your real work into interview stories. Udyoga reads your '
       'documents, asks you to confirm anything that disagrees, and shows how ready you are for each competency.',
+  'page.profileInterview':
+      'One question at a time about your jobs, five at a sitting. Stuck? Press "I can\'t answer this" for '
+      'where to look, examples and how to tailor it. Udyoga never adds anything you did not say.',
   'page.profile':
       'Import your CV and the AI fills this in. Everything Udyoga does starts from it, so keep it accurate.',
   'network.bluesky':

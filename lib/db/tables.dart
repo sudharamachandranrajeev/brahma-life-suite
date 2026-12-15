@@ -1107,3 +1107,93 @@ class CareerSectionItems extends Table with SyncedRow {
   BoolColumn get suggested => boolean().withDefault(const Constant(false))();
   TextColumn get changed => text()();
 }
+
+/// One answer to a profile interview question (profile interview plan,
+/// Release 1): which layer and topic it belongs to, the question from the
+/// built-in library (assets/interview/questions.json) and, for a question
+/// asked once per job, the job it is about. Holds the person's own words,
+/// the follow-ups they answered and the three wordings Udyoga offered.
+@DataClassName('InterviewAnswerRow')
+class CareerInterviewAnswers extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_interview_answers';
+
+  /// past | current (future comes in a later release).
+  TextColumn get layer => text()();
+
+  /// The library topic, e.g. "duties", "wins", "week"; "confirm" for a
+  /// question merged in from the old Confirm your profile list.
+  TextColumn get topic => text()();
+
+  /// The library question id; for a merged old question, its row id.
+  TextColumn get questionId => text()();
+
+  /// What the question is about: a job key for a per-job question, a month
+  /// (yyyy-MM) for the monthly prompt, '' for a question asked once.
+  TextColumn get subject => text().withDefault(const Constant(''))();
+
+  /// The subject as shown ("Ward Clerk, Sample Trust").
+  TextColumn get subjectLabel => text().withDefault(const Constant(''))();
+  TextColumn get answer => text().withDefault(const Constant(''))();
+
+  /// The follow-ups asked and answered, JSON list of {"ask", "answer"}.
+  TextColumn get followUps => text().withDefault(const Constant('[]'))();
+
+  /// said | estimated | suggested (domain/profile_interview.dart).
+  TextColumn get tag => text().withDefault(const Constant('said'))();
+
+  /// Where a picked or pre-filled answer came from: you | cv | document |
+  /// worklog | question | ai.
+  TextColumn get source => text().withDefault(const Constant('you'))();
+
+  /// What the answer rests on, e.g. `question:ID`, `doc:ID`,
+  /// `worklog:2026-12`; '' for the person's own words.
+  TextColumn get sourceLink => text().withDefault(const Constant(''))();
+
+  /// The three wordings, JSON {"plain", "corporate", "cv", "origin"}.
+  TextColumn get wordings => text().withDefault(const Constant('{}'))();
+
+  /// plain | corporate | cv | '' when none was kept.
+  TextColumn get chosen => text().withDefault(const Constant(''))();
+
+  /// answered | later | skipped
+  TextColumn get status => text().withDefault(const Constant('answered'))();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// One line of evidence kept from a profile interview answer: the wording
+/// the person chose, how sure it is (said, estimated or suggested) and the
+/// answer it rests on. A suggested line reaches no CV or form until the
+/// person confirms it.
+@DataClassName('EvidenceLineRow')
+class CareerEvidenceLines extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_evidence_lines';
+
+  /// The career_interview_answers row it came from.
+  TextColumn get answerId => text()();
+  TextColumn get body => text()();
+
+  /// plain | corporate | cv
+  TextColumn get version => text().withDefault(const Constant('plain'))();
+
+  /// said | estimated | suggested
+  TextColumn get tag => text().withDefault(const Constant('said'))();
+
+  /// led | did | supported | fact: how much of it was the person's own.
+  TextColumn get strength => text().withDefault(const Constant('did'))();
+
+  /// What the line rests on, as on its answer.
+  TextColumn get sourceLink => text().withDefault(const Constant(''))();
+
+  /// False until the person confirms a suggested line is true as written.
+  BoolColumn get confirmed => boolean().withDefault(const Constant(true))();
+
+  /// Where it was used: '' or "profile" once added to the profile.
+  TextColumn get used => text().withDefault(const Constant(''))();
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}

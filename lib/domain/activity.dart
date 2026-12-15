@@ -28,6 +28,7 @@ enum ActivityKind {
   callLogged('Call'),
   updateCheck('Update check'),
   sectionStep('Section step'),
+  profileInterview('Profile interview'),
   other('Other');
 
   const ActivityKind(this.label);

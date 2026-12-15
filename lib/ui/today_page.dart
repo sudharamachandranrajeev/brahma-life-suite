@@ -28,6 +28,7 @@ import 'jobs_page.dart';
 import 'kit/kit.dart';
 import 'look.dart' hide Pace;
 import 'offer_checks.dart';
+import 'profile_interview_page.dart' show InterviewTodayCard;
 import 'today_hero.dart';
 import 'todos.dart';
 import 'vidya_practice_ui.dart' show pendingPractiseProvider;
@@ -524,6 +525,7 @@ class TodayPage extends ConsumerWidget {
               ],
             ),
           ),
+        const InterviewTodayCard(),
         if (dueTodos == 0 && openTodos.isNotEmpty)
           TodoCard(
             openTodos,
