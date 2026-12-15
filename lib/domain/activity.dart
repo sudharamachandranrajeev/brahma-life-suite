@@ -153,7 +153,9 @@ extension ActivityBook on CareerBook {
         null => '',
         String s => s,
         UserFacingError(:final message) => message,
-        _ => '$error',
+        // Other errors can quote what they were working on (a server name,
+        // a subject line, a sender), so only their type is kept.
+        _ => '${error.runtimeType}',
       };
       final e = stripPersonal(raw, personal: personal);
       final day = t.toIso8601String().substring(0, 10);
@@ -212,12 +214,20 @@ String stripPersonal(String text, {List<String> personal = const [], int limit =
   }
   s = s
       .replaceAll(RegExp(r'[\w.+-]+@[\w-]+(\.[\w-]+)+'), '[email]')
+      .replaceAll(RegExp(r'\bfile:/+[^\s]*', caseSensitive: false), '[path]')
       .replaceAllMapped(
         RegExp(r'\b(https?)://([^/\s?#]+)[^\s]*', caseSensitive: false),
         (m) => '${m[1]}://${m[2]!.replaceFirst(RegExp(r'^[^@]*@'), '')}',
       )
+      .replaceAllMapped(RegExp(r'(?<![\w/.])(www\.[^/\s?#]+)[^\s]*', caseSensitive: false), (m) => m[1]!)
+      // File paths, including folders with spaces in their names (a user
+      // folder such as "Sam Sample"): every folder up to its slash, then the
+      // file name.
       .replaceAll(
-        RegExp(r'[A-Za-z]:\\[^\s]*|(?<![\w:])/(?:home|Users|data|storage|mnt|var|tmp)/[^\s]*'),
+        RegExp(
+          r'(?:(?<![\w])[A-Za-z]:[\\/](?!/)|\\\\[^\\/\s]+[\\/]|(?<![\w:/])/(?:home|Users|data|storage|mnt|var|tmp)/)'
+          r'(?:[^\\/\r\n"<>|]*[\\/])*[^\s"<>|]*',
+        ),
         '[path]',
       )
       .replaceAllMapped(

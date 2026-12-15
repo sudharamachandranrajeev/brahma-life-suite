@@ -121,7 +121,14 @@ class MailService {
           'mail',
           'Mail check failed',
           e,
-          personal: [a.address, a.name, a.address.split('@').first],
+          personal: [
+            a.address,
+            a.name,
+            a.address.split('@').first,
+            a.address.split('@').last,
+            a.imapHost,
+            a.smtpHost,
+          ],
         );
       }
     }

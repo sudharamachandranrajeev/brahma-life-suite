@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, che
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/activity.dart';
 import 'package:udyoga/domain/book.dart';
+import 'package:udyoga/domain/mail.dart' show MailException;
 import 'package:udyoga/domain/todos.dart';
 
 import 'support.dart';
@@ -119,7 +120,8 @@ void main() {
       final out = stripPersonal(
         'Sam Sample <sam.sample@example.com> could not apply for Care Assistant at Sample Trust: '
         'GET https://jobs.example/apply?ref=123&name=Sam failed (HTTP 403). Saved to '
-        r'C:\Users\Sam\Documents\cv.pdf and /home/sam/cv.pdf. Call 07700 900123.',
+        r'C:\Users\Sam Sample2\Documents\cv.pdf and C:/Users/Sam/cv.pdf and \\nas\sam\cv.pdf and '
+        'file:///home/sam/cv.pdf and /home/sam/cv.pdf. See www.jobs.example/apply?who=sam. Call 07700 900123.',
         personal: ['Sam Sample', 'Care Assistant', 'Sample Trust'],
       );
       for (final leak in [
@@ -133,6 +135,10 @@ void main() {
         '/apply',
         r'Users\Sam',
         '/home/sam',
+        'Sample2',
+        'Users/Sam',
+        r'nas\sam',
+        'who=sam',
         '07700',
         '900123',
       ]) {
@@ -140,7 +146,19 @@ void main() {
       }
       expect(out, contains('https://jobs.example'), reason: 'the site stays, for the developer');
       expect(out, contains('HTTP 403'), reason: 'short technical facts stay');
+      expect(out, contains('www.jobs.example'), reason: 'the site stays');
       expect(stripPersonal('x' * 500).length, 300);
+    });
+
+    test('a message written for the user is kept, with the mail server taken out', () async {
+      await book.reportProblem(
+        'mail',
+        'Mail check failed',
+        const MailException('Could not reach imap.mail.example for alex@example.org'),
+        personal: ['alex@example.org', 'imap.mail.example'],
+        now: DateTime.utc(2026, 12, 15, 8),
+      );
+      expect((await book.problemReports()).single.error, 'Could not reach [removed] for [removed]');
     });
 
     test('a report keeps kind, version, platform, time and a short error, and counts repeats', () async {
@@ -159,7 +177,11 @@ void main() {
       final r = (await book.problemReports()).single;
       expect(r.kind, 'mail');
       expect(r.what, 'Mail check failed');
-      expect(r.error, 'Login failed for [removed] on imap.mail.example');
+      expect(
+        r.error,
+        'MailFailure',
+        reason: 'an unknown error keeps only its type: its text can quote personal details',
+      );
       expect((r.version, r.platform, r.times), ('0.12.0-beta.1', 'windows', 2));
       expect(r.at, '2026-12-15T08:01:00.000Z');
 
