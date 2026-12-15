@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/app/page_tools.dart' show recipesProvider;
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/ats.dart';
 import 'package:udyoga/domain/employers.dart';
@@ -89,6 +91,12 @@ void main() {
     await h.run();
     await openPage(h, tester);
     await h.settle();
+    // The recipes are read from disk: More lists Fill a text box once they are.
+    final scope = ProviderScope.containerOf(tester.element(find.byType(SitePage)));
+    for (var i = 0; i < 20 && !scope.read(recipesProvider).hasValue; i++) {
+      await h.settle();
+    }
+    expect(scope.read(recipesProvider).value?.recipes, isNotEmpty);
     await h.tap(find.byKey(const ValueKey('site.more')));
     await h.tapText('Fill a text box');
     await tester.enterText(find.byType(TextField).last, 'Hello Sam, a short note.');

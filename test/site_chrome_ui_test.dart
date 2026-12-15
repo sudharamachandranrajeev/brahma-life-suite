@@ -12,6 +12,7 @@ import 'package:udyoga/domain/activity.dart';
 import 'package:udyoga/domain/book.dart';
 import 'package:udyoga/domain/question_inventory.dart';
 import 'package:udyoga/domain/research_mode.dart';
+import 'package:udyoga/ui/applications_page.dart' show ApplicationPage;
 import 'package:udyoga/ui/job_page.dart';
 import 'package:udyoga/ui/site_browser.dart';
 import 'package:udyoga/ui/site_page.dart';
@@ -257,9 +258,154 @@ void main() {
     expect(apps.single.stage, 'applied');
   });
 
-  test('a fresh site state has nothing to go back to', () {
+  testWidgets('a double press on Apply for this job opens one site page', (tester) async {
+    final h = AppHarness(tester)..desktop();
+    late String id;
+    await h.open(seed: (b) async => id = await seedJob(b));
+    await h.run(home: JobPage(id));
+    await tester.tap(find.text('Apply for this job'));
+    await tester.tap(find.text('Apply for this job'));
+    await h.settle();
+    expect(h.browser.opened, [jobUrl]);
+    expect(find.byType(SitePage), findsOneWidget);
+    expect(find.byType(ApplicationPage, skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a job whose address is not a web page is refused, not opened inside Udyoga', (tester) async {
+    final h = AppHarness(tester)..desktop();
+    late String id;
+    await h.open(
+      seed: (b) async {
+        id = await seedJob(b);
+        await b.db.customStatement("UPDATE job_listings SET url = 'file:///C:/jobs/advert.html'");
+      },
+    );
+    await h.run(home: JobPage(id));
+    await h.tapText('Apply for this job');
+    await h.settle();
+    expect(h.browser.opened, isEmpty);
+    expect(find.textContaining('Udyoga opens only web addresses'), findsOneWidget);
+    // The empty site page closes, leaving the application.
+    expect(find.byType(SitePage), findsNothing);
+    expect(find.byType(ApplicationPage), findsOneWidget);
+  });
+
+  testWidgets('a page closed while it is still opening is freed and nothing is noted', (tester) async {
+    final h = AppHarness(tester)..desktop();
+    late String appId;
+    await h.open(seed: (b) async => appId = await b.applyFor(await b.job(await seedJob(b)), today: today()));
+    await h.run();
+    await openPage(tester);
+    await h.settle();
+    // A second page, slow to start, closed before it has.
+    h.browser.gate = Completer<void>();
+    await h.tap(find.byKey(const ValueKey('tabs.new')));
+    await tester.enterText(find.byKey(const ValueKey('tabs.address')), 'jobs.example.org/2');
+    await h.tapText('Open');
+    await h.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('tabs.tab.1')),
+        matching: find.byTooltip('Close this page'),
+      ),
+    );
+    expect(h.browser.closed, 1);
+    h.browser.gate!.complete();
+    await h.settle();
+    expect(h.browser.closed, 2);
+    expect(find.byKey(const ValueKey('tabs.tab.1')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // The only page, for an application, closed while it starts: the site
+    // page goes and no "Opened the job site" step is noted.
+    await tester.pageBack();
+    await h.settle();
+    h.browser.gate = Completer<void>();
+    await openPage(tester, applicationId: appId);
+    await h.settle();
+    await h.tap(find.byTooltip('Close this page'));
+    h.browser.gate!.complete();
+    await h.settle();
+    expect(find.byType(SitePage), findsNothing);
+    late List<ActivityStep> steps;
+    await tester.runAsync(() async => steps = await h.book.activity(kind: ActivityKind.openPage));
+    expect(steps, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a page behind another tab is paused, and resumed when shown', (tester) async {
+    final h = AppHarness(tester)..desktop();
+    await h.open();
+    await h.run();
+    await openPage(tester);
+    await h.settle();
+    await h.tap(find.byKey(const ValueKey('tabs.new')));
+    await tester.enterText(find.byKey(const ValueKey('tabs.address')), 'jobs.example.org/2');
+    await h.tapText('Open');
+    expect((h.browser.suspends, h.browser.resumes), (1, 0));
+    await h.tap(find.byKey(const ValueKey('tabs.tab.0')));
+    expect((h.browser.suspends, h.browser.resumes), (2, 1));
+    // Closing the page on show brings the one behind it back.
+    await h.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('tabs.tab.0')),
+        matching: find.byTooltip('Close this page'),
+      ),
+    );
+    expect((h.browser.suspends, h.browser.resumes), (2, 2));
+  });
+
+  testWidgets('the lock shows only what the web view says about the connection', (tester) async {
+    final h = AppHarness(tester)..desktop();
+    await h.open();
+    await h.run();
+    await openPage(tester);
+    await h.settle();
+    expect(find.byTooltip('The address of this page'), findsOneWidget);
+    h.browser.siteState.value = h.browser.siteState.value.copyWith(secure: true);
+    await tester.pump();
+    expect(find.byTooltip('The connection to this site is secure'), findsOneWidget);
+    h.browser.siteState.value = h.browser.siteState.value.copyWith(secure: false);
+    await tester.pump();
+    expect(find.byTooltip('The connection to this site is not secure'), findsOneWidget);
+  });
+
+  testWidgets('on a phone the panel makes way for the keyboard and for a short window', (tester) async {
+    final h = AppHarness(tester)..phone();
+    await h.open();
+    await h.run();
+    await openPage(tester);
+    await h.settle();
+    final panel = find.byKey(const ValueKey('site.panel'));
+    expect(panel, findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    expect(panel, findsNothing);
+    expect(find.byKey(const ValueKey('fake.page')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pump();
+    expect(panel, findsOneWidget);
+
+    // A short window (a phone on its side): the page keeps the space.
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    expect(panel, findsNothing);
+    expect(find.byKey(const ValueKey('fake.page')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a fresh site state has nothing to go back to and no word on security', () {
     const s = SiteState();
-    expect((s.url, s.loading, s.canGoBack, s.canGoForward), ('', false, false, false));
+    expect((s.url, s.loading, s.canGoBack, s.canGoForward, s.secure), ('', false, false, false, null));
     expect(s.copyWith(canGoBack: true).canGoBack, isTrue);
+  });
+
+  test('the web view security report reads as secure only when it says so', () {
+    expect(securityFrom('{"securityState":"secure","explanations":[]}'), isTrue);
+    expect(securityFrom('{"securityState":"insecure"}'), isFalse);
+    expect(securityFrom('{"securityState":"neutral"}'), isFalse);
+    expect(securityFrom('not json'), isNull);
+    expect(securityFrom('{}'), isNull);
   });
 }

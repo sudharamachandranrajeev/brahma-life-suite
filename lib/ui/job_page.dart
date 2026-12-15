@@ -47,6 +47,11 @@ const _severity = {
   'minor': ('Minor gap', Status.warning),
 };
 
+/// Jobs whose application is starting ("Apply for this job" or "Already
+/// applied?" pressed and not yet done), so a double press opens one set of
+/// pages.
+final _starting = <String>{};
+
 /// Notes that the job page was opened, once a day, for the archive's
 /// "viewed only" (domain/expiry.dart).
 class _NoteView extends ConsumerStatefulWidget {
@@ -424,18 +429,24 @@ class JobPage extends ConsumerWidget {
   /// notices the confirmation page and asks "Application sent?". Closing
   /// the site lands on the application.
   Future<void> _apply(BuildContext context, WidgetRef ref, Job j) async {
-    final appId = await ref.mutate((s) => s.book.applyFor(j, today: today()));
-    if (!context.mounted) return;
-    final nav = Navigator.of(context);
-    unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
-    if (j.url.isEmpty) {
-      showMessage(
-        context,
-        'This job has no web address. Your answers are on the application, ready to copy.',
-      );
-      return;
+    // A second press while the first is still starting opens nothing more.
+    if (!_starting.add(j.id)) return;
+    try {
+      final appId = await ref.mutate((s) => s.book.applyFor(j, today: today()));
+      if (!context.mounted) return;
+      final nav = Navigator.of(context);
+      unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
+      if (j.url.isEmpty) {
+        showMessage(
+          context,
+          'This job has no web address. Your answers are on the application, ready to copy.',
+        );
+        return;
+      }
+      unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+    } finally {
+      _starting.remove(j.id);
     }
-    unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
   }
 
   /// "Already applied?": the application was sent, or started, outside
@@ -465,15 +476,19 @@ class JobPage extends ConsumerWidget {
         ],
       ),
     );
-    if (sent == null || !context.mounted) return;
-    final appId = await ref.mutate((s) => s.book.applyFor(j, today: today(), sent: sent));
-    if (!context.mounted) return;
-    final nav = Navigator.of(context);
-    unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
-    // Preparing: the site opens in Udyoga with the answers beside it, and
-    // closing it lands on the application.
-    if (j.url.isNotEmpty && !sent) {
-      unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+    if (sent == null || !context.mounted || !_starting.add(j.id)) return;
+    try {
+      final appId = await ref.mutate((s) => s.book.applyFor(j, today: today(), sent: sent));
+      if (!context.mounted) return;
+      final nav = Navigator.of(context);
+      unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
+      // Preparing: the site opens in Udyoga with the answers beside it, and
+      // closing it lands on the application.
+      if (j.url.isNotEmpty && !sent) {
+        unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+      }
+    } finally {
+      _starting.remove(j.id);
     }
   }
 

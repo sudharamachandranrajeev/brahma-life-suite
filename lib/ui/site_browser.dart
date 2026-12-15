@@ -26,19 +26,93 @@ class SiteState {
     this.loading = false,
     this.canGoBack = false,
     this.canGoForward = false,
+    this.secure,
   });
+
+  /// '' until the web view reports where it is.
   final String url, title;
   final bool loading, canGoBack, canGoForward;
 
-  SiteState copyWith({String? url, String? title, bool? loading, bool? canGoBack, bool? canGoForward}) =>
-      SiteState(
-        url: url ?? this.url,
-        title: title ?? this.title,
-        loading: loading ?? this.loading,
-        canGoBack: canGoBack ?? this.canGoBack,
-        canGoForward: canGoForward ?? this.canGoForward,
-      );
+  /// Whether the web view says the connection is secure (a valid
+  /// certificate, nothing loaded over plain http); null when it has not
+  /// said.
+  final bool? secure;
+
+  SiteState copyWith({
+    String? url,
+    String? title,
+    bool? loading,
+    bool? canGoBack,
+    bool? canGoForward,
+    bool? secure,
+  }) => SiteState(
+    url: url ?? this.url,
+    title: title ?? this.title,
+    loading: loading ?? this.loading,
+    canGoBack: canGoBack ?? this.canGoBack,
+    canGoForward: canGoForward ?? this.canGoForward,
+    secure: secure ?? this.secure,
+  );
 }
+
+/// WebView2's security report (DevTools "Security.securityStateChanged",
+/// as JSON): true for "secure", false for any other state it names, null
+/// when it cannot be read.
+bool? securityFrom(Object? json) {
+  try {
+    final v = json is String ? jsonDecode(json) : json;
+    final state = v is Map ? v['securityState'] : null;
+    return state is String ? state == 'secure' : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Run in every page before the page's own scripts (Windows): a link or
+/// script that would open a new window opens its http or https address in
+/// this tab instead, as a click in the same tab would. Other addresses
+/// (javascript:, data:, file:, app links) stay refused, as new windows are.
+/// Udyoga reads nothing back from it.
+const sameTabScript = r'''
+(function () {
+  function web(raw) {
+    try {
+      var u = new URL(String(raw), document.baseURI);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+    } catch (e) {
+      return '';
+    }
+  }
+  function go(u) {
+    try { window.top.location.href = u; } catch (e) { window.location.href = u; }
+  }
+  function newWindow(a, e) {
+    var t = (a.getAttribute('target') || '').toLowerCase();
+    return (t !== '' && t !== '_self' && t !== '_parent' && t !== '_top') ||
+      e.ctrlKey || e.shiftKey || e.metaKey || e.button === 1;
+  }
+  function onClick(e) {
+    if (e.button !== (e.type === 'auxclick' ? 1 : 0)) return;
+    if (e.defaultPrevented || !e.target || !e.target.closest) return;
+    var a = e.target.closest('a[href], area[href]');
+    if (!a || !newWindow(a, e)) return;
+    e.preventDefault();
+    var u = web(a.href);
+    if (u) go(u);
+  }
+  window.addEventListener('click', onClick);
+  window.addEventListener('auxclick', onClick);
+  window.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f && f.target && !/^_(self|parent|top)$/i.test(f.target)) f.target = '_self';
+  }, true);
+  window.open = function (raw) {
+    var u = raw === undefined || raw === null || raw === '' ? '' : web(raw);
+    if (u) go(u);
+    return null;
+  };
+})();
+''';
 
 /// An employer's or job board's site opened inside Udyoga, so the candidate
 /// applies there (signing in and pressing submit themselves) while Udyoga
@@ -81,6 +155,12 @@ abstract class SiteBrowser {
   /// Brings this page to the front: its own window on Linux. Nothing to do
   /// where the page is inside Udyoga.
   Future<void> focus();
+
+  /// Pauses a page that is out of sight (a tab behind another) so it stops
+  /// drawing and running, and brings it back. Nothing to do where the
+  /// system already does this (Android) or pages have windows (Linux).
+  Future<void> suspend();
+  Future<void> resume();
 
   /// The page's address, title, loading and history as the web view
   /// reports them, for Udyoga's own address bar; null when the page is in
@@ -194,6 +274,12 @@ class _DesktopSiteBrowser implements SiteBrowser {
   Future<void> reload() async => _view?.reload();
 
   @override
+  Future<void> suspend() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
   Future<Widget?> open(String url, {required String title}) async {
     if (_view != null) {
       _url = url;
@@ -298,6 +384,9 @@ class _WindowsSiteBrowser implements SiteBrowser {
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _state = ValueNotifier(const SiteState());
 
+  /// Set by [close]; an [open] still starting up stops and frees its view.
+  var _closed = false;
+
   @override
   void Function()? onClosed;
 
@@ -308,9 +397,9 @@ class _WindowsSiteBrowser implements SiteBrowser {
   Future<Widget?> open(String url, {required String title}) async {
     final existing = _controller;
     if (existing != null) {
-      _state.value = _state.value.copyWith(url: url, loading: true);
+      _state.value = _state.value.copyWith(loading: true);
       await existing.loadUrl(url);
-      return _view;
+      return _closed ? null : _view;
     }
     final environment = _environment ??= _startEnvironment();
     try {
@@ -320,12 +409,18 @@ class _WindowsSiteBrowser implements SiteBrowser {
       _environment = null;
       rethrow;
     }
+    if (_closed) return null;
     final c = win.WebviewController();
     await c.initialize();
+    if (_closed) {
+      await c.dispose().catchError((_) {});
+      return null;
+    }
     _controller = c;
-    _state.value = SiteState(url: url, title: title, loading: true);
+    _state.value = SiteState(title: title, loading: true);
     // The view's own record of where it is (WebView2's navigation events),
-    // trusted over what a page's script says.
+    // trusted over what a page's script says. Every stream the view sends
+    // is listened to, so none of them keeps its events waiting in memory.
     _subscriptions.addAll([
       c.url.listen((u) => _state.value = _state.value.copyWith(url: u)),
       c.title.listen((t) => _state.value = _state.value.copyWith(title: t)),
@@ -335,10 +430,24 @@ class _WindowsSiteBrowser implements SiteBrowser {
       c.historyChanged.listen(
         (h) => _state.value = _state.value.copyWith(canGoBack: h.canGoBack, canGoForward: h.canGoForward),
       ),
+      c.securityStateChanged.listen((j) => _state.value = _state.value.copyWith(secure: securityFrom(j))),
+      c.onLoadError.listen((_) => _state.value = _state.value.copyWith(loading: false)),
+      // Udyoga takes no messages from pages.
+      c.webMessage.listen((_) {}, onError: (_) {}),
     ]);
-    // Links that open a new window stay in this tab.
-    await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.sameWindow);
-    await c.loadUrl(url);
+    try {
+      // New windows are refused; [sameTabScript] opens their web
+      // addresses in this tab instead.
+      await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
+      await c.addScriptToExecuteOnDocumentCreated(sameTabScript);
+      if (_closed) return null;
+      await c.loadUrl(url);
+    } on Object {
+      // Closed while it started: the view is already freed.
+      if (_closed) return null;
+      rethrow;
+    }
+    if (_closed) return null;
     return _view = win.Webview(c);
   }
 
@@ -348,8 +457,12 @@ class _WindowsSiteBrowser implements SiteBrowser {
   Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) =>
       _run(fillFormScript(items, origin: origin));
 
+  /// Null until the view has reported an address of its own.
   @override
-  Future<String?> currentUrl() async => _controller == null ? null : _state.value.url;
+  Future<String?> currentUrl() async {
+    final url = _state.value.url;
+    return _controller == null || url.isEmpty ? null : url;
+  }
 
   @override
   Future<Object?> read(String script) => _run(script);
@@ -365,6 +478,12 @@ class _WindowsSiteBrowser implements SiteBrowser {
 
   @override
   Future<void> reload() async => _controller?.reload();
+
+  @override
+  Future<void> suspend() async => _controller?.suspend().catchError((_) {});
+
+  @override
+  Future<void> resume() async => _controller?.resume().catchError((_) {});
 
   @override
   Future<({String url, String title, String text})?> page() async {
@@ -389,6 +508,7 @@ class _WindowsSiteBrowser implements SiteBrowser {
 
   @override
   Future<void> close() async {
+    _closed = true;
     final c = _controller;
     _controller = null;
     _view = null;
@@ -434,6 +554,12 @@ class _AndroidSiteBrowser implements SiteBrowser {
 
   @override
   Future<void> reload() async => _controller?.reload();
+
+  @override
+  Future<void> suspend() async {}
+
+  @override
+  Future<void> resume() async {}
 
   @override
   Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) async =>

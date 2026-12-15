@@ -101,6 +101,10 @@ class _SitePageState extends ConsumerState<SitePage> {
   final _tabs = <_Tab>[];
   var _active = 0;
   var _panel = true;
+
+  /// The person has shown or hidden the panel on this visit, so the stored
+  /// choice, read after the page opens, does not undo it.
+  var _panelTouched = false;
   var _noBrowser = false;
   Timer? _looker;
   var _looking = false;
@@ -115,7 +119,7 @@ class _SitePageState extends ConsumerState<SitePage> {
       (_) => _openTab(widget.url, widget.title, applicationId: widget.applicationId, resume: true),
     );
     ref.read(sessionProvider).db.localSetting(sitePanelKey).then((v) {
-      if (mounted && v == 'closed') setState(() => _panel = false);
+      if (mounted && !_panelTouched && v == 'closed') setState(() => _panel = false);
     }, onError: (_) {});
   }
 
@@ -137,12 +141,23 @@ class _SitePageState extends ConsumerState<SitePage> {
   }
 
   Future<void> _togglePanel() async {
-    setState(() => _panel = !_panel);
+    setState(() {
+      _panel = !_panel;
+      _panelTouched = true;
+    });
     await ref.read(sessionProvider).db.setLocalSetting(sitePanelKey, _panel ? 'open' : 'closed');
   }
 
   Future<void> _openTab(String url, String title, {String? applicationId, bool resume = false}) async {
     if (url.isEmpty) return;
+    // Only http and https open inside Udyoga; anything else goes to the
+    // system's link check, which refuses what is not a web address. With
+    // no page open, the empty page closes.
+    if (safeWebUrl(url).isEmpty) {
+      await openLink(context, url);
+      if (mounted && _tabs.isEmpty) await Navigator.of(context).maybePop();
+      return;
+    }
     if (_tabs.length >= maxTabs) {
       return showMessage(
         context,
@@ -158,7 +173,7 @@ class _SitePageState extends ConsumerState<SitePage> {
     var address = url;
     if (resume && applicationId != null) {
       final last = await ref.read(sessionProvider).db.localSetting(applicationPageKey(applicationId)) ?? '';
-      if (last.startsWith('http')) address = last;
+      if (safeWebUrl(last).isNotEmpty) address = last;
     }
     final tab = _Tab(b, url: address, title: title, applicationId: applicationId);
     b.onClosed = () {
@@ -169,13 +184,20 @@ class _SitePageState extends ConsumerState<SitePage> {
     };
     b.state?.addListener(tab.onState!);
     if (!mounted) return;
+    final before = _tab;
     setState(() {
       _tabs.add(tab);
       _active = _tabs.length - 1;
     });
+    unawaited(before?.browser.suspend());
     try {
       final w = await b.open(address, title: title);
-      if (!mounted) return;
+      if (!mounted || !_tabs.contains(tab)) {
+        // Closed while it opened: free it, and note nothing.
+        unawaited(b.close());
+        return;
+      }
+      if (_tab != tab) unawaited(b.suspend());
       setState(() {
         tab.embedded = w;
         tab.opened = true;
@@ -195,7 +217,7 @@ class _SitePageState extends ConsumerState<SitePage> {
     } on Object catch (e) {
       // No web view on this device (Linux needs WebKitGTK 4.1): the system
       // browser still works, without page copies.
-      if (!mounted) return;
+      if (!mounted || !_tabs.contains(tab)) return;
       _forget(tab);
       setState(() {
         _tabs.remove(tab);
@@ -209,9 +231,10 @@ class _SitePageState extends ConsumerState<SitePage> {
     }
   }
 
-  /// Closes [t] and frees its web view: off the screen first, so nothing
-  /// draws a view that is gone.
+  /// Closes [t] and frees its web view: off the screen first (a frame
+  /// drawn without it), so nothing draws a view that is gone.
   Future<void> _closeTab(_Tab t) async {
+    if (!_tabs.contains(t)) return;
     _forget(t);
     if (mounted) {
       setState(() {
@@ -219,14 +242,24 @@ class _SitePageState extends ConsumerState<SitePage> {
         _tabs.remove(t);
         if (_active >= i && _active > 0) _active--;
       });
+      await WidgetsBinding.instance.endOfFrame;
     }
     await t.browser.close();
-    if (_tabs.isEmpty && mounted) Navigator.of(context).maybePop();
+    if (!mounted) return;
+    if (_tabs.isEmpty) {
+      await Navigator.of(context).maybePop();
+    } else {
+      await _tab?.browser.resume();
+    }
   }
 
   Future<void> _switchTo(int i) async {
+    final before = _tab;
     setState(() => _active = i);
-    await _tabs[i].browser.focus();
+    final now = _tabs[i];
+    if (before != null && before != now) await before.browser.suspend();
+    await now.browser.resume();
+    await now.browser.focus();
   }
 
   Future<void> _newTab() async {
@@ -705,8 +738,10 @@ class _SitePageState extends ConsumerState<SitePage> {
   Widget _addressBar(_Tab t) {
     final scheme = Theme.of(context).colorScheme;
     final s = t.browser.state?.value;
-    final url = _address(t);
-    final secure = url.startsWith('https://');
+    // Only the address the web view reports (empty until it has), so the
+    // bar never shows where a page was asked for rather than where it is.
+    final url = s == null ? t.url : s.url;
+    final secure = s?.secure;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -746,12 +781,23 @@ class _SitePageState extends ConsumerState<SitePage> {
                   ),
                   child: Row(
                     children: [
+                      // The web view's own verdict on the connection
+                      // (Windows); a plain globe where it gives none.
                       Tooltip(
-                        message: secure ? 'A secure (https) address' : 'Not a secure (https) address',
+                        message: switch (secure) {
+                          true => 'The connection to this site is secure',
+                          false => 'The connection to this site is not secure',
+                          null => 'The address of this page',
+                        },
                         child: Icon(
-                          secure ? Icons.lock_outline : Icons.public,
+                          switch (secure) {
+                            true => Icons.lock_outline,
+                            false => Icons.no_encryption_outlined,
+                            null => Icons.public,
+                          },
+                          key: const ValueKey('site.security'),
                           size: 18,
-                          color: scheme.onSurfaceVariant,
+                          color: secure == false ? scheme.error : scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -989,44 +1035,48 @@ class _SitePageState extends ConsumerState<SitePage> {
     );
     return Scaffold(
       appBar: AppBar(title: Text(t?.title ?? widget.title, overflow: TextOverflow.ellipsis)),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final beside = box.maxWidth >= sidePanelBesideFrom;
-          final page = _pageArea();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!_noBrowser) _tabStrip(),
-              if (t != null && !_noBrowser) _addressBar(t),
-              _toolbar(t, opened: opened, social: social, company: company),
-              const Divider(height: 1),
-              ?researchNote,
-              Expanded(
-                child: beside
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: page),
-                          if (_panel) ...[
-                            const VerticalDivider(width: 1),
-                            SizedBox(width: 380, child: panel),
-                          ],
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: page),
-                          if (_panel) ...[
-                            const Divider(height: 1),
-                            SizedBox(height: box.maxHeight * 0.4, child: panel),
-                          ],
-                        ],
-                      ),
-              ),
-            ],
-          );
-        },
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_noBrowser) _tabStrip(),
+          if (t != null && !_noBrowser) _addressBar(t),
+          _toolbar(t, opened: opened, social: social, company: company),
+          const Divider(height: 1),
+          ?researchNote,
+          // Measured here, below the bars, so the panel's share is of the
+          // space the page and panel really have.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final page = _pageArea();
+                if (box.maxWidth >= sidePanelBesideFrom) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: page),
+                      if (_panel) ...[const VerticalDivider(width: 1), SizedBox(width: 380, child: panel)],
+                    ],
+                  );
+                }
+                // A phone: the panel below the page, out of the way while
+                // the keyboard is up (typing into the page) or the space is
+                // too short for both.
+                final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+                final below = _panel && !keyboard && box.maxHeight >= 320;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: page),
+                    if (below) ...[
+                      const Divider(height: 1),
+                      SizedBox(height: box.maxHeight * 0.4, child: panel),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -147,7 +148,10 @@ class FakeSiteBrowser implements SiteBrowser {
 
   /// What the address bar shows; set by [open], changed by tests.
   final siteState = ValueNotifier(const SiteState());
-  var backs = 0, forwards = 0, reloads = 0;
+  var backs = 0, forwards = 0, reloads = 0, suspends = 0, resumes = 0;
+
+  /// When set, [open] waits for it, as a slow web view start-up does.
+  Completer<void>? gate;
 
   @override
   ValueListenable<SiteState>? get state => embed ? siteState : null;
@@ -162,7 +166,14 @@ class FakeSiteBrowser implements SiteBrowser {
   Future<void> reload() async => reloads++;
 
   @override
+  Future<void> suspend() async => suspends++;
+
+  @override
+  Future<void> resume() async => resumes++;
+
+  @override
   Future<Widget?> open(String url, {required String title}) async {
+    await gate?.future;
     opened.add(url);
     siteState.value = siteState.value.copyWith(url: url, title: title);
     return embed ? const SizedBox.expand(key: ValueKey('fake.page')) : null;
