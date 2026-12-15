@@ -1,12 +1,7 @@
 # Changelog
 
-## 0.12.0-beta.5 (2026-12-15)
+## 0.12.0-beta.6 (2026-12-15)
 
-- **Apply for this job** now opens the job's own site inside the Udyoga window, with your application beside it. The application starts as Preparing. When the site shows its confirmation page, Udyoga asks **Application sent?** as before. Sent it or started it somewhere else? Press **Already applied?** on the job page for the old two choices.
-- On Windows the site is part of the Udyoga window, not a separate window. Sign-ins you made in the old windows still work: they are kept in the same place in Udyoga's data folder. Links that would open a new window open in the same tab. Tabs you are not looking at pause, so they use less power. On Linux each page still opens in its own window, with a short note in Udyoga. On Android the page was already inside Udyoga; it now gets the same address bar, buttons and side panel.
-- Udyoga's browser has new buttons: tabs, back, forward and reload, the page's real address (read only, with a copy button), a padlock when Windows says the connection is secure, and a loading bar. The tools have names: **Save job**, **Fill from my answers**, **Make a section**, **Answers**, **Open in my browser** and **Report a problem**. Less used ones (**Read this page**, **Fill a text box**, **Add to employer brief**) are under **More**. Every button shows a tip when you point at it.
-- A side panel beside the page shows the job, its closing date and where your application stands (change it there), your approved answers with a copy button each, your sections for the application, and your details to copy. **I have submitted it** is at the top. Hide it with its cross or **Answers**; this device remembers. On a narrow window or a phone the panel sits below the page, and steps aside while the keyboard is up or the window is too short for both.
-- **Report a problem** notes what went wrong with a page for a fix: which kind of problem only, never the address, the page or your details.
 - **Didn't apply** (on each job, beside **Save** and **Not for me**): one tap marks it and takes it off your lists. Then, if you like, say why: pick any reasons that fit (Not seen, Not now, The job, Can't apply, The employer, or Something else) and add a note. Press **Skip** to leave it at that. **Not for me** now offers the same reasons, and still works in one tap.
 - **Will apply later** asks which day to remind you (two days before the job closes, or tomorrow) and adds a to-do to apply. The job stays on your saved list. It is not offered for a job that has closed.
 - **Why you didn't apply** on the job's page shows your reasons and note, with **Edit** and **Remove**. **Restore** brings a job back to your saved list and removes its reasons. Deleting a job deletes its reasons too.
@@ -15,6 +10,14 @@
 - **Log what happened** on an application has four new choices: **Viewed**, **Shortlisted for myself**, **Started the form** and **Gave up on the form**. **Gave up on the form** asks why (the Can't apply reasons) and for an optional note. The application's page shows them, with **Edit** and **Remove**, and deleting the application deletes them. These four steps are your own: Udyoga leaves them out when it drafts a message to the employer.
 - Each marking adds a step to the Journal with the reason codes only, never your note. Your reasons are kept with your jobs and synced to your other devices like the rest of your job data. Udyoga does not use them yet: in a later version it will learn your patterns from them on this device to improve its suggestions.
 - Database schema 26 (reasons for not applying, synced).
+
+## 0.12.0-beta.5 (2026-12-15)
+
+- **Apply for this job** now opens the job's own site inside the Udyoga window, with your application beside it. The application starts as Preparing. When the site shows its confirmation page, Udyoga asks **Application sent?** as before. Sent it or started it somewhere else? Press **Already applied?** on the job page for the old two choices.
+- On Windows the site is part of the Udyoga window, not a separate window. Sign-ins you made in the old windows still work: they are kept in the same place in Udyoga's data folder. Links that would open a new window open in the same tab. Tabs you are not looking at pause, so they use less power. On Linux each page still opens in its own window, with a short note in Udyoga. On Android the page was already inside Udyoga; it now gets the same address bar, buttons and side panel.
+- Udyoga's browser has new buttons: tabs, back, forward and reload, the page's real address (read only, with a copy button), a padlock when Windows says the connection is secure, and a loading bar. The tools have names: **Save job**, **Fill from my answers**, **Make a section**, **Answers**, **Open in my browser** and **Report a problem**. Less used ones (**Read this page**, **Fill a text box**, **Add to employer brief**) are under **More**. Every button shows a tip when you point at it.
+- A side panel beside the page shows the job, its closing date and where your application stands (change it there), your approved answers with a copy button each, your sections for the application, and your details to copy. **I have submitted it** is at the top. Hide it with its cross or **Answers**; this device remembers. On a narrow window or a phone the panel sits below the page, and steps aside while the keyboard is up or the window is too short for both.
+- **Report a problem** notes what went wrong with a page for a fix: which kind of problem only, never the address, the page or your details.
 
 ## 0.12.0-beta.4 (2026-12-15)
 
