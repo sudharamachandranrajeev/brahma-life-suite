@@ -72,6 +72,8 @@ flutter:
     # UK sponsorship rules per SOC code, made by tool/gen_sponsor_rules.dart
     # from tool/data/uk_sponsor_rules.yaml.
     - assets/rules/uk_sponsor_rules.json
+    # The profile interview question library and its help.
+    - assets/interview/questions.json
     # Census ethnic group counts for the opt-in area profile (England and
     # Wales, Scotland, Northern Ireland; Open Government Licence v3.0), made
     # by tool/gen_area_census.dart.

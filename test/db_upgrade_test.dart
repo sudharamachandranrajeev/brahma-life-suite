@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 24;
+const latest = 25;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -49,6 +49,7 @@ const latest = 24;
       db.careerEmployerNotes.actualTableName,
     ],
     24: [db.careerSections.actualTableName, db.careerSectionItems.actualTableName],
+    25: [db.careerInterviewAnswers.actualTableName, db.careerEvidenceLines.actualTableName],
   },
   columns: {
     4: {
@@ -350,6 +351,34 @@ void main() {
       indexes.map((r) => r.data['name']),
       containsAll(['career_sections_application', 'career_section_items_section']),
     );
+    await db.close();
+  });
+
+  test('a database from version 24 gains an empty profile interview, synced', () async {
+    final file = File('${dir.path}/interview.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in ['career_interview_answers', 'career_evidence_lines']) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO career_questions (id, topic, question, asked) VALUES ('q1', 'Start date', 'When did you start?', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 24');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.careerQuestions).getSingle()).question, 'When did you start?');
+    expect(await db.select(db.careerInterviewAnswers).get(), isEmpty);
+    expect(await db.select(db.careerEvidenceLines).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_interview_answers', 'career_evidence_lines']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN "
+          "('career_interview_answers_question', 'career_evidence_lines_answer')",
+        )
+        .get();
+    expect(indexes.length, 2);
     await db.close();
   });
 

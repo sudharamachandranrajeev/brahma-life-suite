@@ -15,6 +15,7 @@ import 'json.dart';
 import 'occupations.dart';
 import 'page_reader.dart';
 import 'profile.dart';
+import 'profile_interview.dart';
 import 'resume.dart';
 import 'role_insight.dart';
 import 'schema.dart';
@@ -870,6 +871,100 @@ Then the overall score, what was strong, what to improve (most important first; 
       maxTokens: 8000,
     );
     return CheckInDigest.fromJson(r.data);
+  }
+
+  static const _interviewRules =
+      'You are helping the candidate put their own experience into words for UK public-sector applications. '
+      'Use only what the candidate said. Never add a figure, a result, a title, a date, a tool or a duty they '
+      'did not state. Never make their part sound bigger: use "led" or "managed" only if they said so, and keep '
+      '"helped" or "supported" where they used them. Never call an overseas qualification UK-equivalent, never '
+      'describe their right to work, and never label the person. Plain UK English, honest and calm, no hype.';
+
+  /// The job an interview answer is about, the only part of the profile
+  /// the interview sends.
+  static String _interviewJob(String jobTitle, String employer) {
+    final job = [jobTitle, employer].where((s) => s.trim().isNotEmpty).join(' at ');
+    return job.isEmpty ? '' : '<job>${promptLine(job)}</job>\n';
+  }
+
+  /// For one answer in the profile interview: up to two short follow-ups
+  /// when it is thin, three wordings from the candidate's own words, and a
+  /// one-line note on anything that would be hard to defend. The caller
+  /// checks the wordings against the red lines and tags them Suggested.
+  /// Sends only the question, the answer, its follow-up answers and the
+  /// job's title and employer: never the rest of the profile.
+  Future<({List<String> followUps, Wordings wordings, String check})> interviewAssist({
+    required String question,
+    required String answer,
+    List<String> followUpAnswers = const [],
+    String jobTitle = '',
+    String employer = '',
+  }) async {
+    final r = await ai.ask(
+      system: _interviewRules,
+      content: [
+        _text(
+          '${_interviewJob(jobTitle, employer)}<question>${promptLine(question)}</question>\n<answer>\n${promptLine(answer, max: 3000)}\n</answer>'
+          '${followUpAnswers.isEmpty ? '' : '\n<follow_up_answers>\n${followUpAnswers.map((a) => promptLine(a, max: 1000)).join('\n')}\n</follow_up_answers>'}',
+        ),
+        _text(
+          'Give: up to 2 short follow-up questions only if the answer lacks what the candidate did, what came of '
+          'it, or a rough size (none if it is complete); three wordings of the answer and follow-up answers: '
+          'plain (first person, clear), corporate (formal UK public-sector tone, first person) and cv (one CV '
+          'bullet, no "I", at most 25 words); and check: one sentence on what a panel would ask them to prove, '
+          'or empty.',
+        ),
+      ],
+      schema: object({
+        'followUps': strings(),
+        'plain': string(),
+        'corporate': string(),
+        'cv': string(),
+        'check': string(),
+      }),
+      effort: 'low',
+      maxTokens: 3000,
+    );
+    return (
+      followUps: strs(r.data['followUps']).take(2).toList(),
+      wordings: Wordings(
+        plain: str(r.data['plain']),
+        corporate: str(r.data['corporate']),
+        cv: str(r.data['cv']),
+        origin: 'ai',
+      ),
+      check: str(r.data['check']),
+    );
+  }
+
+  /// Likely answers to an interview question the candidate is stuck on,
+  /// drawn only from [evidence] (their earlier answers about the same job,
+  /// and the question's own starts from their CV and work log). Each is a
+  /// suggestion for them to confirm. Sends only the question, that
+  /// evidence and the job's title and employer.
+  Future<List<String>> interviewIdeas({
+    required String question,
+    List<String> evidence = const [],
+    String jobTitle = '',
+    String employer = '',
+  }) async {
+    final r = await ai.ask(
+      system: _interviewRules,
+      content: [
+        if (jobTitle.isNotEmpty || employer.isNotEmpty) _text(_interviewJob(jobTitle, employer).trim()),
+        if (evidence.isNotEmpty) _text('<evidence>\n${evidence.map(promptLine).join('\n')}\n</evidence>'),
+        _text(
+          '<question>${promptLine(question)}</question>\n'
+          'The candidate cannot think of an answer. List up to 4 short, first-person starting points they might '
+          'pick and edit, each based only on something in their evidence. If nothing there fits, '
+          'return none.',
+        ),
+      ],
+      schema: object({'ideas': strings()}),
+      effort: 'low',
+      maxTokens: 2000,
+    );
+    return strs(r.data['ideas']).take(4).toList();
   }
 }
 
