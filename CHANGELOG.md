@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0-beta.1 (2026-12-15)
 
 - Test builds: Settings > Updates has a **Get test builds** switch, off by default. With it on, Udyoga offers test versions (named like 0.12.0-beta.1) as well as normal ones. With it off, test versions are never offered. The setting is kept on this device across restarts.
 - **Go back to stable** (Settings > Updates): on a computer, it installs the newest normal version, even when that is older than the test build, through the same checked install as any update. On a phone, it turns test builds off and explains that the next normal version installs as usual; nothing is uninstalled.
