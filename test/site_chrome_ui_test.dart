@@ -401,6 +401,14 @@ void main() {
     expect(s.copyWith(canGoBack: true).canGoBack, isTrue);
   });
 
+  test('a new address or load forgets the old page security state', () {
+    const s = SiteState(url: 'https://jobs.example.com/a', secure: true);
+    expect(s.copyWith(title: 'A').secure, isTrue);
+    expect(s.copyWith(url: 'https://other.example.com/', resetSecure: true).secure, isNull);
+    expect(s.copyWith(loading: true, resetSecure: true).secure, isNull);
+    expect(s.copyWith(secure: null, resetSecure: true).secure, isNull);
+  });
+
   test('the web view security report reads as secure only when it says so', () {
     expect(securityFrom('{"securityState":"secure","explanations":[]}'), isTrue);
     expect(securityFrom('{"securityState":"insecure"}'), isFalse);

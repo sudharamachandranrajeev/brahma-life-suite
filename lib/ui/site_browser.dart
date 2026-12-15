@@ -38,6 +38,8 @@ class SiteState {
   /// said.
   final bool? secure;
 
+  /// [resetSecure] sets [secure] to the given value even when it is null:
+  /// a new address or a new load forgets the old page's security state.
   SiteState copyWith({
     String? url,
     String? title,
@@ -45,13 +47,14 @@ class SiteState {
     bool? canGoBack,
     bool? canGoForward,
     bool? secure,
+    bool resetSecure = false,
   }) => SiteState(
     url: url ?? this.url,
     title: title ?? this.title,
     loading: loading ?? this.loading,
     canGoBack: canGoBack ?? this.canGoBack,
     canGoForward: canGoForward ?? this.canGoForward,
-    secure: secure ?? this.secure,
+    secure: resetSecure ? secure : secure ?? this.secure,
   );
 }
 
@@ -397,7 +400,7 @@ class _WindowsSiteBrowser implements SiteBrowser {
   Future<Widget?> open(String url, {required String title}) async {
     final existing = _controller;
     if (existing != null) {
-      _state.value = _state.value.copyWith(loading: true);
+      _state.value = _state.value.copyWith(loading: true, resetSecure: true);
       await existing.loadUrl(url);
       return _closed ? null : _view;
     }
@@ -422,15 +425,19 @@ class _WindowsSiteBrowser implements SiteBrowser {
     // trusted over what a page's script says. Every stream the view sends
     // is listened to, so none of them keeps its events waiting in memory.
     _subscriptions.addAll([
-      c.url.listen((u) => _state.value = _state.value.copyWith(url: u)),
+      c.url.listen((u) => _state.value = _state.value.copyWith(url: u, resetSecure: true)),
       c.title.listen((t) => _state.value = _state.value.copyWith(title: t)),
       c.loadingState.listen(
-        (s) => _state.value = _state.value.copyWith(loading: s == win.LoadingState.loading),
+        (s) => _state.value = s == win.LoadingState.loading
+            ? _state.value.copyWith(loading: true, resetSecure: true)
+            : _state.value.copyWith(loading: false),
       ),
       c.historyChanged.listen(
         (h) => _state.value = _state.value.copyWith(canGoBack: h.canGoBack, canGoForward: h.canGoForward),
       ),
-      c.securityStateChanged.listen((j) => _state.value = _state.value.copyWith(secure: securityFrom(j))),
+      c.securityStateChanged.listen(
+        (j) => _state.value = _state.value.copyWith(secure: securityFrom(j), resetSecure: true),
+      ),
       c.onLoadError.listen((_) => _state.value = _state.value.copyWith(loading: false)),
       // Udyoga takes no messages from pages.
       c.webMessage.listen((_) {}, onError: (_) {}),
