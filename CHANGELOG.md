@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Help me, wherever you are stuck.** The same help as the profile interview's **I can't answer this** now sits on each gap in a fit assessment, on eligibility lines (right to work, sponsorship, language, clearance, local experience), on interview practice feedback (**Help me improve it**) and on application form answers. Each says what it asks, why it matters, how to answer, where to find the answer, and how to tailor it, with your own records that fit first and draft answers to start from. Drafts are marked **Suggested** and go on no CV or form until you confirm them. The help is built in and works without the AI; with the AI on, **Suggest from my records** adds ideas from your own records, sent without your name, e-mail, phone or links. Each help names the rules Udyoga keeps there (for example, visa questions go to GOV.UK or a regulated adviser).
+- **Tailoring by employer.** Pick NHS trust, Civil Service, NHS digital and EPR, Private sector or Project and programme support. Udyoga guesses it from the job and remembers your pick. Each shows what a strong application looks like for that employer, with its sources.
+- **What this advert asks for**, on the job page: each essential and desirable criterion (from the role profile you checked, or read from the advert on your device), with your own written evidence under it. Criteria with no written evidence are flagged, as shortlisters score only what is written. **Copy a statement outline** gives one heading per criterion with only your confirmed evidence under it, and a STAR prompt where there is none.
+- **Confirm your profile is now part of the profile interview.** Its questions are asked first, with their choices to pick from, help, and **Not relevant**. Today and the Coach page show how many are left and open the interview. Every answer you gave before is kept, and one you answered is never asked again. **Update profile** stays on the Coach page.
+- **Weak spots and how to tell them**, in the profile interview: Udyoga looks at your own records for things such as a gap between jobs, a change of field, no health or public-sector work yet, or answers that list duties without results. For each it gives honest feedback on the application, never on you: the weak spot in plain words, how a panel is likely to read it, an honest way to tell it, one thing to do, and why you can reach the standard. Then you write your own view. Udyoga keeps it unless it would make your history untrue (such as hiding a gap) and says which rule applies. With the AI on, **Check it with the AI** checks your view against your evidence for truth and realism, without rewriting it. Advice with weak evidence says it is advice from coaches, not from panels.
+- No database change (schema 26). Your employer style and your views are kept in your synced settings.
+
 ## 0.12.0-beta.7 (2026-12-15)
 
 > [!WARNING]

@@ -8,6 +8,7 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/countries.dart';
 import '../domain/insights.dart';
+import '../domain/interview_help.dart' show HelpPoint;
 import '../domain/expiry.dart';
 import '../domain/json.dart';
 import '../domain/listing_check.dart';
@@ -23,6 +24,7 @@ import 'common.dart';
 import 'employer_notes_ui.dart';
 import 'contacts_page.dart';
 import 'eligibility_view.dart';
+import 'help_me.dart';
 import 'sponsor_route_view.dart';
 import 'care_finder_page.dart' show JobStanceLine;
 import 'employer_cards.dart';
@@ -190,6 +192,7 @@ class JobPage extends ConsumerWidget {
             ),
           ),
         EligibilityCard(j),
+        AdvertMapCard(j),
         SponsorRouteCard(j),
         JobStanceLine(j),
         Wrap(
@@ -276,7 +279,7 @@ class JobPage extends ConsumerWidget {
                   'The AI reads the advert, researches the employer and the pay, and tells you honestly how '
                   'you match: what you meet, the gaps, your real chances and how to apply.',
                 )
-              : FitView(fit),
+              : FitView(fit, job: j),
         ),
         if (ref.watch(profileProvider).value case final p? when fit == null && j.fitBy == 'local')
           SectionCard(title: 'Why ${j.fit ?? 0}%', child: QuickMatchView(fitOf(j, p))),
@@ -644,8 +647,11 @@ class QuickMatchView extends StatelessWidget {
 
 /// A fit assessment, laid out to read top-down.
 class FitView extends StatelessWidget {
-  const FitView(this.fit, {super.key});
+  const FitView(this.fit, {super.key, this.job});
   final FitAssessment fit;
+
+  /// The job assessed, for "Help me" on each gap.
+  final Job? job;
 
   @override
   Widget build(BuildContext context) {
@@ -682,6 +688,19 @@ class FitView extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 20, top: 2),
                       child: SelectableText(str(g['mitigation'])),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: HelpMeButton(
+                      HelpPoint(
+                        'help.fit.gap',
+                        asks: str(g['requirement']),
+                        detail: str(g['mitigation']),
+                        jobTitle: job?.title ?? '',
+                        employer: job?.company ?? '',
+                        advert: job?.description ?? '',
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

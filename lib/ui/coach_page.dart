@@ -16,6 +16,7 @@ import '../domain/json.dart';
 import '../domain/vidya_link.dart';
 import '../domain/work_log.dart';
 import 'common.dart';
+import 'profile_interview_page.dart' show openProfileInterview;
 import 'story_editor.dart';
 
 /// The candidate's coach: the daily check-in, questions that keep the
@@ -52,10 +53,31 @@ class CoachPage extends ConsumerWidget {
                 ),
           child: questions.isEmpty
               ? const Text(
-                  'Nothing to confirm. Questions appear here when your documents disagree with each other or with '
-                  'your profile.',
+                  'Nothing to confirm. Questions appear in the profile interview when your documents disagree '
+                  'with each other or with your profile.',
                 )
-              : Column(children: [for (final q in questions) ProfileQuestionTile(q, key: ValueKey(q.id))]),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      questions.length == 1
+                          ? '1 question to confirm your profile. It is asked first in the profile interview, '
+                                'with help if you are stuck.'
+                          : '${questions.length} questions to confirm your profile. They are asked first in the '
+                                'profile interview, with help if you are stuck.',
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.icon(
+                        key: const ValueKey('coach.confirmInInterview'),
+                        onPressed: () => openProfileInterview(context),
+                        icon: const Icon(Icons.quiz_outlined),
+                        label: const Text('Answer in the profile interview'),
+                      ),
+                    ),
+                  ],
+                ),
         ),
         _Readiness(stories),
         EvidenceCoverage(stories),
@@ -256,70 +278,6 @@ class CaptureStoryNudge extends StatelessWidget {
     subtitle: const Text(handledLine),
     onTap: onTap,
   );
-}
-
-/// One question about the profile: pick a choice, type an answer or skip.
-/// Shown on the Coach page and, for the first open ones, on Today.
-class ProfileQuestionTile extends ConsumerWidget {
-  const ProfileQuestionTile(this.q, {super.key});
-  final ProfileQuestion q;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final choices = decodeList(q.choices).whereType<String>().toList();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(q.question, style: Theme.of(context).textTheme.titleSmall),
-          if (q.why.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(q.why, style: Theme.of(context).textTheme.bodySmall),
-            ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in choices) ActionChip(label: Text(c), onPressed: () => _answer(ref, c)),
-              ActionChip(
-                avatar: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Type an answer'),
-                onPressed: () => _type(context, ref),
-              ),
-              TextButton(
-                onPressed: () => ref.mutate((s) => s.book.dismissQuestion(q, today: today())),
-                child: const Text('Not relevant'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _answer(WidgetRef ref, String answer) =>
-      ref.mutate((s) => s.book.answerQuestion(q, answer, today: today()));
-
-  Future<void> _type(BuildContext context, WidgetRef ref) async {
-    final c = TextEditingController();
-    await showFormDialog(
-      context,
-      title: q.topic,
-      fields: (_) => [
-        Text(q.question),
-        const SizedBox(height: 12),
-        Field(c, 'Answer', autofocus: true, lines: 2),
-      ],
-      onSave: () async {
-        if (c.text.trim().isEmpty) return 'Type your answer, or press Cancel.';
-        await _answer(ref, c.text);
-        return null;
-      },
-    );
-  }
 }
 
 /// How ready the candidate is to answer each competency at interview, and

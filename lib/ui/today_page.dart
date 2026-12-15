@@ -30,7 +30,7 @@ import 'jobs_page.dart';
 import 'kit/kit.dart';
 import 'look.dart' hide Pace;
 import 'offer_checks.dart';
-import 'profile_interview_page.dart' show InterviewTodayCard;
+import 'profile_interview_page.dart' show InterviewTodayCard, openProfileInterview;
 import 'today_hero.dart';
 import 'todos.dart';
 import 'vidya_practice_ui.dart' show pendingPractiseProvider;
@@ -539,8 +539,9 @@ class TodayPage extends ConsumerWidget {
                     ),
                     onTap: () => goToPage(ref, 'interview'),
                   ),
-                if (toConfirm > 0) ...[
+                if (toConfirm > 0)
                   ListTile(
+                    key: const ValueKey('today.confirm'),
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.fact_check_outlined),
                     title: Text(
@@ -548,23 +549,9 @@ class TodayPage extends ConsumerWidget {
                           ? '1 question to confirm your profile.'
                           : '$toConfirm questions to confirm your profile.',
                     ),
+                    subtitle: const Text('Answer in the profile interview: they are asked first.'),
+                    onTap: () => openProfileInterview(context),
                   ),
-                  // The first two, answered here as on the Coach page.
-                  for (final q in openQuestions.take(2))
-                    ProfileQuestionTile(q, key: ValueKey('today-${q.id}')),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoachPage())),
-                      child: Text(
-                        toConfirm > 2
-                            ? 'See the other ${toConfirm - 2} on the Coach page'
-                            : 'Update your profile on the Coach page',
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

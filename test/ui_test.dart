@@ -215,7 +215,13 @@ void main() {
     await app.open(seed: seedBook);
     await app.run();
     await app.go('Coach');
-    for (final text in ['When did you start?', 'E-observations pilot', 'cv.txt']) {
+    // Open profile questions are counted here and asked in the profile interview.
+    for (final text in [
+      'to confirm your profile',
+      'Answer in the profile interview',
+      'E-observations pilot',
+      'cv.txt',
+    ]) {
       expect(find.textContaining(text), findsWidgets, reason: text);
     }
     await app.tapText('Send to Vidya');

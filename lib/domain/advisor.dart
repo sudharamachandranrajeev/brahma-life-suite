@@ -1008,6 +1008,36 @@ Then the overall score, what was strong, what to improve (most important first; 
     );
     return strs(r.data['ideas']).take(4).toList();
   }
+
+  /// Checks the candidate's own way of telling a weak spot ([view]) for
+  /// truthfulness and realism against their [evidence]: notes on anything
+  /// the evidence does not show, or that a panel would find hard to
+  /// believe. It never rewrites the view and never judges the person.
+  /// Sends only the weak spot's title, the view and the evidence; the
+  /// caller removes contact details first.
+  Future<({List<String> truth, List<String> realism})> weakSpotCheck({
+    required String weakSpot,
+    required String view,
+    List<String> evidence = const [],
+  }) async {
+    final r = await ai.ask(
+      system: _interviewRules,
+      content: [
+        if (evidence.isNotEmpty) _text('<evidence>\n${evidence.map(promptLine).join('\n')}\n</evidence>'),
+        _text(
+          '<weak_spot>${promptLine(weakSpot)}</weak_spot>\n<view>\n${promptLine(view, max: 3000)}\n</view>\n'
+          'This is how the candidate wants to explain this weak spot. Check it, do not rewrite it. In "truth", '
+          'list each claim their evidence does not show, in one short line each. In "realism", list anything a '
+          'UK shortlisting panel would find hard to believe or that promises too much, in one short line each. '
+          'Comment on the wording, never on the person. Return empty lists when there is nothing to say.',
+        ),
+      ],
+      schema: object({'truth': strings(), 'realism': strings()}),
+      effort: 'low',
+      maxTokens: 2000,
+    );
+    return (truth: strs(r.data['truth']).take(4).toList(), realism: strs(r.data['realism']).take(4).toList());
+  }
 }
 
 extension _Let<T> on T {
