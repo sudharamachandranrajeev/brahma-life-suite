@@ -36,8 +36,9 @@ releases** (0.x). They work, but expect rough edges.
 ## ✨ What it does
 
 - 🏠 **A life dashboard** – the home screen shows a card per app with its key numbers and the next
-  thing to do. Tap **Manage apps** to hide apps you don't need, pin favourites, or reorder cards.
-  Tap a card to open the app; **All apps** brings you back.
+  thing to do. Tap **Manage apps** to hide apps you don't need, pin favourites, or reorder cards, or
+  press `Ctrl+K` (search icon) to jump straight to any app or setting. Tap a card to open the app;
+  **All apps** brings you back.
 - 🧩 **Seven apps in one** – money, career, property, cars, learning, shopping and social media,
   each in its own look. More Brahma apps appear as cards that open their download page.
 - 🔒 **Locked on your device** – each app's data sits in an encrypted database. The key lives in
@@ -79,6 +80,11 @@ These run **on their own** for now. Their cards on the Brahma home screen open t
 | [Bhandara](https://github.com/sudharamachandranrajeev/bhandara-storage-monitor) | Storage: disk health and space |
 | [Ganana](https://github.com/sudharamachandranrajeev/ganana-ai-usage-tracker) | AI use: tokens, costs and limits |
 | [Kosha](https://github.com/sudharamachandranrajeev/kosha-sync-manager) | Encrypted files and cross-device sync |
+| [Sachiva](https://github.com/sudharamachandranrajeev/sachiva) | A calm desk assistant for admin work |
+| [Samriddhi](https://github.com/sudharamachandranrajeev/samriddhi-wealth-manager) | See where your money stands |
+| [Nidhi](https://github.com/sudharamachandranrajeev/nidhi-wealth-file) | Private wealth file for personal finance |
+| [Paattu](https://github.com/sudharamachandranrajeev/paattu) | Free and ad-free music player |
+| [Chithram](https://github.com/sudharamachandranrajeev/chithram) | Watch YouTube, live TV and torrents |
 
 ## 📸 Screenshots
 

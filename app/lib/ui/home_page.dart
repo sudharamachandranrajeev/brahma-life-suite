@@ -1,5 +1,6 @@
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +8,7 @@ import '../app/app.dart';
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
 import '../app/providers.dart';
+import 'command_palette.dart';
 import 'hosted_app.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
@@ -42,6 +44,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  void _openSearch() => showCommandPalette(context, onOpenApp: _open);
+
   void _openManage() =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
 
@@ -74,64 +78,80 @@ class _HomePageState extends ConsumerState<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 1100 ? 3 : (width >= 700 ? 2 : 1);
     final gap = width >= 700 ? 16.0 : 12.0;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1240),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
-              children: [
-                const FadeIn(child: _Hero()),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-                  child: Row(
-                    children: [
-                      Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: _openManage,
-                        icon: const Icon(Icons.tune, size: 18),
-                        label: const Text('Manage apps'),
-                      ),
-                    ],
-                  ),
-                ),
-                if (apps.isEmpty)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1240),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
+                  children: [
+                    FadeIn(child: _Hero(onSearch: _openSearch)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
                       child: Row(
                         children: [
-                          Icon(Icons.apps_outlined, color: muted),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Text('All built-in apps are hidden. Turn on the ones you want to use.'),
+                          Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: _openManage,
+                            icon: const Icon(Icons.tune, size: 18),
+                            label: const Text('Manage apps'),
                           ),
-                          const SizedBox(width: 12),
-                          FilledButton.tonal(onPressed: _openManage, child: const Text('Choose apps')),
                         ],
                       ),
                     ),
-                  )
-                else
-                  ..._grid(
-                    [
-                      for (final app in apps)
-                        _AppCard(app, pinned: prefs.isPinned(app.identity.id), onOpen: _open),
+                    if (apps.isEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: [
+                              Icon(Icons.apps_outlined, color: muted),
+                              const SizedBox(width: 14),
+                              const Expanded(
+                                child: Text(
+                                  'All built-in apps are hidden. Turn on the ones you want to use.',
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              FilledButton.tonal(onPressed: _openManage, child: const Text('Choose apps')),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      ..._grid(
+                        [
+                          for (final app in apps)
+                            _AppCard(app, pinned: prefs.isPinned(app.identity.id), onOpen: _open),
+                        ],
+                        columns,
+                        gap,
+                      ),
+                    if (linked.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
+                        child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
+                      ),
+                      ..._grid(
+                        [for (final app in linked) _LinkedCard(app)],
+                        columns,
+                        gap,
+                        after: apps.length,
+                      ),
                     ],
-                    columns,
-                    gap,
-                  ),
-                if (linked.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
-                    child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
-                  ),
-                  ..._grid([for (final app in linked) _LinkedCard(app)], columns, gap, after: apps.length),
-                ],
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -170,7 +190,8 @@ List<Widget> _grid(List<Widget> cards, int columns, double gap, {int after = 0})
 /// The top of the page: Brahma's dusk-to-saffron panel with the greeting,
 /// the date, Sentinel, sync and settings.
 class _Hero extends StatelessWidget {
-  const _Hero();
+  const _Hero({required this.onSearch});
+  final VoidCallback onSearch;
 
   static String _greeting() {
     final h = DateTime.now().hour;
@@ -231,6 +252,11 @@ class _Hero extends StatelessWidget {
                         style: type.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w600),
                       ),
                       const Spacer(),
+                      IconButton(
+                        tooltip: 'Quick search (Ctrl+K)',
+                        icon: const Icon(Icons.search),
+                        onPressed: onSearch,
+                      ),
                       const SyncIndicator(),
                       IconButton(
                         tooltip: 'Settings',

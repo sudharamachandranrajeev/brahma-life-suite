@@ -3,6 +3,13 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.5.0 (2026-12-15)
+
+- **Quick search (`Ctrl+K`)**: tap the search icon on the home screen (or press `Ctrl+K` / `Cmd+K`) to jump straight to any built-in app, linked Brahma app, Sentinel, Manage apps, or Settings.
+- **Appearance switcher**: pick **System**, **Light**, or **Dark** mode under **Settings → Appearance**; your choice is saved in Brahma's encrypted local database across restarts and updates.
+- **Five more Brahma family apps on Home**: **Sachiva** (calm desk assistant), **Samriddhi** (see where your money stands), **Nidhi** (private wealth file), **Paattu** (free ad-free music player), and **Chithram** (YouTube, live TV and torrents) — all toggleable under **Manage apps**.
+- **Sentinel widget tests**: added end-to-end widget test coverage for Sentinel's Posture Card, worst-severity check pills, and Global Active Threats feed with ransomware highlights.
+
 ## 0.4.1 (2026-12-15)
 
 - Android release builds now enable Java core library desugaring for reminder notifications, and Linux release smoke tests include WebKitGTK 4.1, GStreamer and libmpv runtime libraries (0.4.0 was not published because Android and Linux smoke checks failed).
