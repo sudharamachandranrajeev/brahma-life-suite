@@ -52,8 +52,9 @@ releases** (0.x). They work, but expect rough edges.
   common apps, routers and VPNs).
 - 🔐 **App lock** (optional) – a PIN, your fingerprint or face, or Windows Hello before the app
   opens.
-- 💬 **Help when you are stuck** – **Ask AI** explains any screen using an AI service you pick, and
-  **Report a problem** fills in a GitHub issue for you to check and send.
+- 💬 **Help when you are stuck** – searchable **Help & FAQ** right inside Brahma (Home, Settings, or `Ctrl+K`), **Ask AI** for any screen, and **Report a problem** to open a pre-filled GitHub issue.
+- 🧹 **Storage cleaner** – see each app's encrypted database size and safely clear temporary cache files without touching your data.
+- 🎨 **Appearance switcher** – pick System, Light, or Dark mode under **Settings → Appearance**.
 - 🔔 **Update notice** – once a day, Brahma says when a newer version is out, with what's new and a
   **Download** button. ...and more.
 

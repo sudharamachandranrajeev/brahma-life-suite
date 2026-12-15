@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.9.0 (2026-12-15)
+
+- **Searchable Help & FAQ hub**: tap the **Help** icon on Home, open **Settings → Help & FAQ**, or press `Ctrl+K` and type `Help` to search plain-English guides covering apps, Sentinel, sync, storage cleaner, and keyboard shortcuts.
+
 ## 0.8.0 (2026-12-15)
 
 - **Storage cleaner**: open **Settings → Storage cleaner** to see the size of every app's encrypted database and safely clean temporary cache files or refresh cached security/release feeds (encrypted databases are protected and never modified).

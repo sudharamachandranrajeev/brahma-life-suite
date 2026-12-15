@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/apps.dart';
 import '../app/providers.dart';
+import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
 
@@ -101,13 +102,24 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       ),
       _Entry(
         title: 'Settings',
-        subtitle: 'Appearance, sync, app lock and about Brahma',
+        subtitle: 'Appearance, storage cleaner, sync, app lock and about Brahma',
         category: 'Suite tool',
         icon: Icons.settings_outlined,
         color: scheme.primary,
         run: () {
           Navigator.of(context).pop();
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+        },
+      ),
+      _Entry(
+        title: 'Help & FAQ',
+        subtitle: 'Search guides for apps, Sentinel, sync, storage and shortcuts',
+        category: 'Suite tool',
+        icon: Icons.help_outline,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpPage()));
         },
       ),
       for (final app in linkedApps)
