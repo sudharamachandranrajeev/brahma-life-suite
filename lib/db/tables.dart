@@ -889,3 +889,54 @@ class CareerSocialLeads extends Table with SyncedRow {
   TextColumn get created => text()();
   TextColumn get updated => text()();
 }
+
+/// One step in the job search, for the activity log and case-study journal
+/// (plan A2): a search, a page opened, a stage change, a follow-up, a
+/// practice round, a call. The person can rate how a finished step went.
+@DataClassName('ActivityStep')
+class CareerActivity extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_activity';
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get at => text()();
+
+  /// The application (job_applications id) it was part of, if any.
+  TextColumn get applicationId => text().nullable()();
+
+  /// An ActivityKind name (domain/activity.dart): search | openPage | fill |
+  /// submitSeen | mailMatched | followUp | practice | feedback | callLogged |
+  /// updateCheck | sectionStep | other.
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+  TextColumn get detail => text().withDefault(const Constant(''))();
+  TextColumn get url => text().nullable()();
+
+  /// How it went, 1 (badly) to 5 (very well), when the person said.
+  IntColumn get feedbackRating => integer().nullable()();
+  TextColumn get feedbackNote => text().withDefault(const Constant(''))();
+}
+
+/// A problem Udyoga ran into (a mail check, a page or site that could not be
+/// read), queued for the developer. Technical facts only: never names,
+/// addresses, links with their queries, job titles or employers (see
+/// domain/activity.dart, reportProblem). Synced, so the queue can be read
+/// from any device.
+@DataClassName('ProblemReport')
+class CareerProblemReports extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_problem_reports';
+
+  /// UTC, ISO 8601: the last time it happened that day.
+  TextColumn get at => text()();
+
+  /// mail | siteWatch | pageReader | browser | other
+  TextColumn get kind => text()();
+  TextColumn get what => text()();
+  TextColumn get error => text().withDefault(const Constant(''))();
+  TextColumn get version => text().withDefault(const Constant(''))();
+  TextColumn get platform => text().withDefault(const Constant(''))();
+
+  /// How many times that day.
+  IntColumn get times => integer().withDefault(const Constant(1))();
+}

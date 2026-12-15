@@ -94,8 +94,15 @@ final updateAskedProvider = NotifierProvider<UpdateAsked, bool>(UpdateAsked.new)
 final updateProvider = FutureProvider<Release?>((ref) async {
   final updater = ref.watch(updaterProvider);
   if (updater == null) return null;
-  if (!ref.watch(updateAskedProvider) && !await ref.read(sessionProvider).book.updateOnStart()) return null;
-  return updater.check();
+  final book = ref.read(sessionProvider).book;
+  if (!ref.watch(updateAskedProvider) && !await book.updateOnStart()) return null;
+  return updater.check(channel: await book.updateChannel());
+});
+
+/// Whether this device takes test builds (Settings > Updates).
+final updateChannelProvider = FutureProvider<UpdateChannel>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.updateChannel();
 });
 
 /// The CLIs that run the user's subscriptions, by service.

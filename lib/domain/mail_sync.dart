@@ -4,6 +4,7 @@ import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, che
 import 'package:drift/drift.dart';
 
 import '../db/database.dart';
+import 'activity.dart';
 import 'book.dart';
 import 'conversations.dart';
 import 'linkedin_messages.dart' show closeInTime, similarText;
@@ -116,6 +117,12 @@ class MailService {
       } catch (e) {
         // One account failing does not stop the others.
         failed.add('${a.address}: ${describeError(e)}');
+        await book.reportProblem(
+          'mail',
+          'Mail check failed',
+          e,
+          personal: [a.address, a.name, a.address.split('@').first],
+        );
       }
     }
     return (added: added, alerts: alerts, failed: failed);

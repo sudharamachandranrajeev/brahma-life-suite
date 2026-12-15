@@ -1,0 +1,270 @@
+/// The activity log and case-study journal (plan A2): each step of the job
+/// search as one synced row, with an optional 1-5 rating of how it went,
+/// a Markdown export, "Log a call", and the queue of problem reports for the
+/// developer, which holds technical facts only.
+library;
+
+import 'dart:convert';
+import 'dart:io' show Platform;
+
+import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:drift/drift.dart';
+
+import '../db/database.dart';
+import 'book.dart';
+import 'todos.dart';
+
+/// What a step was, as the journal's filter names it.
+enum ActivityKind {
+  search('Search'),
+  openPage('Opened a page'),
+  fill('Filled in a form'),
+  submitSeen('Sent, confirmation seen'),
+  mailMatched('E-mail matched'),
+  followUp('Follow-up'),
+  practice('Interview practice'),
+  feedback('Feedback'),
+  callLogged('Call'),
+  updateCheck('Update check'),
+  sectionStep('Section step'),
+  other('Other');
+
+  const ActivityKind(this.label);
+  final String label;
+
+  /// The kind stored as [name]; [other] for one this version does not know.
+  static ActivityKind of(String name) => values.where((k) => k.name == name).firstOrNull ?? other;
+}
+
+/// The local time as the log keeps it: yyyy-MM-ddTHH:mm:ss.
+String activityTime(DateTime t) => t.toIso8601String().substring(0, 19);
+
+/// The activity log on the candidate's records.
+extension ActivityBook on CareerBook {
+  /// Adds a step and returns its id. [id] makes it idempotent (a step for
+  /// something that may be recorded twice); [at] defaults to now.
+  Future<String> addStep(
+    ActivityKind kind,
+    String title, {
+    String detail = '',
+    String? url,
+    String? applicationId,
+    DateTime? at,
+    String? id,
+  }) async {
+    final rowId = id ?? newId();
+    await save(
+      db.careerActivity,
+      CareerActivityCompanion.insert(
+        id: rowId,
+        at: activityTime(at ?? DateTime.now()),
+        applicationId: Value(applicationId),
+        kind: kind.name,
+        title: title.trim(),
+        detail: Value(detail.trim()),
+        url: Value(url == null || url.trim().isEmpty ? null : url.trim()),
+      ),
+      rowId,
+    );
+    return rowId;
+  }
+
+  /// Keeps how a step went: [rating] 1 (badly) to 5 (very well), and an
+  /// optional note. A step that is gone is left alone.
+  Future<void> attachFeedback(String stepId, {required int rating, String note = ''}) async {
+    final s = await (db.select(db.careerActivity)..where((a) => a.id.equals(stepId))).getSingleOrNull();
+    if (s == null || s.deleted) return;
+    await save(
+      db.careerActivity,
+      s.copyWith(feedbackRating: Value(rating.clamp(1, 5)), feedbackNote: note.trim()),
+      s.id,
+    );
+  }
+
+  /// The steps, newest first: of one application, of one kind, or all.
+  Future<List<ActivityStep>> activity({String? applicationId, ActivityKind? kind}) =>
+      (db.select(db.careerActivity)
+            ..where(
+              (a) =>
+                  a.deleted.not() &
+                  (applicationId == null ? const Constant(true) : a.applicationId.equals(applicationId)) &
+                  (kind == null ? const Constant(true) : a.kind.equals(kind.name)),
+            )
+            ..orderBy([(a) => OrderingTerm.desc(a.at)]))
+          .get();
+
+  /// Logs a phone or video call: who, when (local yyyy-MM-ddTHH:mm), what
+  /// came of it and the next step. With [addTodo] and a next step, the next
+  /// step also becomes a to-do, due [todoDue] (yyyy-MM-dd) when given.
+  /// Returns the step's id.
+  Future<String> logCall({
+    required String who,
+    required String when,
+    String outcome = '',
+    String nextStep = '',
+    String? applicationId,
+    bool addTodo = false,
+    String? todoDue,
+    required String today,
+  }) async {
+    final id = await addStep(
+      ActivityKind.callLogged,
+      who.trim().isEmpty ? 'Call' : 'Call with ${who.trim()}',
+      detail: [
+        if (outcome.trim().isNotEmpty) 'Outcome: ${outcome.trim()}',
+        if (nextStep.trim().isNotEmpty) 'Next step: ${nextStep.trim()}',
+      ].join('\n'),
+      applicationId: applicationId,
+      at: DateTime.tryParse(when) ?? DateTime.now(),
+    );
+    if (addTodo && nextStep.trim().isNotEmpty) {
+      await saveTodo(
+        title: nextStep.trim(),
+        notes: who.trim().isEmpty ? 'After a call.' : 'After the call with ${who.trim()}.',
+        due: todoDue,
+        today: today,
+      );
+    }
+    return id;
+  }
+
+  /// Queues a problem for the developer: [kind] (mail, siteWatch,
+  /// pageReader, browser, other), [what] failed in a few words, and the
+  /// [error]. Only technical facts are kept: e-mail addresses, links' paths
+  /// and queries, file paths, long numbers and every text in [personal]
+  /// (names, job titles, employers the caller knows of) are taken out, and
+  /// the error is cut to 300 characters. The same problem on the same day
+  /// is one report with a count, so an hourly failure does not flood the
+  /// queue. Never throws: a report must not break what it reports on.
+  Future<void> reportProblem(
+    String kind,
+    String what,
+    Object? error, {
+    List<String> personal = const [],
+    String? version,
+    String? platform,
+    DateTime? now,
+  }) async {
+    try {
+      final t = (now ?? DateTime.now()).toUtc();
+      final w = stripPersonal(what, personal: personal, limit: 120);
+      final raw = switch (error) {
+        null => '',
+        String s => s,
+        UserFacingError(:final message) => message,
+        _ => '$error',
+      };
+      final e = stripPersonal(raw, personal: personal);
+      final day = t.toIso8601String().substring(0, 10);
+      final id =
+          'report.$day.${crypto.sha256.convert(utf8.encode('$kind|$w|$e')).toString().substring(0, 16)}';
+      final known = await (db.select(
+        db.careerProblemReports,
+      )..where((r) => r.id.equals(id))).getSingleOrNull();
+      await save(
+        db.careerProblemReports,
+        CareerProblemReportsCompanion.insert(
+          id: id,
+          at: t.toIso8601String(),
+          kind: kind,
+          what: w,
+          error: Value(e),
+          version: Value(version ?? reportVersion),
+          platform: Value(platform ?? _platform()),
+          times: Value((known == null || known.deleted ? 0 : known.times) + 1),
+          deleted: const Value(false),
+        ),
+        id,
+      );
+    } on Object {
+      // Nothing to do: the queue is best effort.
+    }
+  }
+
+  /// The queued problem reports, newest first.
+  Future<List<ProblemReport>> problemReports() =>
+      (db.select(db.careerProblemReports)
+            ..where((r) => r.deleted.not())
+            ..orderBy([(r) => OrderingTerm.desc(r.at)]))
+          .get();
+}
+
+/// The version problem reports carry; main() sets it at start.
+var reportVersion = '';
+
+String _platform() {
+  try {
+    return Platform.operatingSystem;
+  } on Object {
+    return '';
+  }
+}
+
+/// [text] with personal details taken out: e-mail addresses, the path and
+/// query of every web link (the site stays), file paths, numbers of six or
+/// more digits (phone numbers, references) and each of [personal]; then cut
+/// to [limit] characters.
+String stripPersonal(String text, {List<String> personal = const [], int limit = 300}) {
+  var s = text;
+  for (final p in personal.map((p) => p.trim()).where((p) => p.length > 1)) {
+    s = s.replaceAll(RegExp(RegExp.escape(p), caseSensitive: false), '[removed]');
+  }
+  s = s
+      .replaceAll(RegExp(r'[\w.+-]+@[\w-]+(\.[\w-]+)+'), '[email]')
+      .replaceAllMapped(
+        RegExp(r'\b(https?)://([^/\s?#]+)[^\s]*', caseSensitive: false),
+        (m) => '${m[1]}://${m[2]!.replaceFirst(RegExp(r'^[^@]*@'), '')}',
+      )
+      .replaceAll(
+        RegExp(r'[A-Za-z]:\\[^\s]*|(?<![\w:])/(?:home|Users|data|storage|mnt|var|tmp)/[^\s]*'),
+        '[path]',
+      )
+      .replaceAllMapped(
+        RegExp(r'\+?\d[\d \-]{4,}\d'),
+        (m) => m[0]!.replaceAll(RegExp(r'\D'), '').length >= 6 ? '[number]' : m[0]!,
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return s.length > limit ? '${s.substring(0, limit - 1)}…' : s;
+}
+
+/// The journal as Markdown: one section per day, newest first, each step
+/// with its time, kind, application (by [applications], id to label),
+/// detail, link and rating.
+String journalMarkdown(
+  List<ActivityStep> steps, {
+  Map<String, String> applications = const {},
+  String title = 'Udyoga journal',
+  String? filter,
+}) {
+  final b = StringBuffer('# $title\n');
+  if (filter != null && filter.isNotEmpty) b.write('\n$filter\n');
+  if (steps.isEmpty) {
+    b.write('\nNo steps logged yet.\n');
+    return b.toString();
+  }
+  String? day;
+  for (final s in steps) {
+    final d = s.at.substring(0, 10);
+    if (d != day) {
+      day = d;
+      b.write('\n## $d\n\n');
+    }
+    final app = s.applicationId == null ? null : applications[s.applicationId];
+    b.write(
+      '- ${s.at.length >= 16 ? s.at.substring(11, 16) : ''} **${ActivityKind.of(s.kind).label}**: ${s.title}',
+    );
+    if (app != null && app.isNotEmpty) b.write(' ($app)');
+    b.write('\n');
+    for (final line in s.detail.split('\n').where((l) => l.trim().isNotEmpty)) {
+      b.write('  - ${line.trim()}\n');
+    }
+    if (s.url != null) b.write('  - Link: ${s.url}\n');
+    if (s.feedbackRating != null) {
+      b.write('  - How it went: ${s.feedbackRating} of 5');
+      b.write(s.feedbackNote.isEmpty ? '\n' : '. ${s.feedbackNote}\n');
+    }
+  }
+  return b.toString();
+}

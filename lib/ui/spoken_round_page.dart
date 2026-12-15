@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app/interview_providers.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/activity.dart';
 import '../domain/insights.dart';
 import '../domain/interview_book.dart';
 import '../domain/interview_brain.dart' show personaBlurb;
@@ -26,6 +27,7 @@ import '../domain/interview_confidence.dart';
 import '../domain/json.dart';
 import '../domain/ollama.dart' show Ollama;
 import '../domain/timed_panel.dart' show countdownOf;
+import 'activity_ui.dart' show logFinishedStep;
 import 'common.dart';
 import 'interview_confidence_ui.dart' show NervesRating;
 import 'interview_debrief_page.dart' show openDebrief;
@@ -158,6 +160,9 @@ class _SpokenRoundPageState extends ConsumerState<SpokenRoundPage> {
   String? _openError;
   RoundSettings _settings = const RoundSettings();
   String _planSource = '';
+
+  /// Set once the finished round is in the activity log.
+  bool _logged = false;
 
   SpokenEngines? _engines;
   SpokenRound? _round;
@@ -323,6 +328,19 @@ class _SpokenRoundPageState extends ConsumerState<SpokenRoundPage> {
       _sub = round.changes.listen((_) {
         // The camera goes off with the round's end; the setup notes stay.
         if (round.phase == RoundPhase.finished && _coach.on) unawaited(_coach.turnOff());
+        if (round.phase == RoundPhase.finished && !_logged && mounted) {
+          _logged = true;
+          unawaited(
+            logFinishedStep(
+              context,
+              ref,
+              ActivityKind.practice,
+              'Spoken practice round finished',
+              detail: session.role,
+              question: 'Round finished. How did it go?',
+            ),
+          );
+        }
         if (mounted) setState(() {});
       });
       _coach.roundStarted();

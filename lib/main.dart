@@ -13,6 +13,7 @@ import 'app/app.dart';
 import 'app/background.dart';
 import 'app/providers.dart';
 import 'app/session.dart';
+import 'domain/activity.dart' show reportVersion;
 import 'domain/background.dart';
 import 'domain/update.dart';
 import 'ui/look.dart';
@@ -31,9 +32,14 @@ Future<void> main(List<String> args) async {
 Future<void> _start() async {
   try {
     final session = await AppSession.open(KeyVault(const DeviceSecretStore(), udyogaIdentity));
+    // A test build's suffix ("-beta.1") is only in builtVersion.
+    final version = builtVersion.isNotEmpty
+        ? builtVersion
+        : await PackageInfo.fromPlatform().then((p) => p.version, onError: (_) => '');
+    reportVersion = version;
     runApp(
       ProviderScope(
-        overrides: udyogaOverrides(session, updater: await _updater()),
+        overrides: udyogaOverrides(session, updater: await _updater(version)),
         // Failures are shown with a retry button; silent retries would hide them.
         retry: (_, _) => null,
         child: const UdyogaApp(),
@@ -47,11 +53,11 @@ Future<void> _start() async {
 }
 
 /// Release builds on the platforms the releases publish for update themselves.
-Future<Updater?> _updater() async {
+Future<Updater?> _updater(String version) async {
   if (!kReleaseMode || !const {'android', 'windows', 'linux'}.contains(Platform.operatingSystem)) return null;
   return Updater(
     http.Client(),
-    current: (await PackageInfo.fromPlatform()).version,
+    current: version,
     os: Platform.operatingSystem,
     // Android's FileProvider shares the APK from here (res/xml/file_paths.xml).
     dir: Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}updates'),

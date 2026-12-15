@@ -43,6 +43,8 @@ part 'database.g.dart';
     PostcodePoints,
     CareerEmployerStances,
     CareerSocialLeads,
+    CareerActivity,
+    CareerProblemReports,
     Prefs,
     Outbox,
     SyncCursors,
@@ -89,11 +91,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_switch_paths',
     'career_employer_stances',
     'career_social_leads',
+    'career_activity',
+    'career_problem_reports',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -311,6 +315,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           if (!have.contains(c.name)) await m.addColumn(jobListings, c);
         }
       }
+      if (from < 22) {
+        // The activity log and the problem report queue (both synced).
+        // CREATE TABLE IF NOT EXISTS, so it can run again.
+        await m.createTable(careerActivity);
+        await m.createTable(careerProblemReports);
+        await customStatement(_v22Index);
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -331,7 +342,12 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     _v14Index,
     ..._v16Indexes,
     _v18Index,
+    _v22Index,
   ];
+
+  /// Added in schema 22 (the activity log).
+  static const _v22Index =
+      'CREATE INDEX IF NOT EXISTS career_activity_application ON career_activity (application_id, at)';
 
   /// Added in schema 18 (employer stances).
   static const _v18Index =
