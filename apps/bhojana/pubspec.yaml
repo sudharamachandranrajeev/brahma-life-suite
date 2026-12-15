@@ -1,7 +1,7 @@
 name: bhojana
 description: "Bhojana - grocery and shopping: lists, UK price comparison across shops, live prices and basket filling through your own shop logins (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.9.0+10
+version: 0.9.1+11
 
 environment:
   sdk: ^3.13.5
@@ -11,7 +11,7 @@ dependencies:
   # local checkout during development.
   brahma_core:
     git:
-      url: https://github.com/sudharamachandranrajeev/brahma.git
+      url: https://github.com/sudharamachandranrajeev/brahma-life-suite.git
       path: core
   drift: ^2.35.2
   flutter:
