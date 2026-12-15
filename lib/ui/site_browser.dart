@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../domain/assist_fill.dart';
+import '../domain/form_fill.dart';
 import '../domain/ocr.dart';
 import '../domain/page_reader.dart';
 
@@ -32,10 +33,27 @@ abstract class SiteBrowser {
   /// page does not allow it to be read.
   Future<Uint8List?> canvasImage();
 
-  /// Puts [text] into the text box at [selector] and nothing more: the only
-  /// way Udyoga changes a page. It runs [fillScript], which presses nothing.
+  /// Puts [text] into the text box at [selector] and nothing more. It runs
+  /// [fillScript], which presses nothing.
   Future<Object?> fillTextBox(String selector, String text);
 
+  /// Puts each value into its box ("Fill from my answers") and nothing
+  /// more. It runs [fillFormScript], which presses nothing. With
+  /// [fillTextBox], the only ways Udyoga changes a page.
+  Future<Object?> fillBoxes(List<({String selector, String value})> items);
+
+  /// Runs one of Udyoga's read-only scripts ([listFieldsScript],
+  /// [scrollProbeScript], [visibleTextScript]) and returns its reply.
+  Future<Object?> read(String script);
+
+  /// Brings this page to the front: its own window on a computer. Nothing
+  /// to do on a phone, where the page is inside Udyoga.
+  Future<void> focus();
+
+  /// Called when the person closes the page's own window (computers).
+  void Function()? onClosed;
+
+  /// Closes the page and frees its memory.
   Future<void> close();
 }
 
@@ -81,11 +99,22 @@ const _readPage =
   return (url: s(v['url']), title: s(v['title']).trim(), text: s(v['text']).trim());
 }
 
+/// Where the desktop browser keeps sign-ins (cookies and site storage):
+/// Udyoga's own data folder, apart from the system browser. Udyoga never
+/// reads passwords; the portal's own "remember me" keeps the person signed
+/// in across restarts.
+Future<String> browserDataFolder() async =>
+    '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}webview';
+
 /// Linux (WebKitGTK) and Windows (WebView2): a separate window with back,
-/// forward and reload in its title bar. Sign-ins stay in Udyoga's own
-/// browser profile, apart from the system browser.
+/// forward and reload in its title bar. Each tab is its own window; on
+/// Windows every window shares one WebView2 browser process and profile
+/// (the same data folder), so a sign-in in one tab holds in all.
 class _DesktopSiteBrowser implements SiteBrowser {
   Webview? _view;
+
+  @override
+  void Function()? onClosed;
 
   @override
   Future<Widget?> open(String url, {required String title}) async {
@@ -93,20 +122,33 @@ class _DesktopSiteBrowser implements SiteBrowser {
       _view!.launch(url);
       return null;
     }
-    final support = await getApplicationSupportDirectory();
     final view = await WebviewWindow.create(
       configuration: CreateConfiguration(
         title: title,
         windowWidth: 1100,
         windowHeight: 860,
-        userDataFolderWindows: '${support.path}${Platform.pathSeparator}webview',
+        userDataFolderWindows: await browserDataFolder(),
       ),
     );
     _view = view;
-    view.onClose.whenComplete(() => _view = null);
+    view.onClose.whenComplete(() {
+      if (_view == null) return;
+      _view = null;
+      onClosed?.call();
+    });
     view.launch(url);
     return null;
   }
+
+  @override
+  Future<Object?> fillBoxes(List<({String selector, String value})> items) async =>
+      _view?.evaluateJavaScript(fillFormScript(items));
+
+  @override
+  Future<Object?> read(String script) async => _view?.evaluateJavaScript(script);
+
+  @override
+  Future<void> focus() async => _view?.bringToForeground();
 
   @override
   Future<({String url, String title, String text})?> page() async {
@@ -135,14 +177,30 @@ class _DesktopSiteBrowser implements SiteBrowser {
 
   @override
   Future<void> close() async {
-    _view?.close();
+    final v = _view;
     _view = null;
+    v?.close();
   }
 }
 
-/// Android: the site inside the page, with the answers a tab away.
+/// Android: the site inside the page, with the answers a tab away. Every
+/// tab is a view on the app's one Chromium engine, whose cookies and site
+/// storage live in Udyoga's app storage, so sign-ins hold across restarts.
 class _AndroidSiteBrowser implements SiteBrowser {
   WebViewController? _controller;
+
+  @override
+  void Function()? onClosed;
+
+  @override
+  Future<Object?> fillBoxes(List<({String selector, String value})> items) async =>
+      _controller?.runJavaScriptReturningResult(fillFormScript(items));
+
+  @override
+  Future<Object?> read(String script) async => _controller?.runJavaScriptReturningResult(script);
+
+  @override
+  Future<void> focus() async {}
 
   @override
   Future<Widget?> open(String url, {required String title}) async {
@@ -177,5 +235,10 @@ class _AndroidSiteBrowser implements SiteBrowser {
       _controller?.runJavaScriptReturningResult(fillScript(selector, text));
 
   @override
-  Future<void> close() async => _controller = null;
+  Future<void> close() async {
+    final c = _controller;
+    _controller = null;
+    // An empty page first, so the site's scripts and pictures are let go.
+    await c?.loadHtmlString('<html></html>').catchError((_) {});
+  }
 }

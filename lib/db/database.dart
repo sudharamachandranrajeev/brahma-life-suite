@@ -45,6 +45,10 @@ part 'database.g.dart';
     CareerSocialLeads,
     CareerActivity,
     CareerProblemReports,
+    CareerFormQuestions,
+    CareerFormAnswers,
+    CareerAnswerUses,
+    CareerEmployerNotes,
     Prefs,
     Outbox,
     SyncCursors,
@@ -93,11 +97,15 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_social_leads',
     'career_activity',
     'career_problem_reports',
+    'career_form_questions',
+    'career_form_answers',
+    'career_answer_uses',
+    'career_employer_notes',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -322,6 +330,19 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
         await m.createTable(careerProblemReports);
         await customStatement(_v22Index);
       }
+      if (from < 23) {
+        // Apply inside Udyoga: the question inventory (questions, answer
+        // wordings and where each was used) and the employer brief and
+        // research notes (all synced). CREATE TABLE IF NOT EXISTS, so it can
+        // run again.
+        await m.createTable(careerFormQuestions);
+        await m.createTable(careerFormAnswers);
+        await m.createTable(careerAnswerUses);
+        await m.createTable(careerEmployerNotes);
+        for (final sql in _v23Indexes) {
+          await customStatement(sql);
+        }
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -343,6 +364,15 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     ..._v16Indexes,
     _v18Index,
     _v22Index,
+    ..._v23Indexes,
+  ];
+
+  /// Added in schema 23 (question inventory, employer notes).
+  static const _v23Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_form_questions_group ON career_form_questions (group_id)',
+    'CREATE INDEX IF NOT EXISTS career_form_answers_group ON career_form_answers (group_id)',
+    'CREATE INDEX IF NOT EXISTS career_answer_uses_answer ON career_answer_uses (answer_id)',
+    'CREATE INDEX IF NOT EXISTS career_employer_notes_employer ON career_employer_notes (employer_key, seen)',
   ];
 
   /// Added in schema 22 (the activity log).

@@ -490,6 +490,39 @@ Find people and teams the candidate could contact about ${job != null ? 'this jo
     return Draft(r.data);
   }
 
+  /// Short, medium and full drafts of an answer to an application form's
+  /// [question], from the candidate's real record only, within the form's
+  /// limit. The person edits and approves them; they stay Suggested until
+  /// then.
+  Future<Json> formAnswer(
+    CandidateProfile p, {
+    required String question,
+    int? words,
+    int? chars,
+    String role = '',
+    String employer = '',
+  }) async {
+    final limit = [if (words != null) '$words words', if (chars != null) '$chars characters'].join(' and ');
+    final r = await ai.ask(
+      system: _system(p),
+      content: [
+        _candidate(p),
+        _text(
+          '<question>\n$question\n</question>\n'
+          '${role.isEmpty ? '' : 'The job: $role${employer.isEmpty ? '' : ' at $employer'}.\n'}'
+          'Draft the candidate\'s answer to this application form question, in the first person, from their '
+          'real experience only; never invent facts. Give three wordings: short (about 60 words), medium '
+          '(about 150 words) and full (about 300 words)'
+          '${limit.isEmpty ? '' : ', each within the form\'s limit of $limit'}. Plain British English.',
+        ),
+      ],
+      schema: object({'short': string(), 'medium': string(), 'full': string()}),
+      effort: 'low',
+      maxTokens: 8000,
+    );
+    return r.data;
+  }
+
   /// A practice interview's questions.
   Future<AiResult> practiceQuestions(
     CandidateProfile p, {

@@ -19,6 +19,7 @@ import '../domain/vidya_link.dart';
 import 'applications_page.dart';
 import 'area_profile_card.dart';
 import 'common.dart';
+import 'employer_notes_ui.dart';
 import 'contacts_page.dart';
 import 'eligibility_view.dart';
 import 'sponsor_route_view.dart';
@@ -252,6 +253,7 @@ class JobPage extends ConsumerWidget {
           SectionCard(title: 'Why ${j.fit ?? 0}%', child: QuickMatchView(fitOf(j, p))),
         PayChangeCard(j),
         EmployerCard(j),
+        if (j.company.isNotEmpty) EmployerNotesCard(j.company, jobId: j.id),
         AreaProfileCard(j),
         SectionCard(
           title: 'Tailored CV',

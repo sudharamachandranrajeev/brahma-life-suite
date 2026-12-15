@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -171,8 +172,41 @@ class FakeSiteBrowser implements SiteBrowser {
     return '{"ok": true}';
   }
 
+  /// Each "Fill from my answers" fill, as the boxes and values asked for.
+  final boxFills = <List<({String selector, String value})>>[];
+
+  /// What each read-only script answers, by script; null when not set.
+  final reads = <String, Object?>{};
+
+  /// Every read-only script run, in order.
+  final scripts = <String>[];
+  var focused = 0;
+  var closed = 0;
+
   @override
-  Future<void> close() async {}
+  void Function()? onClosed;
+
+  @override
+  Future<Object?> fillBoxes(List<({String selector, String value})> items) async {
+    boxFills.add(items);
+    return jsonEncode({
+      'results': [
+        for (final i in items) {'s': i.selector, 'ok': true},
+      ],
+    });
+  }
+
+  @override
+  Future<Object?> read(String script) async {
+    scripts.add(script);
+    return reads[script];
+  }
+
+  @override
+  Future<void> focus() async => focused++;
+
+  @override
+  Future<void> close() async => closed++;
 }
 
 /// A background scheduler that only remembers what it was asked.

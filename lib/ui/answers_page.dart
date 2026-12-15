@@ -1,0 +1,389 @@
+import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app/providers.dart';
+import '../db/database.dart';
+import '../domain/json.dart';
+import '../domain/question_inventory.dart';
+import 'common.dart';
+import 'kit/kit.dart';
+
+/// The question inventory's groups, re-read after every write.
+final questionGroupsProvider = FutureProvider<List<QuestionGroup>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.questionGroups();
+});
+
+/// How each answer wording has done, by answer id.
+final wordingRecordsProvider = FutureProvider<Map<String, WordingRecord>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.wordingRecords();
+});
+
+/// Answers (under Jobs): every question application forms asked, grouped
+/// with similar ones, and the approved answers in short, medium and full.
+class AnswersPage extends ConsumerWidget {
+  const AnswersPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = ref.watch(questionGroupsProvider);
+    final records = ref.watch(wordingRecordsProvider).value ?? const <String, WordingRecord>{};
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return PageScaffold(
+      title: 'Answers',
+      banner:
+          'Every question an application form asked you, grouped with similar ones. Each group keeps one master '
+          'answer in short, medium and full wordings. Fill from my answers picks the wording that fits the '
+          'form\'s limit. Drafts stay Suggested until you approve them.',
+      children: [
+        ...switch (groups) {
+          AsyncData(:final value) when value.isEmpty => [
+            SectionCard(
+              title: 'No form questions yet',
+              child: Text(
+                'Open an application form in Udyoga and press Fill from my answers. Each question it has no '
+                'answer for lands here, with where it was asked and its word limit. Then press Draft an answer: '
+                'Udyoga says what the question asks, why it matters and where to find your answer.',
+                style: muted,
+              ),
+            ),
+          ],
+          AsyncData(:final value) => [for (final g in value) _GroupCard(g, records: records, all: value)],
+          AsyncError(:final error) => [
+            SectionCard(title: 'Could not read your answers', child: Text('$error')),
+          ],
+          _ => [const SkeletonCards(count: 2)],
+        },
+      ],
+    );
+  }
+}
+
+class _GroupCard extends ConsumerWidget {
+  const _GroupCard(this.g, {required this.records, required this.all});
+  final QuestionGroup g;
+  final Map<String, WordingRecord> records;
+  final List<QuestionGroup> all;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final limit = g.tightest;
+    final hosts = {
+      for (final q in g.questions)
+        if (q.host.isNotEmpty) q.host,
+    };
+    return SectionCard(
+      title: g.first.question.length > 140 ? '${g.first.question.substring(0, 139)}…' : g.first.question,
+      trailing: StatusPill(
+        g.answered ? 'Answered' : 'Needs an answer',
+        status: g.answered ? Status.good : Status.warning,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            [
+              g.questions.length == 1 ? 'Asked once' : 'Asked ${g.questions.length} times, in similar words',
+              if (hosts.isNotEmpty) 'on ${hosts.join(', ')}',
+              if (limit.words != null) 'limit ${limit.words} words',
+              if (limit.chars != null) 'limit ${limit.chars} characters',
+            ].join(' · '),
+            style: muted,
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Where it was asked'),
+            children: [
+              for (final q in g.questions)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(q.question),
+                  subtitle: Text(
+                    [
+                      if (q.employer.isNotEmpty) q.employer,
+                      if (q.host.isNotEmpty) q.host,
+                      'first seen ${q.firstSeen.length >= 10 ? niceDate(q.firstSeen.substring(0, 10)) : q.firstSeen}',
+                      if (q.wordLimit != null) '${q.wordLimit} words',
+                      if (q.charLimit != null) '${q.charLimit} characters',
+                    ].join(' · '),
+                  ),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Group',
+                    onSelected: (v) => _regroup(context, ref, q, v),
+                    itemBuilder: (_) => [
+                      if (g.questions.length > 1)
+                        const PopupMenuItem(value: 'own', child: Text('Not the same question')),
+                      if (all.length > 1) const PopupMenuItem(value: 'move', child: Text('Same as another…')),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          for (final length in answerLengths) ..._wordings(context, ref, length),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: ValueKey('inventory.draft.${g.id}'),
+              onPressed: () => openDraftAnswer(context, ref, g),
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Draft an answer'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _wordings(BuildContext context, WidgetRef ref, String length) {
+    final list = g.answers.where((a) => a.length == length).toList()
+      ..sort((a, b) => (b.master ? 1 : 0).compareTo(a.master ? 1 : 0));
+    if (list.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(
+          '${length[0].toUpperCase()}${length.substring(1)}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      ),
+      for (final a in list)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(a.body, maxLines: 6, overflow: TextOverflow.ellipsis),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (a.master) const StatusPill('Master', status: Status.good),
+                StatusPill(
+                  a.status == 'approved' ? 'Approved' : 'Suggested',
+                  status: a.status == 'approved' ? Status.info : Status.warning,
+                ),
+                Text('${RegExp(r'\S+').allMatches(a.body).length} words'),
+                Text((records[a.id] ?? const WordingRecord()).summary),
+              ],
+            ),
+          ),
+          trailing: PopupMenuButton<String>(
+            key: ValueKey('inventory.answer.${a.id}'),
+            tooltip: 'Answer',
+            onSelected: (v) => switch (v) {
+              'approve' => ref.mutate((s) => s.book.approveFormAnswer(a.id)),
+              'master' => ref.mutate((s) => s.book.makeMasterAnswer(a.id)),
+              'edit' => openDraftAnswer(context, ref, g, editing: a),
+              'copy' => copyText(context, a.body, what: 'Answer copied.'),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              if (a.status != 'approved') const PopupMenuItem(value: 'approve', child: Text('Approve')),
+              if (!a.master) const PopupMenuItem(value: 'master', child: Text('Make it the master')),
+              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              const PopupMenuItem(value: 'copy', child: Text('Copy')),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _regroup(BuildContext context, WidgetRef ref, FormQuestion q, String how) async {
+    if (how == 'own') {
+      await ref.mutate((s) => s.book.regroupQuestion(q.id, null));
+      return;
+    }
+    final target = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('The same question as'),
+        children: [
+          for (final o in all.where((o) => o.id != g.id))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, o.id),
+              child: Text(o.first.question, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+      ),
+    );
+    if (target != null) await ref.mutate((s) => s.book.regroupQuestion(q.id, target));
+  }
+}
+
+/// "Draft an answer": what the question asks, why it matters and where to
+/// find the answer, then a draft to change. With an AI set up it can
+/// suggest all three wordings. Whatever is kept stays Suggested until the
+/// person approves it.
+Future<void> openDraftAnswer(BuildContext context, WidgetRef ref, QuestionGroup g, {FormAnswer? editing}) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DraftAnswerPage(group: g, editing: editing),
+      ),
+    );
+
+class DraftAnswerPage extends ConsumerStatefulWidget {
+  const DraftAnswerPage({super.key, required this.group, this.editing});
+  final QuestionGroup group;
+  final FormAnswer? editing;
+
+  @override
+  ConsumerState<DraftAnswerPage> createState() => _DraftAnswerPageState();
+}
+
+class _DraftAnswerPageState extends ConsumerState<DraftAnswerPage> {
+  late final QuestionGuide _guide = guideFor(
+    widget.group.first.question,
+    employer: widget.group.first.employer,
+  );
+  late String _length = widget.editing?.length ?? 'full';
+  late final _text = TextEditingController(text: widget.editing?.body ?? _guide.draft);
+  var _origin = 'guide';
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ai() async {
+    setState(() => _busy = true);
+    try {
+      final advisor = await requireAdvisor(ref);
+      final p = await ref.read(profileProvider.future);
+      final limit = widget.group.tightest;
+      final j = await advisor.formAnswer(
+        p,
+        question: widget.group.first.question,
+        words: limit.words,
+        chars: limit.chars,
+        employer: widget.group.first.employer,
+      );
+      final drafts = {for (final l in answerLengths) l: str(j[l]).trim()};
+      // All three are kept as Suggested, so none is lost; this page shows
+      // the one picked.
+      await ref.mutate((s) async {
+        for (final e in drafts.entries.where((e) => e.value.isNotEmpty && e.key != _length)) {
+          await s.book.saveFormAnswer(groupId: widget.group.id, length: e.key, body: e.value, origin: 'ai');
+        }
+      });
+      if (!mounted) return;
+      setState(() {
+        _text.text = drafts[_length] ?? _text.text;
+        _origin = 'ai';
+      });
+      showMessage(
+        context,
+        'The AI drafted three wordings. Check this one; the others are kept as Suggested.',
+      );
+    } on Object catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save({required bool approve}) async {
+    final body = _text.text.trim();
+    if (body.isEmpty) return showMessage(context, 'Write the answer first.');
+    await ref.mutate((s) async {
+      final id = await s.book.saveFormAnswer(
+        id: widget.editing?.id,
+        groupId: widget.group.id,
+        length: _length,
+        body: body,
+        origin: widget.editing?.origin ?? (_origin == 'ai' ? 'ai' : 'you'),
+      );
+      if (approve) await s.book.approveFormAnswer(id);
+    });
+    if (!mounted) return;
+    showMessage(context, approve ? 'Approved. Fill from my answers can use it now.' : 'Kept as Suggested.');
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAi = ref.watch(advisorProvider).value != null;
+    final limit = widget.group.tightest;
+    final words = RegExp(r'\S+').allMatches(_text.text).length;
+    final over = !fitsLimit(_text.text, words: limit.words, chars: limit.chars);
+    return PageScaffold(
+      title: 'Draft an answer',
+      children: [
+        SectionCard(title: 'The question', child: SelectableText(widget.group.first.question)),
+        SectionCard(
+          title: 'Before you write',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('What it asks: ${_guide.asks}'),
+              const SizedBox(height: 6),
+              Text('Why it matters: ${_guide.why}'),
+              const SizedBox(height: 6),
+              Text('Where to find the answer: ${_guide.where}'),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: 'Your answer',
+          trailing: const StatusPill('Suggested', status: Status.warning),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  for (final l in answerLengths)
+                    ButtonSegment(value: l, label: Text('${l[0].toUpperCase()}${l.substring(1)}')),
+                ],
+                selected: {_length},
+                onSelectionChanged: (v) => setState(() => _length = v.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('draft.text'),
+                controller: _text,
+                minLines: 6,
+                maxLines: 16,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  helperText:
+                      '$words words, ${_text.text.length} characters'
+                      '${limit.words != null ? '. Limit ${limit.words} words' : ''}'
+                      '${limit.chars != null ? '. Limit ${limit.chars} characters' : ''}'
+                      '${over ? '. Too long for the form' : ''}',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (hasAi)
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _ai,
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Ask the AI for drafts'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _save(approve: false),
+                    child: const Text('Keep as suggested'),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('draft.approve'),
+                    onPressed: _busy ? null : () => _save(approve: true),
+                    child: const Text('Approve'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

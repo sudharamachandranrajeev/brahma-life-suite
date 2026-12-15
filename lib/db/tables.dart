@@ -940,3 +940,105 @@ class CareerProblemReports extends Table with SyncedRow {
   /// How many times that day.
   IntColumn get times => integer().withDefault(const Constant(1))();
 }
+
+/// A question an application form asked (plan A3, question inventory): the
+/// exact words, where it was seen and its limit. Similar questions share a
+/// group, and the group has one master answer.
+@DataClassName('FormQuestion')
+class CareerFormQuestions extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_form_questions';
+
+  /// The question exactly as the form put it.
+  TextColumn get question => text()();
+
+  /// Lower case, punctuation and filler words taken out, for grouping
+  /// (domain/question_inventory.dart, normaliseQuestion).
+  TextColumn get normalised => text()();
+
+  /// The portal's host name, e.g. jobs.example.com.
+  TextColumn get host => text().withDefault(const Constant(''))();
+  TextColumn get employer => text().withDefault(const Constant(''))();
+  TextColumn get jobId => text().nullable()();
+  TextColumn get applicationId => text().nullable()();
+
+  /// The form's limit, when it gives one.
+  IntColumn get wordLimit => integer().nullable()();
+  IntColumn get charLimit => integer().nullable()();
+
+  /// Local time it was first seen, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get firstSeen => text()();
+
+  /// The group of similar questions: the id of the question that started it.
+  TextColumn get groupId => text()();
+}
+
+/// One wording of an answer to a group of similar questions: short, medium
+/// or full. Suggested until the person approves it; the master answer of a
+/// group is the approved wordings marked master (one per length).
+@DataClassName('FormAnswer')
+class CareerFormAnswers extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_form_answers';
+
+  TextColumn get groupId => text()();
+
+  /// short | medium | full
+  TextColumn get length => text()();
+  TextColumn get body => text()();
+
+  /// suggested | approved
+  TextColumn get status => text().withDefault(const Constant('suggested'))();
+  BoolColumn get master => boolean().withDefault(const Constant(false))();
+
+  /// Where the draft came from: you | ai | guide
+  TextColumn get origin => text().withDefault(const Constant('you'))();
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// Which application used which answer wording, so the outcome (shortlisted
+/// or not, read from the application's stage) can be told per wording.
+@DataClassName('AnswerUse')
+class CareerAnswerUses extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_answer_uses';
+
+  TextColumn get answerId => text()();
+  TextColumn get questionId => text()();
+  TextColumn get applicationId => text().nullable()();
+  TextColumn get at => text()();
+}
+
+/// What a page said about an employer (plan A3, employer brief), or what the
+/// person had on screen in research mode (plan A4): one short item with its
+/// source link and date. Only from pages the person opened, or the
+/// employer's own pages Udyoga fetched when asked.
+@DataClassName('EmployerNote')
+class CareerEmployerNotes extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_employer_notes';
+
+  /// The employer as named; '' when the page did not make it clear.
+  TextColumn get employer => text().withDefault(const Constant(''))();
+
+  /// The employer's name in lower case letters and digits only, for lookup.
+  TextColumn get employerKey => text().withDefault(const Constant(''))();
+
+  /// value | word | staff | candidate | redFlag | fact | capture
+  TextColumn get kind => text()();
+  TextColumn get body => text()();
+  TextColumn get sourceUrl => text()();
+  TextColumn get sourceTitle => text().withDefault(const Constant(''))();
+
+  /// The date the source gives, yyyy-MM-dd; '' when it gives none.
+  TextColumn get sourceDate => text().withDefault(const Constant(''))();
+
+  /// Local time Udyoga read it, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get seen => text()();
+  TextColumn get jobId => text().nullable()();
+  TextColumn get applicationId => text().nullable()();
+
+  /// A hash of the kind, employer and text, so the same item is kept once.
+  TextColumn get hash => text()();
+}
