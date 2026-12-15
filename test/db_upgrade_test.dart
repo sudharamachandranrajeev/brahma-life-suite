@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 22;
+const latest = 23;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -42,6 +42,12 @@ const latest = 22;
     ],
     20: [db.bridgeWorkLog.actualTableName],
     22: [db.careerActivity.actualTableName, db.careerProblemReports.actualTableName],
+    23: [
+      db.careerFormQuestions.actualTableName,
+      db.careerFormAnswers.actualTableName,
+      db.careerAnswerUses.actualTableName,
+      db.careerEmployerNotes.actualTableName,
+    ],
   },
   columns: {
     4: {
@@ -263,6 +269,56 @@ void main() {
         )
         .get();
     expect(indexes, hasLength(1));
+    await db.close();
+  });
+
+  test('a database from version 22 gains an empty question inventory and employer brief, synced', () async {
+    final file = File('${dir.path}/inventory.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in [
+      'career_form_questions',
+      'career_form_answers',
+      'career_answer_uses',
+      'career_employer_notes',
+    ]) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Ward Clerk', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 22');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Ward Clerk');
+    expect(await db.select(db.careerFormQuestions).get(), isEmpty);
+    expect(await db.select(db.careerFormAnswers).get(), isEmpty);
+    expect(await db.select(db.careerAnswerUses).get(), isEmpty);
+    expect(await db.select(db.careerEmployerNotes).get(), isEmpty);
+    expect(
+      db.syncedTables,
+      containsAll([
+        'career_form_questions',
+        'career_form_answers',
+        'career_answer_uses',
+        'career_employer_notes',
+      ]),
+    );
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'career_%' AND sql IS NOT NULL",
+        )
+        .get();
+    expect(
+      indexes.map((r) => r.data['name']),
+      containsAll([
+        'career_form_questions_group',
+        'career_form_answers_group',
+        'career_answer_uses_answer',
+        'career_employer_notes_employer',
+      ]),
+    );
     await db.close();
   });
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Tabs in Udyoga's browser: press **+** to open up to 6 pages at once, switch between them with the tabs, and close one with its cross to free its memory. Each tab can be linked to an application. On a computer, each tab is its own window; all windows share one sign-in, kept in Udyoga's data folder across restarts.
+- An application's job site opens where you left off last time.
+- **Fill from my answers** (the wand button in Udyoga's browser): Udyoga lists the boxes on the form, matches them to your profile, your tailored CV and statement, your referees and your approved answers, and shows what would go where. Untick anything you do not want, then press **Fill**. File boxes (CV, cover letter) are listed with a button to save the file, for you to upload. Udyoga never reads or fills passwords and never presses submit. The Journal notes which boxes were filled, not what went in them.
+- Answers (under Jobs): every question an application form asked, grouped with similar ones from other forms. Each group can have a short, medium and full answer; the first one you approve of each length is the master, used first next time. Each answer shows how often it was used and how many of those applications were shortlisted. **Draft an answer** explains what the question asks, why it matters and where to find the answer, and starts a draft marked Suggested until you approve it. With an AI set up, **Ask the AI for drafts** writes all three lengths.
+- When an application's site shows its confirmation page ("Thank you for your application"), Udyoga notes it in the Journal with the page title and any reference number, keeps a copy of the answers it filled with the application, and offers to move it to Applied.
+- Employer brief (on each job with an employer): the employer's values and the words they use most, what staff and candidates say, inspection ratings and red flags, each with its link and date. **Read their page** reads the employer's own values or careers page. **Add to employer brief** (in Udyoga's browser) adds the page you have open: reviews, inspection reports, news or board papers. Review sites are read only from pages you open yourself.
+- LinkedIn page: **Open LinkedIn** and **Open Facebook** open them inside Udyoga. You do all the scrolling and clicking. **Read this page** keeps the text on screen as a research note and offers to save the job and check your fit, or to ask the AI to help you reply.
+- Research mode (Settings, off by default): while LinkedIn or Facebook is open in Udyoga, each new screen you scroll to is kept as a research note, linked to the employer when that is clear, up to 40 screens a visit. Turning it on shows a warning first: those sites' user agreements forbid copying their content, and the account at risk is yours. Text inside pictures is not read there; only picture descriptions are kept.
+- Database schema 23 (question inventory, answer uses and employer brief).
+- Safer filling: the preview shows the site at the top. If the page is not linked to an application, or is on another site than the job, a warning says so and nothing starts ticked. Boxes you cannot see (off the page, see-through, clipped or hidden) are not listed. If the page moves to another site before you press **Fill**, nothing is filled and Udyoga asks you to press Fill again. Questions are kept in Answers only once you press Fill.
+- Addresses come from the browser itself, not from the page, and only web addresses are kept. Links open only if they are web addresses or e-mail links.
+- **Read their page** uses secure (https) addresses only, never reaches your own device or home network, and reads at most 2 MB.
+- Delete any employer brief item or research note (bin button), all research notes at once (Settings > Research mode), and any question or answer (its menu in Answers). Deletes reach your other devices. Problem reports no longer name the job site.
+- The "Application sent?" question shows once per application in each tab.
+
 ## 0.12.0-beta.1 (2026-12-15)
 
 - Test builds: Settings > Updates has a **Get test builds** switch, off by default. With it on, Udyoga offers test versions (named like 0.12.0-beta.1) as well as normal ones. With it off, test versions are never offered. The setting is kept on this device across restarts.

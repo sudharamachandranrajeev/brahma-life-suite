@@ -15,6 +15,7 @@ import '../domain/n8n.dart';
 import '../domain/recipes.dart';
 import '../domain/subscription.dart';
 import '../domain/update.dart';
+import '../ui/research_ui.dart';
 import '../ui/accounts_page.dart';
 import '../ui/common.dart';
 import '../ui/interview_lab_page.dart';
@@ -245,6 +246,7 @@ class SettingsPage extends ConsumerWidget {
         const _CareerFileCard(),
         if (ref.watch(handoffFolderProvider) != null) const _HandoffCard(),
         const _RecipesCard(),
+        const ResearchModeCard(),
         if (ref.watch(updaterProvider) case final updater?) UpdateCard(updater),
         const AppLockCard(),
         const HintsCard(),

@@ -49,10 +49,30 @@ Future<bool> openUri(BuildContext context, Uri uri) async {
   return ok;
 }
 
+/// Whether [openLink] opens [url]: web addresses (with a site) and e-mail
+/// links only. Links can come from pages and synced notes, so nothing
+/// else (file:, javascript:, intent:, app links) is handed to the system.
+bool linkAllowed(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return false;
+  return switch (uri.scheme.toLowerCase()) {
+    'http' || 'https' => uri.host.isNotEmpty,
+    'mailto' => uri.path.isNotEmpty,
+    _ => false,
+  };
+}
+
+/// Opens a web address or an e-mail link in the device's own app; any
+/// other kind of link is refused with a plain message.
 Future<void> openLink(BuildContext context, String url) async {
-  final uri = Uri.tryParse(url);
-  if (uri == null || !uri.hasScheme) return showMessage(context, 'Not a web address: $url');
-  await openUri(context, uri);
+  if (!linkAllowed(url)) {
+    return showMessage(
+      context,
+      'Udyoga opens only web addresses (http or https) and e-mail links. This link is neither, so it was '
+      'not opened.',
+    );
+  }
+  await openUri(context, Uri.parse(url.trim()));
 }
 
 Future<void> copyText(BuildContext context, String text, {String what = 'Copied.'}) async {

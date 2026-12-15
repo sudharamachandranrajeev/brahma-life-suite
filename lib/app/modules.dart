@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, che
 import 'package:flutter/material.dart';
 
 import '../ui/activity_ui.dart';
+import '../ui/answers_page.dart';
 import '../ui/applications_page.dart';
 import '../ui/career_page.dart';
 import '../ui/coach_page.dart';
@@ -55,6 +56,16 @@ final applicationsPage = Destination(
   icon: Icons.send_outlined,
   selectedIcon: Icons.send,
   page: (_) => const ApplicationsPage(),
+);
+
+/// The question inventory: every question a form asked, grouped, with the
+/// approved answers in short, medium and full.
+final answersPage = Destination(
+  id: 'answers',
+  label: 'Answers',
+  icon: Icons.question_answer_outlined,
+  selectedIcon: Icons.question_answer,
+  page: (_) => const AnswersPage(),
 );
 
 /// The case-study journal: every step of the search, filtered and exported.
@@ -158,7 +169,7 @@ final pageGroups = <PageGroup>[
     label: 'Jobs',
     icon: Icons.work_outline,
     selectedIcon: Icons.work,
-    pages: [jobsPage, applicationsPage, journalPage, explorePage],
+    pages: [jobsPage, applicationsPage, answersPage, journalPage, explorePage],
   ),
   PageGroup(
     id: 'network',
