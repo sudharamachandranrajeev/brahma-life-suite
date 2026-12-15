@@ -10,6 +10,7 @@ import '../app/apps.dart';
 import '../app/linked_releases.dart';
 import '../app/providers.dart';
 import 'command_palette.dart';
+import 'help_page.dart';
 import 'hosted_app.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
@@ -283,6 +284,13 @@ class _Hero extends StatelessWidget {
                         tooltip: 'Quick search (Ctrl+K)',
                         icon: const Icon(Icons.search),
                         onPressed: onSearch,
+                      ),
+                      IconButton(
+                        tooltip: 'Help & FAQ',
+                        icon: const Icon(Icons.help_outline),
+                        onPressed: () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => const HelpPage())),
                       ),
                       const SyncIndicator(),
                       IconButton(

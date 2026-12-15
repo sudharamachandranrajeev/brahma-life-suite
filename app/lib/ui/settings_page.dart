@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 
 import '../app/theme_prefs.dart';
+import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'storage_page.dart';
 
@@ -19,6 +20,7 @@ class SettingsPage extends StatelessWidget {
       SyncCard(),
       AppLockCard(),
       HintsCard(),
+      HelpCard(),
       SecurityCard(
         network:
             'Brahma itself talks only to your sync server, if you sign in, to GitHub to look for '
