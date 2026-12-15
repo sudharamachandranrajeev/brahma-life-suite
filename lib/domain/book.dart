@@ -6,6 +6,7 @@ import 'package:interview_engine/interview_engine.dart' show CoachPrefs, Intervi
 
 import '../db/database.dart';
 import 'ai.dart';
+import 'career_maps.dart' show mapsToPrune;
 import 'companion_book.dart';
 import 'conversations.dart';
 import 'eligibility.dart';
@@ -129,6 +130,10 @@ abstract final class LocalKeys {
   /// The fingerprint of the career file's settings last applied here, so
   /// the profile takes the file's values only when the file changes.
   static const careerFile = 'udyoga.careerfile.applied';
+
+  /// The keys in the career file last applied here that Udyoga does not
+  /// use, JSON list, so Settings can name them.
+  static const careerFileUnknown = 'udyoga.careerfile.unknown';
 
   /// The spoken round's settings on this device (RoundSettings as JSON).
   static const roundSettings = 'udyoga.interview.round';
@@ -1234,7 +1239,9 @@ class CareerBook {
   }
 
   /// How many reports of a kind are kept; older ones are deleted. Employer
-  /// research keeps the newest per employer, up to the cap.
+  /// research keeps the newest per employer, up to the cap. Career maps
+  /// keep the cap per objective, and pinned maps on top
+  /// (lib/domain/career_maps.dart).
   static const reportCaps = {'assessment': 12, 'career_map': 12, 'employer': 100};
 
   /// The cap for the other kinds (LinkedIn drafts and the like).
@@ -1256,6 +1263,8 @@ class CareerBook {
         final name = str(decodeObject(r.content)['employer']).toLowerCase().trim();
         if (!seen.add(name) || seen.length > cap) drop.add(r);
       }
+    } else if (kind == 'career_map') {
+      drop.addAll(mapsToPrune(rows, cap: cap));
     } else {
       drop.addAll(rows.skip(cap));
     }

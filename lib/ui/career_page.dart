@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,10 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/ai.dart';
+import '../domain/career_maps.dart';
 import '../domain/countries.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
 import '../domain/profile.dart';
+import '../domain/search_plans.dart';
 import 'common.dart';
 import 'look.dart';
 import 'role_insight_page.dart';
@@ -41,8 +46,6 @@ class CareerPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hasAi = ref.watch(advisorProvider).value != null;
     final assessment = ref.watch(latestReportProvider('assessment')).value;
-    final map = ref.watch(latestReportProvider('career_map')).value;
-    final reports = ref.watch(reportsProvider).value ?? const <Report>[];
     final p = ref.watch(profileProvider).value ?? const CandidateProfile();
     return PageScaffold(
       title: 'Career',
@@ -50,28 +53,7 @@ class CareerPage extends ConsumerWidget {
       children: [
         if (!hasAi) const NeedsKey(what: 'The career map and assessment'),
         if (p.isEmpty) const StatusLabel(Status.info, 'Import your CV on the Profile page first.'),
-        SectionCard(
-          title: 'Career map',
-          hint: 'career.map',
-          trailing: hasAi && !p.isEmpty
-              ? TextButton(
-                  onPressed: () => _map(context, ref, p),
-                  child: Text(map == null ? 'Build' : 'Refresh'),
-                )
-              : null,
-          child: map == null
-              ? const Text(
-                  'Every realistic way on from your current role (up, sideways, specialist, management, a change '
-                  'of field or going independent) with the steps, timeframes, pay, requirements, the odds and how '
-                  'AI is changing each path. Refreshed monthly when the AI routine is on.',
-                )
-              : _MapView(
-                  CareerMap(decodeObject(map.content)),
-                  created: map.created,
-                  sources: SourcesList.fromJson(map.sources),
-                  versions: reports.where((r) => r.kind == 'career_map').length,
-                ),
-        ),
+        _MapCard(p, canBuild: hasAi && !p.isEmpty),
         SectionCard(
           title: 'Approach a role',
           trailing: TextButton(
@@ -119,43 +101,276 @@ class CareerPage extends ConsumerWidget {
     if (r == null) return;
     await ref.mutate((s) => s.book.saveReport('assessment', r.data, r.sources, at: today()));
   }
+}
 
-  Future<void> _map(BuildContext context, WidgetRef ref, CandidateProfile p) async {
+/// Local yyyy-MM-ddTHH:mm:ss now: a map's date, so two maps made on one
+/// day keep their order.
+String _stamp() => DateTime.now().toIso8601String().substring(0, 19);
+
+/// The Career map card: a picker of objectives (the whole profile, each
+/// search plan, each target role) and the newest map for the one picked,
+/// built and refreshed on its own.
+class _MapCard extends ConsumerStatefulWidget {
+  const _MapCard(this.p, {required this.canBuild});
+  final CandidateProfile p;
+  final bool canBuild;
+
+  @override
+  ConsumerState<_MapCard> createState() => _MapCardState();
+}
+
+class _MapCardState extends ConsumerState<_MapCard> {
+  String _key = wholeMapKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final maps = ref.watch(careerMapsProvider).value ?? const <Report>[];
+    final plans = ref.watch(searchPlansProvider).value ?? const <SearchPlan>[];
+    final byObjective = mapsByObjective(maps);
+    final objectives = mapObjectives(
+      widget.p,
+      plans,
+      stored: [for (final v in byObjective.values) objectiveOf(decodeObject(v.first.content))],
+    );
+    final o = objectives.where((x) => x.key == _key).firstOrNull ?? MapObjective.whole;
+    final versions = byObjective[o.key] ?? const <Report>[];
+    final latest = versions.firstOrNull;
+    return SectionCard(
+      title: 'Career map',
+      hint: 'career.map',
+      trailing: widget.canBuild
+          ? TextButton(
+              key: const ValueKey('career.map.build'),
+              onPressed: () => _build(o),
+              child: Text(latest == null ? 'Build' : 'Refresh'),
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (objectives.length > 1) ...[
+            Text('Map for', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final x in objectives)
+                  ChoiceChip(
+                    key: ValueKey('career.map.objective.${x.key}'),
+                    label: Text(x.kind == 'role' ? '${x.label} (target role)' : x.builtFor),
+                    selected: x.key == o.key,
+                    onSelected: (_) => setState(() => _key = x.key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (latest == null)
+            Text(_intro(o))
+          else
+            MapView(
+              latest,
+              previous: versions.elementAtOrNull(1),
+              versions: versions.length,
+              onPast: () => _past(o),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _intro(MapObjective o) {
+    const sent =
+        ' The AI is sent your profile, your latest assessment, and your search plans\' names, priorities, roles, '
+        'places and countries (no contact details).';
+    if (o.isWhole) {
+      return 'Every realistic way on from your current role (up, sideways, specialist, management, a change of '
+          'field or going independent) with the steps, timeframes, pay, requirements, the odds and how AI is '
+          'changing each path. Paths are ranked by your priorities: your immediate search plans first, then '
+          'backup ones, then your target roles. Refreshed monthly when the AI routine is on.$sent';
+    }
+    final what = o.kind == 'plan' ? 'your search plan "${o.label}" (${o.priority})' : 'the role "${o.label}"';
+    final monthly = o.kind == 'plan' && o.priority == PlanPriority.immediate
+        ? ' Once built, it is refreshed monthly when the AI routine is on.'
+        : ' Press Build again whenever you want a fresh one.';
+    return 'A map aimed at $what: the realistic routes from your current role towards it, ranked by your '
+        'priorities, and where your priorities and the evidence differ.$monthly$sent';
+  }
+
+  Future<void> _build(MapObjective o) async {
     final a = await ref.read(latestReportProvider('assessment').future);
-    if (!context.mounted) return;
+    final plans = await ref.read(searchPlansProvider.future);
+    if (!mounted) return;
+    final brief = MapBrief.of(o, widget.p, plans);
     final r = await runAi(
       context,
-      title: 'Mapping your career paths',
+      title: o.isWhole ? 'Mapping your career paths' : 'Mapping your paths towards ${o.label}',
       task: (progress) async => (await requireAdvisor(ref)).careerMap(
-        p,
+        widget.p,
         assessment: a == null ? null : Assessment(decodeObject(a.content)),
+        brief: brief,
         onProgress: progress,
       ),
     );
     if (r == null) return;
-    await ref.mutate((s) => s.book.saveReport('career_map', r.data, r.sources, at: today()));
+    await ref.mutate((s) => s.book.saveCareerMap(r, brief, at: _stamp()));
+  }
+
+  /// The kept versions of [o]'s map, newest first; each opens read-only.
+  Future<void> _past(MapObjective o) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) => Consumer(
+      builder: (context, ref, _) {
+        final versions =
+            mapsByObjective(ref.watch(careerMapsProvider).value ?? const <Report>[])[o.key] ?? [];
+        return ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            Text('Past maps: ${o.label}', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              'Up to $mapCap are kept for each map, newest first. Pinned ones are kept as well, however old.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            for (final (i, r) in versions.indexed)
+              Builder(
+                builder: (context) {
+                  final j = decodeObject(r.content);
+                  final pinned = pinnedOf(j);
+                  final rec = CareerMap(j).recommended;
+                  return ListTile(
+                    key: ValueKey('career.map.version.${r.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(i == 0 ? Icons.map : Icons.history),
+                    title: Text('${niceDateTime(r.created)}${i == 0 ? ' (newest)' : ''}'),
+                    subtitle: Text(
+                      [if (rec.isNotEmpty) 'Recommended: $rec', if (pinned) 'Pinned'].join(' · '),
+                    ),
+                    trailing: IconButton(
+                      tooltip: pinned ? 'Unpin' : 'Pin (keep it)',
+                      icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+                      onPressed: () => ref.mutate((s) => s.book.pinMap(r, pinned: !pinned)),
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _PastMapPage(r.id, previous: versions.elementAtOrNull(i + 1)),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// One kept version of a map, read only: no Refresh and no "Target this
+/// path"; it can still be pinned and exported.
+class _PastMapPage extends ConsumerWidget {
+  const _PastMapPage(this.id, {this.previous});
+  final String id;
+  final Report? previous;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = (ref.watch(careerMapsProvider).value ?? const <Report>[]).where((x) => x.id == id).firstOrNull;
+    return Scaffold(
+      appBar: AppBar(title: Text(r == null ? 'Past map' : 'Map of ${niceDateTime(r.created)}')),
+      body: r == null
+          ? const Center(child: Text('This map is no longer kept.'))
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [MapView(r, previous: previous, readOnly: true)],
+            ),
+    );
   }
 }
 
-/// The map as a tree: the current role at the root, a branch per path and
-/// its roles in order down each branch.
-class _MapView extends ConsumerWidget {
-  const _MapView(this.map, {required this.created, required this.sources, required this.versions});
-  final CareerMap map;
-  final String created;
-  final List<Source> sources;
+/// A map as a tree: the current role at the root, a branch per path and
+/// its roles in order down each branch. Above it, what the map was built
+/// for, the priorities it was ranked by and what changed since the
+/// version before; Pin, Export and Past maps below that.
+class MapView extends ConsumerWidget {
+  const MapView(
+    this.report, {
+    super.key,
+    this.previous,
+    this.versions = 1,
+    this.onPast,
+    this.readOnly = false,
+  });
+  final Report report;
+
+  /// The version before, for the "What changed" line.
+  final Report? previous;
   final int versions;
+  final VoidCallback? onPast;
+
+  /// A past version: no "Target this path".
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final small = Theme.of(context).textTheme.bodySmall;
+    final j = decodeObject(report.content);
+    final map = CareerMap(j);
+    final objective = objectiveOf(j);
+    final priorities = strs(j['priorities']);
+    final pinned = pinnedOf(j);
+    final sources = SourcesList.fromJson(report.sources);
+    final before = previous;
     final paths = map.paths;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Updated ${niceDate(created)}${versions > 1 ? ' · $versions versions kept' : ''}',
-          style: Theme.of(context).textTheme.bodySmall,
+          'Built for: ${objective.builtFor}',
+          key: const ValueKey('career.map.builtFor'),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        if (priorities.isNotEmpty)
+          Text(
+            'Priorities used, highest first: ${priorities.join('; ')}',
+            key: const ValueKey('career.map.priorities'),
+          ),
+        Text('Updated ${niceDateTime(report.created)}${pinned ? ' · Pinned' : ''}', style: small),
+        if (before != null)
+          Text(
+            'What changed since ${niceDateTime(before.created)}: '
+            '${MapChange.between(map, CareerMap(decodeObject(before.content))).line}',
+            key: const ValueKey('career.map.changed'),
+            style: small,
+          ),
+        Wrap(
+          spacing: 4,
+          children: [
+            if (onPast != null)
+              TextButton.icon(
+                key: const ValueKey('career.map.past'),
+                onPressed: onPast,
+                icon: const Icon(Icons.history),
+                label: Text('Past maps ($versions)'),
+              ),
+            TextButton.icon(
+              key: const ValueKey('career.map.pin'),
+              onPressed: () => ref.mutate((s) => s.book.pinMap(report, pinned: !pinned)),
+              icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+              label: Text(pinned ? 'Unpin' : 'Pin'),
+            ),
+            TextButton.icon(
+              key: const ValueKey('career.map.export'),
+              onPressed: () => _export(context, map, objective, priorities, sources),
+              icon: const Icon(Icons.ios_share),
+              label: const Text('Export'),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Center(
@@ -177,7 +392,7 @@ class _MapView extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: SizedBox(
                     width: 220,
-                    child: _Branch(path, recommended: path.name == map.recommended),
+                    child: _Branch(path, recommended: path.name == map.recommended, readOnly: readOnly),
                   ),
                 ),
             ],
@@ -186,6 +401,10 @@ class _MapView extends ConsumerWidget {
         if (map.recommended.isNotEmpty) ...[
           const Subhead('Recommended'),
           SelectableText('${map.recommended}. ${map.rationale}'),
+        ],
+        if (map.conflicts.isNotEmpty) ...[
+          const Subhead('Where your priorities and the evidence differ'),
+          Bullets(map.conflicts, icon: Icons.balance, color: Status.warning.color),
         ],
         if (map.currentSummary.isNotEmpty) ...[
           const Subhead('Your current role'),
@@ -197,6 +416,36 @@ class _MapView extends ConsumerWidget {
         ],
         SourcesList(sources),
       ],
+    );
+  }
+
+  /// Saves the map as Markdown (shared on Android).
+  Future<void> _export(
+    BuildContext context,
+    CareerMap map,
+    MapObjective objective,
+    List<String> priorities,
+    List<Source> sources,
+  ) {
+    final name = objective.label
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    return shareBytes(
+      context,
+      'udyoga-career-map-$name-${report.created.substring(0, 10)}.md',
+      Uint8List.fromList(
+        utf8.encode(
+          careerMapMarkdown(
+            map,
+            created: niceDateTime(report.created),
+            objective: objective,
+            priorities: priorities,
+            sources: sources,
+          ),
+        ),
+      ),
+      mime: 'text/markdown',
     );
   }
 }
@@ -255,9 +504,12 @@ class MapNode extends StatelessWidget {
 }
 
 class _Branch extends ConsumerWidget {
-  const _Branch(this.path, {required this.recommended});
+  const _Branch(this.path, {required this.recommended, this.readOnly = false});
   final CareerPath path;
   final bool recommended;
+
+  /// A past map: no "Target this path".
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -357,19 +609,21 @@ class _Branch extends ConsumerWidget {
             const Subhead('First moves (next three months)'),
             Bullets(path.firstMoves, icon: Icons.directions_run),
           ],
-          const SizedBox(height: 16),
-          Hint(
-            'career.target',
-            child: FilledButton.icon(
-              onPressed: () async {
-                final n = await ref.mutate((s) => s.book.targetPath(path, today: today()));
-                if (sheet.mounted) Navigator.pop(sheet);
-                if (context.mounted) showMessage(context, 'Added $n goals and certifications to Growth.');
-              },
-              icon: const Icon(Icons.flag),
-              label: const Text('Target this path'),
+          if (!readOnly) ...[
+            const SizedBox(height: 16),
+            Hint(
+              'career.target',
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final n = await ref.mutate((s) => s.book.targetPath(path, today: today()));
+                  if (sheet.mounted) Navigator.pop(sheet);
+                  if (context.mounted) showMessage(context, 'Added $n goals and certifications to Growth.');
+                },
+                icon: const Icon(Icons.flag),
+                label: const Text('Target this path'),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     ),

@@ -10,6 +10,7 @@ import 'package:udyoga/app/navigation.dart';
 import 'package:udyoga/app/settings_page.dart';
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/background.dart';
+import 'package:udyoga/domain/book.dart' show LocalKeys;
 import 'package:udyoga/domain/career_file_sync.dart';
 import 'package:udyoga/domain/pipeline.dart';
 import 'package:udyoga/ui/applications_page.dart';
@@ -268,12 +269,21 @@ void main() {
           'settings/udyoga.json',
         );
         await book.db.setLocalSetting(careerFileOriginKey, 'sync');
+        await book.db.setLocalSetting(LocalKeys.careerFileUnknown, '["priorities","targets.objective"]');
       },
     );
     await app.run();
     await app.go('Settings');
     expect(find.textContaining('Career file: from sync (last updated 20 Nov 2026'), findsOneWidget);
     expect(find.textContaining('from device example-laptop'), findsOneWidget);
+    // Keys in the file Udyoga does not use are named, not dropped in silence.
+    expect(
+      find.text(
+        "Udyoga doesn't use these keys in your career file, so they changed nothing: priorities, "
+        'targets.objective.',
+      ),
+      findsOneWidget,
+    );
     await app.tapText('Remove career file from sync');
     await app.tapText('Remove');
     expect(find.text('Share it again'), findsOneWidget);

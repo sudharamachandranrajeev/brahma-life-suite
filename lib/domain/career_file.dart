@@ -63,7 +63,10 @@ import 'work_rights.dart';
 ///   "needsSponsorship": false, "flagSponsors": true, "roles": "profile", "everyMinutes": 30}]}}
 /// ```
 ///
-/// Other keys are left alone.
+/// Other keys are left alone, but listed ([unknownKeys]) so the person sees
+/// that Udyoga does not use them (a priority written under a key Udyoga
+/// does not know would otherwise vanish without a word). Keys starting
+/// with `$` or `_` (such as `$schema` or `_comment`) are not listed.
 class CareerFileSettings {
   const CareerFileSettings({
     this.roles,
@@ -83,7 +86,55 @@ class CareerFileSettings {
     this.checkInTime,
     this.excludeAreas,
     this.plans = const [],
+    this.unknownKeys = const [],
   });
+
+  /// The keys at the top and under `targets` that Udyoga does not use, as
+  /// written ("priorities", "targets.objective"), in file order.
+  final List<String> unknownKeys;
+
+  /// The keys Udyoga reads at the top of the file.
+  static const topKeys = {
+    'targets',
+    'rightToWork',
+    'passport',
+    'languages',
+    'todos',
+    'keyDates',
+    'watchEmployers',
+    'siteWatches',
+    'checkIn',
+  };
+
+  /// The keys Udyoga reads under `targets`.
+  static const targetKeys = {
+    'roles',
+    'keywords',
+    'places',
+    'locations',
+    'radiusMiles',
+    'countries',
+    'salaryFloor',
+    'salaryMin',
+    'exclusions',
+    'excludeAreas',
+    'keyDates',
+    'plans',
+  };
+
+  /// The keys in [j] that Udyoga does not use: at the top, and under
+  /// `targets` as `targets.<key>`.
+  static List<String> unknownIn(Json j) {
+    bool note(String k) => k.startsWith(r'$') || k.startsWith('_');
+    final t = j['targets'];
+    return [
+      for (final k in j.keys)
+        if (!topKeys.contains(k) && !note(k)) k,
+      if (t is Map)
+        for (final k in t.keys.map((k) => '$k'))
+          if (!targetKeys.contains(k) && !note(k)) 'targets.$k',
+    ];
+  }
 
   /// Search plans from `targets.plans`; empty when the file has none, and
   /// then the targets are the default plan.
@@ -199,6 +250,7 @@ class CareerFileSettings {
               when p.id.isNotEmpty && !p.isDefault)
             p,
       ],
+      unknownKeys: unknownIn(j),
     );
   }
 
@@ -271,6 +323,12 @@ RightToWork _rightToWork(Json j) {
 String _words(String key) =>
     key.replaceAllMapped(RegExp(r'(?<=[a-z])([A-Z])'), (m) => ' ${m[1]!.toLowerCase()}').toLowerCase();
 
+/// The plain line naming the career-file [keys] Udyoga does not use, or ''
+/// when there are none.
+String unknownKeysLine(List<String> keys) => keys.isEmpty
+    ? ''
+    : 'Udyoga doesn\'t use these keys in your career file, so they changed nothing: ${keys.join(', ')}.';
+
 /// What applying the career file did.
 class CareerFileResult {
   const CareerFileResult({
@@ -283,8 +341,16 @@ class CareerFileResult {
     this.checkIn = false,
     this.excludeAreas = false,
     this.plans = 0,
+    this.unknownKeys = const [],
   });
   final String path;
+
+  /// Keys in the file Udyoga does not use ([CareerFileSettings.unknownKeys]).
+  final List<String> unknownKeys;
+
+  /// "Udyoga doesn't use these keys in your career file: a, b.", or '' when
+  /// it uses them all.
+  String get unknownLine => unknownKeysLine(unknownKeys);
 
   /// Search plans added, updated or removed.
   final int plans;
@@ -347,6 +413,7 @@ class CareerFile {
       throw const FormatException('settings/udyoga.json is not a JSON object');
     }
     final r = await apply(CareerFileSettings.fromJson(decoded), today: today, path: path);
+    await book.db.setLocalSetting(LocalKeys.careerFileUnknown, jsonEncode(r.unknownKeys));
     await book.db.setLocalSetting(LocalKeys.careerFile, mark);
     return r;
   }
@@ -399,6 +466,12 @@ class CareerFile {
       siteWatches: watches,
       checkIn: checkIn,
       plans: plans,
+      unknownKeys: s.unknownKeys,
     );
   }
+
+  /// The keys of the career file last applied on this device that Udyoga
+  /// does not use.
+  static Future<List<String>> unknownKeysApplied(CareerBook book) async =>
+      strs(decodeList(await book.db.localSetting(LocalKeys.careerFileUnknown) ?? ''));
 }

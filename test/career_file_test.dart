@@ -145,6 +145,46 @@ void main() {
       expect(CareerFileSettings.fromJson(const {}).checkInTime, isNull);
     });
 
+    test('keys Udyoga does not use are listed, at the top and under targets', () async {
+      await write({
+        ...fixture(),
+        'priorities': ['Near home first'],
+        r'$schema': 'https://example.com/schema.json',
+        '_comment': 'notes for me',
+        'targets': {
+          ...obj(fixture()['targets']),
+          'objective': 'Band 4 admin',
+          '_note': 'ignored as a comment',
+        },
+      });
+      final r = await CareerFile(book).applyFrom([folder.path], today: today);
+      // needsSponsorship belongs on a search plan, not under targets.
+      expect(r!.unknownKeys, ['priorities', 'targets.needsSponsorship', 'targets.objective']);
+      expect(
+        r.unknownLine,
+        "Udyoga doesn't use these keys in your career file, so they changed nothing: priorities, "
+        'targets.needsSponsorship, targets.objective.',
+      );
+      // Kept on this device, so Settings can name them.
+      expect(await CareerFile.unknownKeysApplied(book), r.unknownKeys);
+
+      // A file Udyoga reads in full lists nothing, and clears the old list.
+      await write({
+        'targets': {
+          'roles': ['Clinical Informatics Nurse'],
+          'plans': [
+            {'id': 'near', 'name': 'Near home', 'priority': 'immediate'},
+          ],
+        },
+        'keyDates': [],
+        'checkIn': {'time': '19:00'},
+      });
+      final clean = await CareerFile(book).applyFrom([folder.path], today: today);
+      expect(clean!.unknownKeys, isEmpty);
+      expect(clean.unknownLine, '');
+      expect(await CareerFile.unknownKeysApplied(book), isEmpty);
+    });
+
     test('no file, no change; a broken file throws', () async {
       expect(await CareerFile(book).applyFrom([folder.path], today: today), isNull);
       final f = File('${folder.path}/settings/udyoga.json');

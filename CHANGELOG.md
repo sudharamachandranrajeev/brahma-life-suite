@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The career map follows your priorities.** The AI now gets your search plans (name, immediate or backup, roles, places, commute limit and countries; never contact details or the plan's note) and your target roles in order. It ranks the paths by them, immediate plans first, recommends the path that best serves your top priority, and says plainly and kindly where a priority and the evidence differ (**Where your priorities and the evidence differ**). Each map shows **Built for** and the priorities it used. With no search plans it maps your whole profile as before.
+- **A map for each objective.** Pick at the top of the Career map card: **Whole profile**, each search plan, or each target role. Each has its own map, built and refreshed on its own, with its date.
+- **Past maps.** Up to 12 versions of each map are kept. **Past maps** lists them; tap one to read it (read only). A line under each map says what changed since the version before: new paths, dropped paths and a change of recommended path (worked out on your device, no AI). **Pin** keeps a map past the 12. **Export** saves the map as a Markdown file (shares it on Android).
+- **The monthly AI routine** now refreshes the whole-profile map and the maps of your immediate search plans that you have built, each when it is over 30 days old. Maps for backup plans and target roles are refreshed when you press **Refresh**, to keep the AI cost down.
+- **Career file:** keys Udyoga does not use are no longer dropped in silence. Settings > Career file names them ("Udyoga doesn't use these keys in your career file, so they changed nothing: …"), and so does the message after **Read now** when the file changed. Keys starting with `$` or `_` count as comments and are not listed.
+
 ## 0.12.0-beta.6 (2026-12-15)
 
 - **Didn't apply** (on each job, beside **Save** and **Not for me**): one tap marks it and takes it off your lists. Then, if you like, say why: pick any reasons that fit (Not seen, Not now, The job, Can't apply, The employer, or Something else) and add a note. Press **Skip** to leave it at that. **Not for me** now offers the same reasons, and still works in one tap.

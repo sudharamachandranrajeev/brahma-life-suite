@@ -77,7 +77,10 @@ const udyogaHints = <String, String>{
   'interview.mode': 'The kind of interview to practise.',
   'interview.metrics': 'Measured on this device: length, speaking time, fillers, "I" against "we" and STAR.',
   // Career
-  'career.map': 'Every realistic path from your current role, with timeframes, pay and AI exposure.',
+  'career.map':
+      'Realistic paths from your current role, with timeframes, pay and AI exposure, ranked by your priorities '
+      '(immediate search plans first). Pick what the map is for at the top: your whole profile, a search plan or '
+      'a target role. Each has its own map and past versions.',
   'career.target': 'Adds this path\'s steps as goals and its certifications to Growth.',
   'career.assess': 'A candid assessment of where you stand in today\'s market.',
   // Settings

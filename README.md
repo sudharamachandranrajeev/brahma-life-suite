@@ -56,7 +56,8 @@ or a Claude or ChatGPT plan.
   of you, the camera is near eye height and the picture is steady, with a plain tip for each.
   Frames are looked at on your device and dropped; nothing is scored.
 - 🧭 **A career map** – a blunt view of where you stand, and five to eight paths from here with
-  steps, pay and how AI is changing each one.
+  steps, pay and how AI is changing each one, ranked by your own priorities. Keep one map for your
+  whole profile, each search plan and each target role, and look back at past versions.
 - 💼 **LinkedIn helper** – profile score, posts, comments and connection notes, all drafted for
   you to post yourself. Nothing is automated on your account.
 - 💬 **Every conversation in one place** – e-mail, LinkedIn, Bluesky, calls and meetings as chat
