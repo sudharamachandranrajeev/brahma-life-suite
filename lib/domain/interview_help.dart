@@ -256,12 +256,20 @@ final _url = RegExp(r'https?://\S+|www\.\S+', caseSensitive: false);
 /// A phone number's shape: it starts with 0 or +, and has 10 or more
 /// digits (checked in [_phones]), so year and number ranges such as
 /// "2019 - 2020" or "1200 - 1500" are left alone.
-final _phone = RegExp(r'(\+|(?<![\w.])0)[\d ()-]{8,18}\d');
+final _phone = RegExp(r'(?<![\w.])\+?\(?\d[\d ()-]{8,24}\d');
+
+/// Two plain numbers joined by a dash, such as "120000 - 150000": a range,
+/// not a phone number.
+final _range = RegExp(r'^\d{1,6}\s*-\s*\d{1,6}$');
 
 const _letter = r'[A-Za-z\u00C0-\uFFFF]';
 
-String _phones(String t) =>
-    t.replaceAllMapped(_phone, (m) => RegExp(r'\d').allMatches(m[0]!).length >= 10 ? '[removed]' : m[0]!);
+/// Any run of 10 or more digits (with spaces, brackets or dashes, with or
+/// without a leading + or 0) is taken out, unless it is a number range.
+String _phones(String t) => t.replaceAllMapped(_phone, (m) {
+  final s = m[0]!;
+  return RegExp(r'\d').allMatches(s).length >= 10 && !_range.hasMatch(s) ? '[removed]' : s;
+});
 
 /// [text] without contact details: e-mail addresses, web addresses, phone
 /// numbers, and the [profile]'s own name (each part of it), e-mail, phone,

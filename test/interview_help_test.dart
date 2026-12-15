@@ -187,6 +187,11 @@ void main() {
       expect(numbers, contains('2019 - 2020'));
       expect(numbers, contains('1200 - 1500'));
       expect(numbers, isNot(contains('7700')));
+      // Numbers without a leading 0 or +, and salary ranges.
+      final bare = withoutContacts('Text 44 7700 900123 or (7700) 900-123; pay 120000 - 150000.');
+      expect(bare, isNot(contains('900123')));
+      expect(bare, isNot(contains('900-123')));
+      expect(bare, contains('120000 - 150000'));
     });
 
     test(
