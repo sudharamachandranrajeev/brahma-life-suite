@@ -29,6 +29,7 @@ enum ActivityKind {
   updateCheck('Update check'),
   sectionStep('Section step'),
   profileInterview('Profile interview'),
+  jobMarked('Not applying'),
   other('Other');
 
   const ActivityKind(this.label);

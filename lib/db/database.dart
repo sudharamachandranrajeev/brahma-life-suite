@@ -53,6 +53,7 @@ part 'database.g.dart';
     CareerSectionItems,
     CareerInterviewAnswers,
     CareerEvidenceLines,
+    CareerSkipReasons,
     Prefs,
     Outbox,
     SyncCursors,
@@ -109,11 +110,12 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_section_items',
     'career_interview_answers',
     'career_evidence_lines',
+    'career_skip_reasons',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -369,6 +371,12 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           await customStatement(sql);
         }
       }
+      if (from < 26) {
+        // Why the person did not apply (synced). CREATE TABLE IF NOT EXISTS,
+        // so it can run again.
+        await m.createTable(careerSkipReasons);
+        await customStatement(_v26Index);
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -393,7 +401,12 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     ..._v23Indexes,
     ..._v24Indexes,
     ..._v25Indexes,
+    _v26Index,
   ];
+
+  /// Added in schema 26 (why the person did not apply).
+  static const _v26Index =
+      'CREATE INDEX IF NOT EXISTS career_skip_reasons_job ON career_skip_reasons (job_id)';
 
   /// Added in schema 25 (the profile interview).
   static const _v25Indexes = [

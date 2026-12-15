@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 25;
+const latest = 26;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -50,6 +50,7 @@ const latest = 25;
     ],
     24: [db.careerSections.actualTableName, db.careerSectionItems.actualTableName],
     25: [db.careerInterviewAnswers.actualTableName, db.careerEvidenceLines.actualTableName],
+    26: [db.careerSkipReasons.actualTableName],
   },
   columns: {
     4: {
@@ -379,6 +380,31 @@ void main() {
         )
         .get();
     expect(indexes.length, 2);
+    await db.close();
+  });
+
+  test('a database from version 25 gains empty reasons for not applying, synced', () async {
+    final file = File('${dir.path}/skips.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('DROP TABLE career_skip_reasons');
+    await db.customStatement(
+      "INSERT INTO job_listings (id, title, found, status) VALUES ('j1', 'Ward Clerk', '2026-12-01', 'dismissed')",
+    );
+    await db.customStatement('PRAGMA user_version = 25');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    final job = await db.select(db.jobListings).getSingle();
+    expect((job.title, job.status), ('Ward Clerk', 'dismissed'));
+    expect(await db.select(db.careerSkipReasons).get(), isEmpty);
+    expect(db.syncedTables, contains('career_skip_reasons'));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'career_skip_reasons_job'",
+        )
+        .get();
+    expect(indexes, hasLength(1));
     await db.close();
   });
 

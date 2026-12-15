@@ -187,6 +187,12 @@ final eventsProvider = _rows<$JobEventsTable, JobEvent>(
 
 final checksProvider = _rows<$JobChecksTable, JobCheck>((db) => db.jobChecks);
 
+/// Why the person did not apply (domain/skip_reasons.dart), newest first.
+final skipsProvider = _rows<$CareerSkipReasonsTable, SkipRow>(
+  (db) => db.careerSkipReasons,
+  orderBy: [(s) => OrderingTerm.desc(s.created)],
+);
+
 final archiveProvider = _rows<$JobArchiveTable, Archived>(
   (db) => db.jobArchive,
   orderBy: [(a) => OrderingTerm.desc(a.at)],

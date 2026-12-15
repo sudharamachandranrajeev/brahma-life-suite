@@ -15,6 +15,7 @@ import '../domain/matching.dart';
 import '../domain/n8n.dart';
 import '../domain/pipeline.dart';
 import '../domain/resume.dart';
+import '../domain/skip_reasons.dart';
 import '../domain/vidya_link.dart';
 import 'applications_page.dart';
 import 'area_profile_card.dart';
@@ -31,6 +32,7 @@ import 'kit/kit.dart';
 import 'look.dart';
 import 'resume_page.dart';
 import 'site_page.dart';
+import 'skip_reasons_ui.dart';
 import 'vidya_practice_ui.dart' show JobReadinessCard;
 
 const _verdicts = {
@@ -200,15 +202,27 @@ class JobPage extends ConsumerWidget {
                 icon: const Icon(Icons.bookmark_outline),
                 label: const Text('Save'),
               ),
-            if (j.status == 'new' || j.status == 'saved')
+            if (j.status == 'new' || j.status == 'saved') ...[
               OutlinedButton.icon(
-                onPressed: () => ref.mutate((s) => s.book.setJobStatus(id, 'dismissed')),
+                key: const Key('job-not-for-me'),
+                onPressed: () => markJobsAndAsk(context, ref, [j], SkipKind.notForMe),
                 icon: const Icon(Icons.thumb_down_outlined),
                 label: const Text('Not for me'),
               ),
+              Tooltip(
+                message: 'Mark that you did not apply, and say why if you like',
+                child: OutlinedButton.icon(
+                  key: const Key('job-didnt-apply'),
+                  onPressed: () => markJobsAndAsk(context, ref, [j], SkipKind.didntApply),
+                  icon: const Icon(Icons.do_not_disturb_on_outlined),
+                  label: const Text("Didn't apply"),
+                ),
+              ),
+            ],
             if (j.status == 'dismissed')
               OutlinedButton.icon(
-                onPressed: () => ref.mutate((s) => s.book.setJobStatus(id, 'saved')),
+                key: const Key('job-restore'),
+                onPressed: () => ref.mutate((s) => s.book.undoMarking(id)),
                 icon: const Icon(Icons.undo),
                 label: const Text('Restore'),
               ),
@@ -243,6 +257,7 @@ class JobPage extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 16),
+        SkipReasonsCard(j),
         JobReadinessCard(id),
         if (j.notes.isNotEmpty) SectionCard(title: 'Notes', child: SelectableText(j.notes)),
         SectionCard(
@@ -516,7 +531,10 @@ class JobPage extends ConsumerWidget {
     )) {
       return;
     }
-    await ref.mutate((s) => s.book.remove(s.db.jobListings, j.id));
+    await ref.mutate((s) async {
+      await s.book.deleteSkipsOf(j.id);
+      await s.book.remove(s.db.jobListings, j.id);
+    });
     if (context.mounted) Navigator.of(context).maybePop();
   }
 }

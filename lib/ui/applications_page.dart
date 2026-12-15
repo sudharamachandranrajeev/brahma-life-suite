@@ -14,7 +14,9 @@ import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
 import 'activity_ui.dart';
 import '../domain/sections.dart' show SectionBook;
+import '../domain/skip_reasons.dart';
 import 'sections_ui.dart' show ApplicationSections, SectionsPage;
+import 'skip_reasons_ui.dart' show GaveUpChips;
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -36,6 +38,10 @@ const _eventIcons = {
   'accepted': Icons.handshake_outlined,
   'rejected': Icons.block,
   'withdrawn': Icons.undo,
+  'viewed': Icons.visibility_outlined,
+  'shortlisted_self': Icons.star_outline,
+  'form_started': Icons.edit_document,
+  'form_abandoned': Icons.do_not_disturb_on_outlined,
   'note': Icons.sticky_note_2_outlined,
 };
 
@@ -793,6 +799,8 @@ class ApplicationPage extends ConsumerWidget {
     var date = today();
     final time = TextEditingController(text: DateTime.now().toIso8601String().substring(11, 16));
     final summary = TextEditingController();
+    // "Gave up on the form": why, from the "Can't apply" reasons.
+    var reasons = <String>{};
     return showFormDialog(
       context,
       title: 'Log what happened',
@@ -810,18 +818,54 @@ class ApplicationPage extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Field(time, 'Time', hint: '14:30'),
+        if (kind == gaveUpEventKind)
+          GaveUpChips(picked: reasons, onChanged: (v) => setState(() => reasons = v)),
         Field(
           summary,
-          'Details',
+          kind == gaveUpEventKind ? 'Note (optional)' : 'Details',
           lines: 2,
-          hint: kind == 'interview' ? 'Panel interview, 45 minutes, Teams' : 'What they said',
+          hint: switch (kind) {
+            'interview' => 'Panel interview, 45 minutes, Teams',
+            gaveUpEventKind => 'What stopped you',
+            'viewed' || 'shortlisted_self' || 'form_started' => 'What happened',
+            _ => 'What they said',
+          },
         ),
       ],
       onSave: () async {
         final t = time.text.trim();
         if (t.isNotEmpty && !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(t)) return 'Time as 14:30';
         final at = t.isEmpty ? '${date}T09:00' : '${date}T${t.padLeft(5, '0')}';
-        await ref.mutate((s) => s.book.logEvent(a.id, kind, at: at, summary: summary.text.trim()));
+        await ref.mutate((s) async {
+          if (kind == gaveUpEventKind) {
+            // The note stays with the reasons; the timeline says only what
+            // happened and why, in the reasons' words.
+            await s.book.logEvent(
+              a.id,
+              kind,
+              at: at,
+              summary: [
+                eventKinds[kind]!.$1,
+                if (reasons.isNotEmpty)
+                  [
+                    for (final r in gaveUpReasons)
+                      if (reasons.contains(r.code)) r.label,
+                  ].join('; '),
+              ].join(': '),
+            );
+            await s.book.recordGaveUp(
+              a.id,
+              reasons: [
+                for (final r in gaveUpReasons)
+                  if (reasons.contains(r.code)) r.code,
+              ],
+              note: summary.text.trim(),
+              now: DateTime.tryParse(at),
+            );
+          } else {
+            await s.book.logEvent(a.id, kind, at: at, summary: summary.text.trim());
+          }
+        });
         return null;
       },
     );

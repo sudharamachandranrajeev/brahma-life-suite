@@ -65,8 +65,16 @@ const eventKinds = {
   'accepted': ('Accepted', Stage.accepted),
   'rejected': ('Rejected', Stage.rejected),
   'withdrawn': ('Withdrew', Stage.withdrawn),
+  // The person's own steps before applying (plan B2); none moves the stage.
+  'viewed': ('Viewed', null),
+  'shortlisted_self': ('Shortlisted for myself', null),
+  'form_started': ('Started the form', null),
+  'form_abandoned': ('Gave up on the form', null),
   'note': ('Note', null),
 };
+
+/// The "Log what happened" kind that also asks why (domain/skip_reasons.dart).
+const gaveUpEventKind = 'form_abandoned';
 
 const leadKinds = {
   'recruiter': 'Recruiter',

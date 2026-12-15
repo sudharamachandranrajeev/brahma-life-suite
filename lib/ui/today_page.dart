@@ -18,6 +18,8 @@ import 'applications_page.dart';
 import 'case_study_page.dart' show CaseWeekCard;
 import 'sections_ui.dart' show SectionDueTile, sectionItemsProvider, sectionsProvider;
 import '../domain/sections.dart' show sectionItemsDue;
+import '../domain/skip_reasons.dart' show closedUntouched, triageDays;
+import 'skip_reasons_ui.dart' show TriageTile, markAllNotLooked;
 import 'coach_page.dart';
 import 'archive_page.dart';
 import 'common.dart';
@@ -248,6 +250,17 @@ class TodayPage extends ConsumerWidget {
     final switches = (ref.watch(switchPlansProvider).value ?? const <SwitchPlan>[])
         .where((p) => p.blocked || switchDue(p, now).isNotEmpty)
         .toList();
+    // Jobs that closed in the last two weeks with nothing done or said.
+    // Archived ones count too, so it reads every job, not only live ones.
+    final skips = ref.watch(skipsProvider);
+    final triage = skips.hasValue && ref.watch(applicationsProvider).hasValue
+        ? closedUntouched(
+            notExcluded(ref.watch(jobsProvider).value ?? const <Job>[], ref.watch(profileProvider).value),
+            applications: apps,
+            skips: skips.value!,
+            today: now,
+          )
+        : const <Job>[];
     final pace = ref.watch(paceProvider).value;
     final sent = apps.where((a) => a.applied != null).length;
     // Heard back: shortlisted or further, up to accepted.
@@ -446,8 +459,38 @@ class TodayPage extends ConsumerWidget {
                 title: 'Closing this week',
                 child: _FirstFew('Closing this week', [for (final j in closing) JobTile(j, list: 'closing')]),
               ),
+            if (triage.isNotEmpty)
+              SectionCard(
+                key: const Key('today-triage'),
+                title: 'What happened with these ${triage.length}?',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'They closed in the last $triageDays days and you have not said what happened. '
+                        'A quick mark keeps your records true; reasons are optional.',
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                    _FirstFew('Closed with nothing said', [for (final j in triage) TriageTile(j)]),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const Key('today-triage-all'),
+                        onPressed: () => markAllNotLooked(context, ref, triage),
+                        icon: const Icon(Icons.done_all),
+                        label: const Text("Mark all: Didn't look at it"),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
           count:
+              triage.length +
               replies.length +
               followUps +
               checks.length +

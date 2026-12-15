@@ -29,6 +29,7 @@ const activityIcons = <ActivityKind, IconData>{
   ActivityKind.updateCheck: Icons.system_update_outlined,
   ActivityKind.sectionStep: Icons.checklist,
   ActivityKind.profileInterview: Icons.quiz_outlined,
+  ActivityKind.jobMarked: Icons.do_not_disturb_on_outlined,
   ActivityKind.other: Icons.circle_outlined,
 };
 
