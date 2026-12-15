@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0-beta.2 (2026-12-15)
 
 - Tabs in Udyoga's browser: press **+** to open up to 6 pages at once, switch between them with the tabs, and close one with its cross to free its memory. Each tab can be linked to an application. On a computer, each tab is its own window; all windows share one sign-in, kept in Udyoga's data folder across restarts.
 - An application's job site opens where you left off last time.
