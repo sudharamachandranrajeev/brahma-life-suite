@@ -8,6 +8,7 @@ import '../../../ui/components.dart';
 import '../../../ui/theme.dart';
 import '../domain/accounting.dart';
 import '../domain/ledger.dart';
+import '../insights/money_check.dart' show Freshness;
 import '../portfolio/portfolio.dart';
 import '../reports/reports.dart';
 import 'common.dart';
@@ -41,6 +42,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       for (final t in ref.watch(dashboardProvider).value?.tally ?? <TallyRow>[]) t.account.id: t,
     };
     final base = ref.watch(setupProvider).value ?? 'GBP';
+    final fresh = {
+      for (final f in ref.watch(moneyCheckProvider).value?.freshness ?? <Freshness>[]) f.accountId: f,
+    };
     return PageScaffold(
       title: 'Accounts',
       banner: 'page.accounts',
@@ -162,6 +166,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     : null,
                 tallied: t?.tallied,
                 hasTally: t != null,
+                fresh: fresh[a.id],
                 solid: i.isOdd,
                 onTap: () =>
                     Navigator.push(context, MaterialPageRoute(builder: (_) => AccountDetailPage(a.id))),
@@ -267,6 +272,7 @@ class AccountDetailPage extends ConsumerWidget {
     final isCurrency = c?.isCurrency ?? true;
     final scale = scaleOf(commodities, account.commodityId);
     String show(int raw) => isCurrency ? money(account.natural(raw), account.commodityId) : units(raw, scale);
+    final loaded = lines.value;
     return PageScaffold(
       title: account.name,
       actions: [
@@ -290,115 +296,93 @@ class AccountDetailPage extends ConsumerWidget {
               onPressed: () => openEntryEditor(context, accountId: account.id),
               child: const Icon(Icons.add),
             ),
-      children: [
-        AsyncView(
-          lines,
-          onRetry: () => ref.invalidate(accountLedgerProvider(accountId)),
-          builder: (lines) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: ArthaSkin.of(context).primaryDeep,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+      body: sliverPage(context, [
+        if (loaded == null)
+          boxSliver(
+            AsyncView(
+              lines,
+              onRetry: () => ref.invalidate(accountLedgerProvider(accountId)),
+              builder: (_) => const SizedBox.shrink(),
+            ),
+          )
+        else ...[
+          boxSliver(
+            Container(
+              decoration: BoxDecoration(
+                color: ArthaSkin.of(context).primaryDeep,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      account.type.label,
+                      if ((account.institution ?? '').isNotEmpty) account.institution!,
+                      if ((account.number ?? '').isNotEmpty) account.number!,
+                    ].join(' · '),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xB3FFFFFF),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    loaded.isEmpty ? show(0) : show(loaded.first.balance),
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFFFFFFFF),
+                    ).merge(tabular),
+                  ),
+                  if (!isCurrency)
                     Text(
-                      [
-                        account.type.label,
-                        if ((account.institution ?? '').isNotEmpty) account.institution!,
-                        if ((account.number ?? '').isNotEmpty) account.number!,
-                      ].join(' · '),
+                      '${c?.name ?? ''} · ${c?.code ?? ''}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: Color(0xB3FFFFFF),
                       ),
                     ),
+                  if (account.notes.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      lines.isEmpty ? show(0) : show(lines.first.balance),
-                      style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFFFFFFFF),
-                      ).merge(tabular),
+                      account.notes,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xB3FFFFFF),
+                      ),
                     ),
-                    if (!isCurrency)
-                      Text(
-                        '${c?.name ?? ''} · ${c?.code ?? ''}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xB3FFFFFF),
-                        ),
-                      ),
-                    if (account.notes.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        account.notes,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xB3FFFFFF),
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-              _StatementTally(account),
-              const SizedBox(height: 16),
-              if (lines.isEmpty)
-                const EmptyState(icon: Icons.receipt_long_outlined, title: 'No transactions yet')
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (date, list) in groupByDate(lines, (l) => l.date)) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                        child: Text(
-                          niceDate(date),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: ArthaSkin.of(context).muted,
-                          ),
-                        ),
-                      ),
-                      Card(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final l in list)
-                              TxRow(
-                                title: l.payee.isNotEmpty
-                                    ? l.payee
-                                    : (l.memo.isNotEmpty ? l.memo : l.counterparts.join(', ')),
-                                subtitle: l.counterparts.join(', '),
-                                trailing: Text(
-                                  isCurrency
-                                      ? money(l.amount, account.commodityId, signed: true)
-                                      : units(l.amount, scale),
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700).merge(tabular),
-                                ),
-                                caption: show(l.balance),
-                                onTap: () => openEntryById(context, ref, l.entryId),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-            ],
+            ),
           ),
-        ),
-      ],
+          boxSliver(_StatementTally(account)),
+          boxSliver(const SizedBox(height: 16)),
+          if (loaded.isEmpty)
+            boxSliver(const EmptyState(icon: Icons.receipt_long_outlined, title: 'No transactions yet'))
+          else
+            daysSliver(
+              groupByDate(loaded, (l) => l.date),
+              (LedgerLine l) => TxRow(
+                title: l.payee.isNotEmpty
+                    ? l.payee
+                    : (l.memo.isNotEmpty ? l.memo : l.counterparts.join(', ')),
+                subtitle: l.counterparts.join(', '),
+                trailing: Text(
+                  isCurrency ? money(l.amount, account.commodityId, signed: true) : units(l.amount, scale),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700).merge(tabular),
+                ),
+                caption: show(l.balance),
+                onTap: () => openEntryById(context, ref, l.entryId),
+              ),
+            ),
+        ],
+      ]),
     );
   }
 }
@@ -559,6 +543,7 @@ class _AccountTile extends StatelessWidget {
     this.inBase,
     this.tallied,
     this.hasTally = false,
+    this.fresh,
     this.solid = false,
     required this.onTap,
   });
@@ -567,6 +552,9 @@ class _AccountTile extends StatelessWidget {
   final String? inBase;
   final bool? tallied;
   final bool hasTally;
+
+  /// How old the newest statement or import is.
+  final Freshness? fresh;
   final bool solid;
   final VoidCallback onTap;
 
@@ -619,6 +607,30 @@ class _AccountTile extends StatelessWidget {
                     color: skin.muted,
                   ).merge(tabular),
                 ),
+              if (fresh case final f?) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      f.stale ? Icons.history_toggle_off : Icons.update,
+                      size: 13,
+                      color: f.stale ? Status.warning.color : skin.muted,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        f.label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: f.stale ? FontWeight.w600 : FontWeight.w500,
+                          color: f.stale ? Status.warning.color : skin.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

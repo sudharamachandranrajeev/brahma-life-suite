@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:artha/app/app.dart';
 import 'package:artha/app/providers.dart';
 import 'package:artha/app/session.dart';
@@ -5,6 +7,7 @@ import 'package:artha/modules/finance/domain/ledger.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -22,7 +25,15 @@ class AppHarness {
     await tester.runAsync(() async {
       final db = await openTestDatabase();
       final store = await Store.open(db);
-      session = AppSession(KeyVault(MemorySecretStore(), arthaIdentity), store, Ledger(store));
+      // Receipt files go to a throwaway folder, never the real app's.
+      final receipts = await Directory.systemTemp.createTemp('artha-receipts');
+      addTearDown(() => receipts.delete(recursive: true));
+      session = AppSession(
+        KeyVault(MemorySecretStore(), arthaIdentity),
+        store,
+        Ledger(store),
+        receiptsDir: receipts,
+      );
       // Past the first-run choice between this device only and sync.
       await session.db.setLocalSetting('onboarding.sync', 'done');
       // No network in tests.
@@ -34,9 +45,19 @@ class AppHarness {
     });
   }
 
-  Future<void> run() async {
+  /// [overrides] add to the standard ones, e.g. a fake AI provider.
+  Future<void> run({List<Override> overrides = const []}) async {
     await tester.pumpWidget(
-      ProviderScope(overrides: arthaOverrides(session), retry: (_, _) => null, child: const ArthaApp()),
+      ProviderScope(
+        overrides: [
+          ...arthaOverrides(session),
+          // No real device checks: on Windows they start PowerShell with a timeout timer.
+          deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
+          ...overrides,
+        ],
+        retry: (_, _) => null,
+        child: const ArthaApp(),
+      ),
     );
     await settle();
   }

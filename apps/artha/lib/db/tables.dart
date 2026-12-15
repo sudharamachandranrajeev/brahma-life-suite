@@ -188,6 +188,36 @@ class ImportProfiles extends Table with SyncedRow {
   TextColumn get mapping => text()();
 }
 
+// Money and wealth bridges, shared with Samriddhi (columns from brahma_core).
+// Artha writes the money row; the wealth row is Samriddhi's and only read.
+
+@DataClassName('MoneySnapshotRow')
+class BridgeMoneySnapshot extends Table with SyncedRow, MoneySnapshotColumns {}
+
+@DataClassName('WealthSnapshotRow')
+class BridgeWealthSnapshot extends Table with SyncedRow, WealthSnapshotColumns {}
+
+/// A receipt (photo or PDF) attached to an entry. The file stays on the
+/// device that added it, encrypted; this row syncs so the other devices can
+/// say where it is.
+@DataClassName('ReceiptRow')
+class Receipts extends Table with SyncedRow {
+  TextColumn get entryId => text()();
+
+  /// The device that holds the file, and its name when it was added.
+  TextColumn get deviceId => text()();
+  TextColumn get deviceName => text().withDefault(const Constant(''))();
+  TextColumn get fileName => text()();
+  TextColumn get mime => text()();
+  IntColumn get size => integer()();
+
+  /// SHA-256 of the file, hex: shows a damaged or swapped file.
+  TextColumn get sha256 => text()();
+
+  /// yyyy-MM-dd
+  TextColumn get added => text()();
+}
+
 // The tables sync needs; their columns come from brahma_core.
 
 @DataClassName('Pref')

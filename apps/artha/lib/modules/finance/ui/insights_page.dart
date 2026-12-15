@@ -10,9 +10,51 @@ import '../insights/catalogue.dart';
 import '../insights/insights.dart';
 import '../insights/risk.dart';
 import 'assistant_page.dart';
+import 'money_check_cards.dart';
 import 'recurring_page.dart';
 import 'risk_page.dart';
 import 'world_card.dart';
+
+/// Samriddhi's wealth summary through Brahma sync, for context. Read-only.
+class WealthBridgeCard extends ConsumerWidget {
+  const WealthBridgeCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = ref.watch(wealthBridgeProvider).value;
+    if (w == null) return const SizedBox.shrink();
+    final s = w.snapshot;
+    final nw = s.latestNetWorth;
+    final age = DateTime.tryParse(w.updated);
+    final days = age == null ? null : DateTime.now().toUtc().difference(age).inDays;
+    return SectionCard(
+      title: 'Investments, from Samriddhi',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${money(s.holdingsTotal, s.currency)} across ${s.holdingsCount} holding${s.holdingsCount == 1 ? '' : 's'}'
+            '${nw == null ? '' : '; net worth ${money(nw.value, s.currency)} in ${nw.month}'}.',
+          ),
+          if (s.byClass.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(s.byClass.map((c) => '${c.assetClass} ${money(c.value, s.currency)}').join(' · ')),
+          ],
+          const SizedBox(height: 4),
+          Text(
+            'As of ${s.asOf}${days == null
+                ? ''
+                : days == 0
+                ? ', shared today'
+                : ', shared $days day${days == 1 ? '' : 's'} ago'}. '
+            'Samriddhi keeps these figures; Artha only shows them.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 Status _status(Fact f) => switch ((jsonDecode(f.data) as Map)['severity']) {
   'good' => Status.good,
@@ -138,6 +180,8 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
                     ),
                   ],
                 ),
+                const SpendingCheck(),
+                const WealthBridgeCard(),
                 if (m.isaUsed != null)
                   SectionCard(
                     title: 'ISA allowance ${UkAllowances.taxYear}',
@@ -151,10 +195,21 @@ class _InsightsPageState extends ConsumerState<InsightsPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${money(m.isaUsed!, 'GBP')} of ${money(UkAllowances.isa, 'GBP')} used; '
+                          '${money(m.isaUsed!, 'GBP')} of ${money(UkAllowances.isa, 'GBP')} paid in this tax year; '
                           '${money((UkAllowances.isa - m.isaUsed!).clamp(0, UkAllowances.isa), 'GBP')} left '
                           'until 5 April.',
                         ),
+                        if (m.isaUsed! > UkAllowances.isa) ...[
+                          const SizedBox(height: 8),
+                          StatusLabel(
+                            Status.serious,
+                            'Over the allowance by ${money(m.isaUsed! - UkAllowances.isa, 'GBP')}.',
+                          ),
+                          const Text(
+                            'Check these entries are new money, not transfers or opening balances. If they are, '
+                            'tell your ISA provider now: HMRC can remove the tax relief on the extra.',
+                          ),
+                        ],
                       ],
                     ),
                   ),

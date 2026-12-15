@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../modules/finance/ui/share_intake.dart';
 import '../ui/theme.dart';
 import 'appearance.dart';
 import 'modules.dart';
@@ -32,15 +33,20 @@ class ArthaApp extends ConsumerWidget {
 ThemeData arthaTheme(WidgetRef ref, Brightness brightness) =>
     buildArthaTheme(paletteOf(ref.watch(appearanceProvider).value ?? Appearance.fallback), brightness);
 
-/// The daily exchange-rate refresh.
-void startRateRefresh(WidgetRef ref) => Future.microtask(() => ref.read(fxAutoProvider.future)).ignore();
+/// Start-up chores: the daily exchange-rate refresh, and clearing receipt
+/// files whose receipt or entry was deleted (here or on another device).
+void startRateRefresh(WidgetRef ref) {
+  Future.microtask(() => ref.read(fxAutoProvider.future)).ignore();
+  Future.microtask(() => ref.read(sessionProvider).receipts.sweep()).ignore();
+}
 
-/// Opens the links the platform hands over (a scanned pairing code).
+/// Opens the links the platform hands over (a scanned pairing code) and
+/// statements shared from other apps.
 class _Root extends StatelessWidget {
   const _Root();
 
   @override
-  Widget build(BuildContext context) => const LinkHandler(child: ArthaHome());
+  Widget build(BuildContext context) => const LinkHandler(child: ShareHandler(child: ArthaHome()));
 }
 
 /// Onboarding until a base currency exists, then the app. [onHome] leads
@@ -55,6 +61,8 @@ class ArthaHome extends ConsumerWidget {
     final setup = ref.watch(setupProvider);
     // Keep the current screen while the provider reloads after each write.
     if (setup.hasValue) {
+      // Once set up, keep Samriddhi's money row current.
+      if (setup.value != null) ref.watch(moneyBridgeProvider);
       return setup.value == null
           ? const OnboardingPage()
           : AppShell(

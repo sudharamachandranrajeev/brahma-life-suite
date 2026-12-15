@@ -47,6 +47,10 @@ const arthaHints = <String, String>{
   'insights.useful': 'Keep insights like this one higher up.',
   'insights.dismiss': 'Hide this one and show fewer like it.',
   'settings.world': 'Public downloads only: Bank Rate, inflation and news headlines.',
+  'tx.words': 'Describe a transaction in your own words; AI fills the form for you to check.',
+  'books.monthEnd':
+      'A short list to finish each month with: review, record statement balances, check the books.',
+  'settings.ai': 'Optional help explaining problems in your books. Pick a local model or Claude.',
   'settings.assistant': 'Optional. Uses your own Anthropic API key, kept in the system keychain.',
   'insights.ask': 'Ask a money question; answers use the web and your own Anthropic key.',
   'insights.remember': 'Tell Artha about a goal or a coming cost so suggestions fit.',
@@ -67,6 +71,15 @@ const arthaHints = <String, String>{
       'plus the one-offs you plan (dots on the line).',
   'card.budgets': 'This month’s spending against the monthly budget you set for each category.',
   'card.bills': 'Payments that repeat on a steady schedule, with the date each is next expected.',
+  'card.recap':
+      'Your week in numbers, worked out on this device: spending so far, what is left per day, '
+      'where the money went, bills due and one next step.',
+  'card.cushion':
+      'Months of essential spending your cash could cover if income stopped. Pick the target that fits you; '
+      'the usual guidance is 3-6 months, more with one income or dependants.',
+  'card.freshness':
+      'How old the newest statement or import is for each account. Old data makes every total less sure.',
+  'card.cut': 'Costs that grew or are new, and spending well above UK households, with the yearly saving.',
   // Page banners
   'page.dashboard':
       'This is your financial overview. Add accounts and import a statement, and the charts fill in. '
@@ -105,6 +118,7 @@ const arthaHints = <String, String>{
       'Bills and subscriptions: the ones Artha spots in your history and the ones you add. They feed '
       'Upcoming bills and the 90-day forecast. Hide a spotted one that is not really a bill.',
   'tx.review':
-      'Imported entries wait here until you have looked at them. Select some to set their category '
-      'or mark them reviewed; on a keyboard, arrows move and R marks the current one.',
+      'Imported entries wait here until you have looked at them. Swipe right to mark one reviewed, '
+      'left to choose its category, or select several. On a keyboard: arrows move, R marks '
+      'reviewed, C sets the category, Ctrl+Z undoes.',
 };

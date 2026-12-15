@@ -9,11 +9,13 @@ environment:
 dependencies:
   # Shared core of the Brahma apps. pubspec_overrides.yaml points it at a
   # local checkout during development.
+  archive: ^4.0.0
   brahma_core:
     git:
-      url: https://github.com/sudharamachandranrajeev/brahma.git
+      url: https://github.com/sudharamachandranrajeev/brahma-life-suite.git
       path: core
   cryptography: ^2.9.0
+  desktop_drop: ^0.8.0
   drift: ^2.35.2
   drift_flutter: ^0.3.1
   file_picker: ^13.1.0
@@ -22,6 +24,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.4.3
   flutter_secure_storage: ^11.2.0
+  google_mlkit_text_recognition: ^1.0.3
   http: ^1.6.0
   intl: ^0.20.3
   path: ^1.9.1
