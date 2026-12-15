@@ -169,7 +169,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ..._grid(
                         [
                           for (final app in apps)
-                            _AppCard(app, pinned: prefs.isPinned(app.identity.id), onOpen: _open),
+                            _AppCard(
+                              app,
+                              key: ValueKey(app.identity.id),
+                              pinned: prefs.isPinned(app.identity.id),
+                              onOpen: _open,
+                            ),
                         ],
                         columns,
                         gap,
@@ -380,7 +385,7 @@ class _SentinelChip extends ConsumerWidget {
 /// An app's card: Brahma's neutral frame, tinted with the app's colour, and
 /// the app's figures.
 class _AppCard extends ConsumerStatefulWidget {
-  const _AppCard(this.app, {required this.onOpen, this.pinned = false});
+  const _AppCard(this.app, {super.key, required this.onOpen, this.pinned = false});
   final SuiteApp app;
   final bool pinned;
   final void Function(SuiteApp app) onOpen;
@@ -521,6 +526,8 @@ class _AppCardState extends ConsumerState<_AppCard> {
                       PopupMenuButton<String>(
                         tooltip: 'Quick actions for ${app.identity.name}',
                         padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                         icon: Icon(Icons.more_vert, size: 20, color: scheme.onSurfaceVariant),
                         onSelected: (value) {
                           if (value == 'open') {
@@ -528,17 +535,21 @@ class _AppCardState extends ConsumerState<_AppCard> {
                           } else if (value == 'pin') {
                             ref.read(appPrefsProvider.notifier).togglePinned(app.identity.id);
                           } else if (value == 'hide') {
-                            ref.read(appPrefsProvider.notifier).setEnabled(app.identity.id, false);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Hid ${app.identity.name} from Home.'),
-                                action: SnackBarAction(
-                                  label: 'Undo',
-                                  onPressed: () =>
-                                      ref.read(appPrefsProvider.notifier).setEnabled(app.identity.id, true),
+                            // Capture notifier before setEnabled unmounts this card so Undo is safe.
+                            final prefsNotifier = ref.read(appPrefsProvider.notifier);
+                            final messenger = ScaffoldMessenger.of(context);
+                            prefsNotifier.setEnabled(app.identity.id, false);
+                            messenger
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text('Hid ${app.identity.name} from Home.'),
+                                  action: SnackBarAction(
+                                    label: 'Undo',
+                                    onPressed: () => prefsNotifier.setEnabled(app.identity.id, true),
+                                  ),
                                 ),
-                              ),
-                            );
+                              );
                           } else if (value == 'sentinel') {
                             openSentinel(context);
                           } else if (value == 'backup') {
@@ -559,7 +570,9 @@ class _AppCardState extends ConsumerState<_AppCard> {
                                 children: [
                                   Icon(app.quickActions[i].icon, size: 18),
                                   const SizedBox(width: 10),
-                                  Text(app.quickActions[i].label),
+                                  Flexible(
+                                    child: Text(app.quickActions[i].label, overflow: TextOverflow.ellipsis),
+                                  ),
                                 ],
                               ),
                             ),
@@ -569,7 +582,9 @@ class _AppCardState extends ConsumerState<_AppCard> {
                               children: [
                                 const Icon(Icons.open_in_new, size: 18),
                                 const SizedBox(width: 10),
-                                Text('Open ${app.identity.name}'),
+                                Flexible(
+                                  child: Text('Open ${app.identity.name}', overflow: TextOverflow.ellipsis),
+                                ),
                               ],
                             ),
                           ),
@@ -579,7 +594,12 @@ class _AppCardState extends ConsumerState<_AppCard> {
                               children: [
                                 Icon(widget.pinned ? Icons.push_pin_outlined : Icons.push_pin, size: 18),
                                 const SizedBox(width: 10),
-                                Text(widget.pinned ? 'Unpin from top' : 'Pin to top'),
+                                Flexible(
+                                  child: Text(
+                                    widget.pinned ? 'Unpin from top' : 'Pin to top',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -589,7 +609,7 @@ class _AppCardState extends ConsumerState<_AppCard> {
                               children: [
                                 Icon(Icons.visibility_off_outlined, size: 18),
                                 SizedBox(width: 10),
-                                Text('Hide from Home'),
+                                Flexible(child: Text('Hide from Home', overflow: TextOverflow.ellipsis)),
                               ],
                             ),
                           ),
@@ -600,7 +620,7 @@ class _AppCardState extends ConsumerState<_AppCard> {
                                 children: [
                                   Icon(Icons.gpp_good_outlined, size: 18),
                                   SizedBox(width: 10),
-                                  Text('Sentinel checks'),
+                                  Flexible(child: Text('Sentinel checks', overflow: TextOverflow.ellipsis)),
                                 ],
                               ),
                             ),
@@ -610,7 +630,7 @@ class _AppCardState extends ConsumerState<_AppCard> {
                               children: [
                                 Icon(Icons.backup_outlined, size: 18),
                                 SizedBox(width: 10),
-                                Text('Backup & restore'),
+                                Flexible(child: Text('Backup & restore', overflow: TextOverflow.ellipsis)),
                               ],
                             ),
                           ),
@@ -840,9 +860,10 @@ class HomeGlanceStrip extends ConsumerWidget {
     final backupCount = ref.watch(localBackupCountProvider).value ?? 0;
 
     final sentinelColor = sentinel.status == Status.good ? scheme.primary : sentinel.status.color;
+    final appWord = activeAppCount == 1 ? 'app' : 'apps';
     final appsLabel = pinnedAppCount > 0
-        ? '$activeAppCount apps · $pinnedAppCount pinned'
-        : '$activeAppCount ${activeAppCount == 1 ? 'app' : 'apps'} active';
+        ? '$activeAppCount $appWord · $pinnedAppCount pinned'
+        : '$activeAppCount $appWord active';
     final backupLabel = backupCount > 0
         ? '$backupCount local ${backupCount == 1 ? 'backup' : 'backups'}'
         : 'Back up data';
@@ -888,24 +909,36 @@ class _GlancePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 7),
-              Text(label, style: type.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
-            ],
+    return Semantics(
+      button: true,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
