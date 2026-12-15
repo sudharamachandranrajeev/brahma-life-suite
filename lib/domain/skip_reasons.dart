@@ -111,9 +111,10 @@ List<String> reasonCodes(SkipRow r) {
   ];
 }
 
-/// The day "Will apply later" suggests: two days before the job closes,
-/// or tomorrow when that has passed or there is no closing date; never
-/// after the closing date (a job closing today gives today).
+/// The day "Will apply later" suggests: two days before the job closes;
+/// tomorrow when that day is today or past but the job is still open, or
+/// when there is no closing date; today when the job closes today or has
+/// closed (the sheet does not offer "Will apply later" for a closed job).
 String laterDefault({String? closing, required String today}) {
   final tomorrow = addDays(today, 1);
   if (closing == null || closing.length < 10) return tomorrow;
@@ -122,6 +123,11 @@ String laterDefault({String? closing, required String today}) {
   if (before.compareTo(today) > 0) return before;
   return c.compareTo(today) > 0 ? tomorrow : today;
 }
+
+/// Whether job closing date [closing] is before [today]; a job with no
+/// closing date is open.
+bool closedBefore(String? closing, String today) =>
+    closing != null && closing.length >= 10 && closing.substring(0, 10).compareTo(today) < 0;
 
 /// How many days back Today's "What happened with these?" looks.
 const triageDays = 14;
@@ -182,18 +188,23 @@ extension SkipBook on CareerBook {
   /// "Didn't apply" or "Not for me" on job [j], in one tap: the job leaves
   /// the lists (status dismissed), its row is written (with [reasons] when
   /// known, as from Today's "Mark all") and a Journal step is added.
-  /// Marking it again replaces the earlier marking.
+  /// Marking it again replaces the earlier marking: its reasons go, its
+  /// note stays unless [note] is given, and an open to-do it made for
+  /// "Will apply later" is dropped. The job is read afresh, so a job applied
+  /// for meanwhile (on this or another device) is never dismissed.
   Future<Marked> markJob(
     Job j,
     SkipKind kind, {
     List<String> reasons = const [],
-    String note = '',
+    String? note,
     DateTime? now,
   }) => db.transaction(() async {
     assert(kind != SkipKind.gaveUp, 'Gave up is recorded on an application');
     final at = activityTime(now ?? DateTime.now());
     final id = decisionId(j.id);
     final codes = _clean(reasons);
+    final before = await skip(id);
+    if (before?.todoId != null) await _dropTodo(before!.todoId!);
     await save(
       db.careerSkipReasons,
       CareerSkipReasonsCompanion.insert(
@@ -201,38 +212,81 @@ extension SkipBook on CareerBook {
         jobId: Value(j.id),
         kind: kind.code,
         reasons: Value(jsonEncode(codes)),
-        note: Value(note.trim()),
+        note: Value(note?.trim() ?? before?.note ?? ''),
+        laterOn: const Value(null),
+        todoId: const Value(null),
         created: at,
         changed: at,
         deleted: const Value(false),
       ),
       id,
     );
-    if (j.status != 'applied') await save(db.jobListings, j.copyWith(status: 'dismissed'), j.id);
+    final job = await _job(j.id) ?? j;
+    if (!await _appliedFor(job)) await save(db.jobListings, job.copyWith(status: 'dismissed'), job.id);
     final stepId = await addStep(
       ActivityKind.jobMarked,
-      '${kind.label}: ${j.title}',
+      '${kind.label}: ${job.title}',
       detail: _stepDetail(codes),
       at: now,
     );
     return (id: id, stepId: stepId);
   });
 
-  /// [markJob] for each of [jobs], with one set of reasons; returns what
-  /// each wrote, by job id.
+  /// [markJob] for each of [jobs], with one set of reasons, all or none;
+  /// returns what each wrote, by job id.
   Future<Map<String, Marked>> markJobs(
     List<Job> jobs,
     SkipKind kind, {
     List<String> reasons = const [],
     DateTime? now,
-  }) async => {for (final j in jobs) j.id: await markJob(j, kind, reasons: reasons, now: now)};
+  }) => db.transaction(
+    () async => {for (final j in jobs) j.id: await markJob(j, kind, reasons: reasons, now: now)},
+  );
+
+  /// [editSkip] for each marking in [marked] (from [markJobs]), with one
+  /// set of reasons, all or none.
+  Future<void> editMarked(
+    Iterable<Marked> marked, {
+    required List<String> reasons,
+    String note = '',
+    String? laterOn,
+    required String today,
+  }) => db.transaction(() async {
+    for (final m in marked) {
+      await editSkip(m.id, reasons: reasons, note: note, laterOn: laterOn, stepId: m.stepId, today: today);
+    }
+  });
+
+  Future<Job?> _job(String id) =>
+      (db.select(db.jobListings)..where((j) => j.id.equals(id))).getSingleOrNull();
+
+  /// Whether [j] is applied for: its status says so or an application of
+  /// it exists.
+  Future<bool> _appliedFor(Job j) async =>
+      j.status == 'applied' ||
+      await (db.select(db.jobApplications)
+                ..where((a) => a.jobId.equals(j.id) & a.deleted.not())
+                ..limit(1))
+              .getSingleOrNull() !=
+          null;
+
+  /// Drops to-do [id] if it is still open; one the person ticked, dropped
+  /// or deleted is left as it is.
+  Future<void> _dropTodo(String id) async {
+    final t = await (db.select(db.careerGrowth)..where((g) => g.id.equals(id))).getSingleOrNull();
+    if (t != null && !t.deleted && !todoClosed(t)) {
+      await save(db.careerGrowth, t.copyWith(status: 'dropped'), t.id);
+    }
+  }
 
   /// Changes the reasons and note of row [id]. With "Will apply later" and
-  /// [laterOn], a to-do to apply is made (or moved) for that day and the
-  /// job stays on the lists, saved; without it, a to-do this made is
-  /// dropped and a "Didn't apply" or "Not for me" job leaves the lists
-  /// again. [stepId] is the Journal step of the marking being completed,
-  /// whose reason codes are brought up to date.
+  /// [laterOn], a to-do to apply is made for that day (or the open one
+  /// moved) when the reason is new or the day changed, and the job stays on
+  /// the lists, saved; a to-do the person ticked, dropped or deleted is left
+  /// alone. Without it, an open to-do this made is dropped and a "Didn't
+  /// apply" or "Not for me" job leaves the lists again. [stepId] is the
+  /// Journal step of the marking being completed, whose reason codes are
+  /// brought up to date.
   Future<void> editSkip(
     String id, {
     required List<String> reasons,
@@ -245,35 +299,34 @@ extension SkipBook on CareerBook {
     if (r == null) return;
     final codes = _clean(reasons);
     final later = codes.contains(applyLaterCode) && r.kind != SkipKind.gaveUp.code;
-    final job = r.jobId.isEmpty
-        ? null
-        : await (db.select(db.jobListings)..where((j) => j.id.equals(r.jobId))).getSingleOrNull();
+    final job = r.jobId.isEmpty ? null : await _job(r.jobId);
     String? todoId = r.todoId;
     String? on = later ? (laterOn ?? r.laterOn ?? laterDefault(closing: job?.closing, today: today)) : null;
     if (later && job != null) {
-      // A to-do the person deleted is not brought back: a new one is made.
-      final kept = r.todoId == null
-          ? null
-          : await (db.select(
-              db.careerGrowth,
-            )..where((g) => g.id.equals(r.todoId!) & g.deleted.not())).getSingleOrNull();
-      todoId = await saveTodo(
-        id: kept?.id,
-        title: 'Apply: ${job.title}${job.company.isEmpty ? '' : ' at ${job.company}'}',
-        notes: [
-          'You said you would apply later.',
-          if (job.closing != null) 'It closes on ${niceDate(job.closing!)}.',
-          if (job.url.isNotEmpty) job.url,
-        ].join(' '),
-        due: on,
-        status: 'planned',
-        today: today,
-      );
-    } else if (r.todoId != null) {
-      final t = await (db.select(db.careerGrowth)..where((g) => g.id.equals(r.todoId!))).getSingleOrNull();
-      if (t != null && !t.deleted && !todoClosed(t)) {
-        await save(db.careerGrowth, t.copyWith(status: 'dropped'), t.id);
+      // Only a new "Will apply later" or a new day touches the to-do, so
+      // changing the note never reopens one the person ticked.
+      if (r.laterOn == null || on != r.laterOn) {
+        final kept = r.todoId == null
+            ? null
+            : await (db.select(
+                db.careerGrowth,
+              )..where((g) => g.id.equals(r.todoId!) & g.deleted.not())).getSingleOrNull();
+        // A to-do the person closed or deleted stays so: a new one is made.
+        todoId = await saveTodo(
+          id: kept == null || todoClosed(kept) ? null : kept.id,
+          title: 'Apply: ${job.title}${job.company.isEmpty ? '' : ' at ${job.company}'}',
+          notes: [
+            'You said you would apply later.',
+            if (job.closing != null) 'It closes on ${niceDate(job.closing!)}.',
+            if (job.url.isNotEmpty) job.url,
+          ].join(' '),
+          due: on,
+          status: 'planned',
+          today: today,
+        );
       }
+    } else if (r.todoId != null) {
+      await _dropTodo(r.todoId!);
       todoId = null;
       on = null;
     }
@@ -288,7 +341,7 @@ extension SkipBook on CareerBook {
       ),
       id,
     );
-    if (job != null && r.kind != SkipKind.gaveUp.code && job.status != 'applied') {
+    if (job != null && r.kind != SkipKind.gaveUp.code && !await _appliedFor(job)) {
       final status = later ? 'saved' : 'dismissed';
       if (job.status != status) await save(db.jobListings, job.copyWith(status: status), job.id);
     }
@@ -300,8 +353,8 @@ extension SkipBook on CareerBook {
     }
   });
 
-  /// Deletes row [id] from every device. The job keeps its status, and a
-  /// to-do it made stays for the person to tick or delete.
+  /// Deletes row [id] (a tombstone, which sync passes on). The job keeps
+  /// its status, and a to-do it made stays for the person to tick or delete.
   Future<void> removeSkip(String id) => remove(db.careerSkipReasons, id);
 
   /// "Restore": the job comes back to the lists, saved, and its "Didn't
@@ -352,6 +405,17 @@ extension SkipBook on CareerBook {
   /// Deletes every reason of job [jobId], as the job is deleted.
   Future<void> deleteSkipsOf(String jobId) async {
     for (final s in await skips(jobId: jobId)) {
+      await removeSkip(s.id);
+    }
+  }
+
+  /// Deletes every "Gave up on the form" of application [applicationId],
+  /// as the application is deleted.
+  Future<void> deleteGaveUpOf(String applicationId) async {
+    final rows = await (db.select(
+      db.careerSkipReasons,
+    )..where((s) => s.applicationId.equals(applicationId) & s.deleted.not())).get();
+    for (final s in rows) {
       await removeSkip(s.id);
     }
   }

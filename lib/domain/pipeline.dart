@@ -76,6 +76,10 @@ const eventKinds = {
 /// The "Log what happened" kind that also asks why (domain/skip_reasons.dart).
 const gaveUpEventKind = 'form_abandoned';
 
+/// The person's own steps before applying, which the employer never saw:
+/// kept out of what the AI is told when drafting to the employer.
+const ownEventKinds = {'viewed', 'shortlisted_self', 'form_started', gaveUpEventKind};
+
 const leadKinds = {
   'recruiter': 'Recruiter',
   'hiring_manager': 'Hiring manager',

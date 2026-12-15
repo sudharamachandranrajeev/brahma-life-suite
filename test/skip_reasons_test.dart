@@ -9,6 +9,7 @@ import 'package:udyoga/domain/book.dart';
 import 'package:udyoga/domain/pipeline.dart';
 import 'package:udyoga/domain/skip_reasons.dart';
 import 'package:udyoga/domain/todos.dart';
+import 'package:udyoga/ui/applications_page.dart' show draftContext;
 
 import 'support.dart';
 
@@ -125,7 +126,7 @@ void main() {
       expect(queued.where((o) => o.entity == 'career_skip_reasons').map((o) => o.rowId), contains(m.id));
     });
 
-    test('Not for me with reasons, marked again, edited and removed (deleted on every device)', () async {
+    test('Not for me with reasons, marked again, edited and removed (a tombstone)', () async {
       final j = await addJob('j2', status: 'saved');
       await book.markJob(j, SkipKind.notForMe, reasons: const ['bad_reputation']);
       expect((await book.job('j2')).status, 'dismissed');
@@ -167,9 +168,7 @@ void main() {
       final jobs = [for (var i = 0; i < 3; i++) await addJob('b$i', title: 'Porter $i')];
       final marked = await book.markJobs(jobs, SkipKind.didntApply);
       expect(marked.keys, ['b0', 'b1', 'b2']);
-      for (final m in marked.values) {
-        await book.editSkip(m.id, reasons: const ['hours_shifts'], stepId: m.stepId, today: '2026-12-15');
-      }
+      await book.editMarked(marked.values, reasons: const ['hours_shifts'], today: '2026-12-15');
       for (final j in jobs) {
         expect((await book.job(j.id)).status, 'dismissed');
         expect(reasonCodes((await book.skips(jobId: j.id)).single), ['hours_shifts']);
@@ -204,6 +203,111 @@ void main() {
         (step.title, step.detail, step.applicationId),
         ('Gave up on the form: Ward Clerk', 'Reasons: form_too_long', appId),
       );
+    });
+  });
+
+  group('marking again and stale jobs', () {
+    test('marking again drops the open apply-later to-do, clears its day and keeps the note', () async {
+      final j = await addJob('r1', closing: '2026-12-25');
+      final m = await book.markJob(j, SkipKind.didntApply);
+      await book.editSkip(
+        m.id,
+        reasons: const [applyLaterCode],
+        note: 'Ask about parking',
+        today: '2026-12-15',
+      );
+      expect((await book.job('r1')).status, 'saved');
+
+      await book.markJob(await book.job('r1'), SkipKind.notForMe, reasons: const ['too_far']);
+      final r = (await book.skips(jobId: 'r1')).single;
+      expect((r.kind, r.laterOn, r.todoId, r.note), ('not_for_me', null, null, 'Ask about parking'));
+      expect((await book.todos()).single.status, 'dropped');
+      expect((await book.job('r1')).status, 'dismissed');
+
+      // A note given with the new marking replaces the old one.
+      await book.markJob(await book.job('r1'), SkipKind.notForMe, note: 'Two buses each way');
+      expect((await book.skips(jobId: 'r1')).single.note, 'Two buses each way');
+    });
+
+    test('marking again leaves a ticked apply-later to-do alone', () async {
+      final j = await addJob('r2', closing: '2026-12-25');
+      final m = await book.markJob(j, SkipKind.didntApply);
+      await book.editSkip(m.id, reasons: const [applyLaterCode], today: '2026-12-15');
+      final todo = (await book.todos()).single;
+      await book.save(book.db.careerGrowth, todo.copyWith(status: 'done'), todo.id);
+      await book.markJob(await book.job('r2'), SkipKind.didntApply);
+      expect((await book.todos()).single.status, 'done');
+    });
+
+    test('a stale job never dismisses one applied for since', () async {
+      final j = await addJob('s1', status: 'saved');
+      await book.applyFor(j, today: '2026-12-15');
+      await book.markJob(j, SkipKind.didntApply);
+      expect((await book.job('s1')).status, 'applied');
+
+      // An application synced in before its job's status: still not dismissed.
+      final k = await addJob('s2', status: 'saved');
+      await book.applyFor(k, today: '2026-12-15');
+      await book.save(book.db.jobListings, (await book.job('s2')).copyWith(status: 'saved'), 's2');
+      final m = await book.markJob(await book.job('s2'), SkipKind.notForMe);
+      expect((await book.job('s2')).status, 'saved');
+      await book.editSkip(m.id, reasons: const ['no_time'], today: '2026-12-15');
+      expect((await book.job('s2')).status, 'saved');
+    });
+
+    test('editing the note does not reopen a ticked to-do; a new day makes a new one', () async {
+      final j = await addJob('e1', closing: '2026-12-25');
+      final m = await book.markJob(j, SkipKind.didntApply);
+      await book.editSkip(m.id, reasons: const [applyLaterCode], today: '2026-12-15');
+      final todo = (await book.todos()).single;
+      await book.save(book.db.careerGrowth, todo.copyWith(status: 'done'), todo.id);
+
+      await book.editSkip(
+        m.id,
+        reasons: const [applyLaterCode],
+        note: 'Sent it from the library',
+        today: '2026-12-16',
+      );
+      var all = await book.todos();
+      expect(all.single.status, 'done');
+      expect(all.single.target, '2026-12-23');
+      expect((await book.skips(jobId: 'e1')).single.note, 'Sent it from the library');
+
+      await book.editSkip(m.id, reasons: const [applyLaterCode], laterOn: '2026-12-22', today: '2026-12-16');
+      all = await book.todos();
+      expect(all, hasLength(2));
+      expect(all.where((t) => t.id == todo.id).single.status, 'done', reason: 'the ticked one stays ticked');
+      final fresh = all.where((t) => t.id != todo.id).single;
+      expect((fresh.status, fresh.target), ('planned', '2026-12-22'));
+      expect((await book.skips(jobId: 'e1')).single.todoId, fresh.id);
+    });
+
+    test('deleting an application deletes its gave-up reasons', () async {
+      final j = await addJob('g1');
+      final appId = await book.applyFor(j, today: '2026-12-10');
+      await book.recordGaveUp(appId, reasons: const ['right_to_work']);
+      await book.recordGaveUp(appId, reasons: const ['form_too_long']);
+      expect(await book.skips(jobId: 'g1'), hasLength(2));
+      await book.deleteGaveUpOf(appId);
+      expect(await book.skips(jobId: 'g1'), isEmpty);
+    });
+
+    test("the AI draft to the employer never hears of the person's own steps", () async {
+      final j = await addJob('d1');
+      final appId = await book.applyFor(j, today: '2026-12-10', sent: true);
+      await book.logEvent(appId, 'viewed', at: '2026-12-08T09:00', summary: 'Read it twice');
+      await book.logEvent(appId, 'shortlisted_self', at: '2026-12-08T10:00');
+      await book.logEvent(appId, 'form_started', at: '2026-12-09T09:00');
+      await book.logEvent(appId, gaveUpEventKind, at: '2026-12-09T10:00', summary: 'Gave up on the form');
+      await book.logEvent(appId, 'reply', at: '2026-12-12T11:00', summary: 'Invited to call');
+      final events = await (book.db.select(
+        book.db.jobEvents,
+      )..where((e) => e.applicationId.equals(appId))).get();
+      final text = draftContext(await book.application(appId), events);
+      expect(text, contains('Heard back: Invited to call'));
+      for (final word in ['Viewed', 'Read it twice', 'Shortlisted', 'Started the form', 'Gave up']) {
+        expect(text, isNot(contains(word)));
+      }
     });
   });
 

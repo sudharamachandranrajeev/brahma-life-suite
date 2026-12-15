@@ -16,7 +16,7 @@ import 'activity_ui.dart';
 import '../domain/sections.dart' show SectionBook;
 import '../domain/skip_reasons.dart';
 import 'sections_ui.dart' show ApplicationSections, SectionsPage;
-import 'skip_reasons_ui.dart' show GaveUpChips;
+import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard;
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -772,6 +772,7 @@ class ApplicationPage extends ConsumerWidget {
                 ),
         ),
         KeptCopiesSection(id),
+        SkipReasonsCard.gaveUp(id),
         ActivitySection(id),
         SectionCard(
           title: 'Timeline',
@@ -971,17 +972,8 @@ class ApplicationPage extends ConsumerWidget {
     final d = await runAi(
       context,
       title: 'Drafting',
-      task: (_) async => (await requireAdvisor(ref)).draft(
-        p,
-        purpose: purpose,
-        context: [
-          'Job: ${a.title}${a.company.isEmpty ? '' : ' at ${a.company}'}',
-          if (a.reference.isNotEmpty) 'Reference: ${a.reference}',
-          if (a.applied != null) 'Applied: ${a.applied}',
-          'Stage: ${stage.label}',
-          for (final e in events.take(8)) '${e.at}: ${eventKinds[e.kind]?.$1 ?? e.kind}: ${e.summary}',
-        ].join('\n'),
-      ),
+      task: (_) async =>
+          (await requireAdvisor(ref)).draft(p, purpose: purpose, context: draftContext(a, events)),
     );
     if (d == null || !context.mounted) return;
     await showDraft(context, d.subject, d.message);
@@ -1018,11 +1010,25 @@ class ApplicationPage extends ConsumerWidget {
         await s.book.remove(s.db.careerActivity, step.id);
       }
       await s.book.deleteSectionsOf(a.id);
+      await s.book.deleteGaveUpOf(a.id);
       await s.book.remove(s.db.jobApplications, a.id);
     });
     if (context.mounted) Navigator.of(context).maybePop();
   }
 }
+
+/// What the AI is told when drafting a message to the employer: the job,
+/// its stage and the last eight timeline entries the employer would know of.
+/// The person's own steps (viewed, shortlisted, started or gave up on the
+/// form) are left out.
+String draftContext(JobApplication a, List<JobEvent> events) => [
+  'Job: ${a.title}${a.company.isEmpty ? '' : ' at ${a.company}'}',
+  if (a.reference.isNotEmpty) 'Reference: ${a.reference}',
+  if (a.applied != null) 'Applied: ${a.applied}',
+  'Stage: ${Stage.of(a.stage).label}',
+  for (final e in events.where((e) => !ownEventKinds.contains(e.kind)).take(8))
+    '${e.at}: ${eventKinds[e.kind]?.$1 ?? e.kind}: ${e.summary}',
+].join('\n');
 
 /// A drafted message to copy into e-mail or LinkedIn.
 Future<void> showDraft(BuildContext context, String subject, String message) => showDialog<void>(

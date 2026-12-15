@@ -1,6 +1,7 @@
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/activity.dart';
@@ -89,8 +90,11 @@ void main() {
     expect(find.text('Pay too low'), findsOneWidget);
     expect(find.text('Night shifts only, Exampletown'), findsOneWidget);
 
-    // Edit: take one reason off, add another.
+    // Edit: take one reason off, add another. Edit says Cancel, not Skip.
     await app.tap(find.byKey(ValueKey('skip-edit-${rows.single.id}')));
+    expect(find.textContaining('or press Cancel'), findsOneWidget);
+    expect(find.textContaining('or press Skip'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
     await app.tap(find.byKey(const ValueKey('reason-pay_too_low')));
     await app.tap(find.byKey(const ValueKey('reason-too_far')));
     await app.tap(find.byKey(const Key('skip-sheet-save')));
@@ -271,6 +275,99 @@ void main() {
     await app.close();
   });
 
+  testWidgets('Today: the last job on the card marked Didn\'t apply still gets its reasons saved', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: (b) => _job(b, 't0', closing: addDays(today(), -2)));
+    await app.run(home: const TodayPage());
+    expect(find.text('What happened with these 1?'), findsOneWidget);
+
+    await app.tap(find.byKey(const ValueKey('triage-didnt-t0')));
+    // The card went with its only row; the sheet is still there.
+    expect(find.byKey(const Key('today-triage')), findsNothing);
+    expect(find.text("Why didn't you apply?"), findsOneWidget);
+    expect(find.byKey(const ValueKey('reason-apply_later')), findsNothing, reason: 'the job has closed');
+    await app.tap(find.byKey(const ValueKey('reason-no_time')));
+    await tester.enterText(find.byKey(const Key('skip-note')), 'Busy with the move to Exampletown');
+    await tester.pump();
+    await app.tap(find.byKey(const Key('skip-sheet-save')));
+    expect(tester.takeException(), isNull);
+
+    late List<SkipRow> rows;
+    late List<ActivityStep> steps;
+    await tester.runAsync(() async {
+      rows = await app.book.skips(jobId: 't0');
+      steps = await app.book.activity(kind: ActivityKind.jobMarked);
+    });
+    expect(reasonCodes(rows.single), ['no_time']);
+    expect(rows.single.note, 'Busy with the move to Exampletown');
+    expect(steps.single.detail, 'Reasons: no_time');
+    await app.close();
+  });
+
+  testWidgets('a second tap while marking does nothing', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: (b) => _job(b, 'j1'));
+    await app.run(home: const JobPage('j1'));
+    final button = find.byKey(const Key('job-didnt-apply'));
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.tap(button);
+    await app.settle();
+    await app.tap(find.byKey(const Key('skip-sheet-skip')));
+    expect(find.text("Why didn't you apply?"), findsNothing, reason: 'one sheet only');
+    late List<ActivityStep> steps;
+    await tester.runAsync(() async => steps = await app.book.activity(kind: ActivityKind.jobMarked));
+    expect(steps, hasLength(1));
+    await app.close();
+  });
+
+  testWidgets('Today: I applied asks the day, the closing date unless changed', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    final closed = addDays(today(), -3);
+    await app.open(
+      seed: (b) async {
+        await _job(b, 't0', closing: closed);
+        await _job(b, 't1', title: 'Porter', closing: addDays(today(), -4));
+      },
+    );
+    await app.run(home: const TodayPage());
+    await app.tap(find.byKey(const ValueKey('triage-applied-t0')));
+    expect(find.text('When did you apply?'), findsOneWidget);
+    expect(find.text(niceDate(closed)), findsOneWidget);
+    await app.tapText('Save');
+
+    late List<JobApplication> apps;
+    await tester.runAsync(() async => apps = await app.book.db.select(app.book.db.jobApplications).get());
+    expect((apps.single.jobId, apps.single.applied), ('t0', closed));
+    expect(find.text('What happened with these 1?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('triage-t0')), findsNothing);
+    await app.close();
+  });
+
+  testWidgets('a triage row applied for meanwhile shows no buttons', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    late Job job;
+    await app.open(
+      seed: (b) async {
+        await _job(b, 't0', closing: addDays(today(), -3));
+        job = await b.job('t0');
+      },
+    );
+    await app.run(
+      home: Scaffold(body: SingleChildScrollView(child: TriageTile(job))),
+    );
+    expect(find.byKey(const ValueKey('triage-didnt-t0')), findsOneWidget);
+    await tester.runAsync(() => app.book.applyFor(job, today: today(), sent: true));
+    ProviderScope.containerOf(tester.element(find.byType(TriageTile))).read(revisionProvider.notifier).bump();
+    await app.settle();
+    expect(find.byKey(const ValueKey('triage-didnt-t0')), findsNothing);
+    expect(find.text('Marked: Applied.'), findsOneWidget);
+    await app.close();
+  });
+
   testWidgets('Log what happened: Viewed, and Gave up on the form with Can\'t apply reasons', (tester) async {
     final app = AppHarness(tester)..desktop();
     late String appId;
@@ -318,6 +415,20 @@ void main() {
     );
     expect(reasonCodes(rows.single), ['form_too_long']);
     expect(stage, Stage.preparing);
+
+    // The application page shows why, with Edit and Remove.
+    final card = find.byKey(const Key('application-gave-up'));
+    expect(card, findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Needs a 2019 reference')), findsOneWidget);
+    await app.tap(find.byKey(ValueKey('skip-edit-${rows.single.id}')));
+    expect(find.byKey(const ValueKey('reason-pay_too_low')), findsNothing, reason: "Can't apply only");
+    expect(find.byKey(const ValueKey('reason-apply_later')), findsNothing);
+    await app.tap(find.byKey(const Key('skip-sheet-skip')));
+    await app.tap(find.byKey(ValueKey('skip-remove-${rows.single.id}')));
+    await app.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.runAsync(() async => rows = await app.book.skips(jobId: 'j1'));
+    expect(rows, isEmpty);
+    expect(find.byKey(const Key('application-gave-up')), findsNothing);
 
     // The other two new kinds are offered too.
     await app.tapText('Log what happened');

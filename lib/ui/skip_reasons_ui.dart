@@ -23,46 +23,71 @@ const skipReasonsHelp =
     'improve its suggestions. It does not do this yet. Nothing here judges you: every reason is fine. '
     "Your reasons stay with your jobs, and you can change or delete any of them on the job's page.";
 
+/// The jobs being marked right now, so a second tap while the first is
+/// saving does nothing.
+final _marking = <String>{};
+
+/// Runs [work] unless one of [jobs] is already being marked.
+Future<void> _once(Iterable<Job> jobs, Future<void> Function() work) async {
+  final ids = {for (final j in jobs) j.id};
+  if (ids.any(_marking.contains)) return;
+  _marking.addAll(ids);
+  try {
+    await work();
+  } finally {
+    _marking.removeAll(ids);
+  }
+}
+
 /// Marks [jobs] "Didn't apply" or "Not for me" in one tap, then offers the
 /// optional reason sheet once for all of them. Skipping the sheet keeps
 /// the marking.
 Future<void> markJobsAndAsk(BuildContext context, WidgetRef ref, List<Job> jobs, SkipKind kind) async {
   if (jobs.isEmpty) return;
-  final marked = await ref.mutate((s) => s.book.markJobs(jobs, kind));
-  if (!context.mounted) return;
-  final choice = await showSkipSheet(
-    context,
-    kind: kind,
-    count: jobs.length,
-    closing: jobs.length == 1 ? jobs.single.closing : null,
-  );
-  if (choice == null) return;
-  final on = today();
-  await ref.mutate((s) async {
-    for (final m in marked.values) {
-      await s.book.editSkip(
-        m.id,
+  // The row that asked may go as soon as its job is marked (Today's card
+  // shrinks), so the writes, the sheet and the message use what outlives it.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  await _once(jobs, () async {
+    final marked = await container.mutate((s) => s.book.markJobs(jobs, kind));
+    if (!navigator.mounted) return;
+    final on = today();
+    final choice = await showSkipSheet(
+      navigator.context,
+      kind: kind,
+      count: jobs.length,
+      closing: jobs.length == 1 ? jobs.single.closing : null,
+      laterAllowed: !jobs.any((j) => closedBefore(j.closing, on)),
+    );
+    if (choice == null) return;
+    await container.mutate(
+      (s) => s.book.editMarked(
+        marked.values,
         reasons: choice.reasons,
         note: choice.note,
         laterOn: choice.laterOn,
-        stepId: m.stepId,
         today: on,
+      ),
+    );
+    if (choice.reasons.contains(applyLaterCode)) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            jobs.length == 1
+                ? 'Added a to-do to apply. The job stays on your saved list.'
+                : 'Added a to-do for each job. They stay on your saved list.',
+          ),
+        ),
       );
     }
   });
-  if (context.mounted && choice.reasons.contains(applyLaterCode)) {
-    showMessage(
-      context,
-      jobs.length == 1
-          ? 'Added a to-do to apply. The job stays on your saved list.'
-          : 'Added a to-do for each job. They stay on your saved list.',
-    );
-  }
 }
 
 /// The reason sheet: reasons in groups, a note and why it helps. Returns
-/// null when skipped. [reasons] limits the chips (for "Gave up on the
-/// form"); [count] says how many jobs it is for.
+/// null when skipped or cancelled. "Gave up on the form" shows only the
+/// "Can't apply" reasons; [count] says how many jobs it is for; without
+/// [laterAllowed] (a job has closed) "Will apply later" is not offered.
 Future<SkipChoice?> showSkipSheet(
   BuildContext context, {
   required SkipKind kind,
@@ -71,12 +96,14 @@ Future<SkipChoice?> showSkipSheet(
   String note = '',
   String? closing,
   String? laterOn,
+  bool laterAllowed = true,
   bool edit = false,
 }) {
   final picked = {...initial};
   final noteBox = TextEditingController(text: note);
   final now = today();
   var later = laterOn ?? laterDefault(closing: closing, today: now);
+  final offerLater = laterAllowed && kind != SkipKind.gaveUp;
   return showModalBottomSheet<SkipChoice>(
     context: context,
     isScrollControlled: true,
@@ -110,12 +137,15 @@ Future<SkipChoice?> showSkipSheet(
                         count == 1
                             ? 'Marked ${kind.label}. Reasons are optional.'
                             : 'Marked $count jobs ${kind.label}. The reasons you pick go on all of them.',
-                      'Pick any that fit, or press Skip.',
+                      edit ? 'Pick any that fit, or press Cancel.' : 'Pick any that fit, or press Skip.',
                     ].join(' '),
                     style: t.bodyMedium?.copyWith(color: muted),
                   ),
                   for (final g in kind == SkipKind.gaveUp ? const [SkipGroup.cantApply] : SkipGroup.values)
-                    if (skipReasons.where((r) => r.group == g).toList() case final rs when rs.isNotEmpty) ...[
+                    if (skipReasons
+                            .where((r) => r.group == g && (offerLater || r.code != applyLaterCode))
+                            .toList()
+                        case final rs when rs.isNotEmpty) ...[
                       Subhead(g.label),
                       Wrap(
                         spacing: 8,
@@ -132,7 +162,7 @@ Future<SkipChoice?> showSkipSheet(
                         ],
                       ),
                     ],
-                  if (picked.contains(applyLaterCode)) ...[
+                  if (offerLater && picked.contains(applyLaterCode)) ...[
                     const SizedBox(height: 16),
                     if (count == 1)
                       DateField(
@@ -193,7 +223,7 @@ Future<SkipChoice?> showSkipSheet(
                               if (!skipReasons.any((r) => r.code == c)) c,
                           ],
                           note: noteBox.text.trim(),
-                          laterOn: picked.contains(applyLaterCode) && count == 1 ? later : null,
+                          laterOn: offerLater && picked.contains(applyLaterCode) && count == 1 ? later : null,
                         )),
                         child: const Text('Save reasons'),
                       ),
@@ -240,22 +270,25 @@ class GaveUpChips extends StatelessWidget {
 }
 
 /// "Why you didn't apply" on the job page: each marking of the job with its
-/// reasons and note, with Edit and Remove.
+/// reasons and note, with Edit and Remove. [SkipReasonsCard.gaveUp] is the
+/// same for the "Gave up on the form" entries of one application.
 class SkipReasonsCard extends ConsumerWidget {
-  const SkipReasonsCard(this.job, {super.key});
-  final Job job;
+  const SkipReasonsCard(Job this.job, {super.key}) : applicationId = null;
+  const SkipReasonsCard.gaveUp(String this.applicationId, {super.key}) : job = null;
+  final Job? job;
+  final String? applicationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = (ref.watch(skipsProvider).value ?? const <SkipRow>[])
-        .where((s) => s.jobId == job.id)
+        .where((s) => applicationId != null ? s.applicationId == applicationId : s.jobId == job!.id)
         .toList();
     if (rows.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return SectionCard(
-      key: const Key('job-skip-reasons'),
-      title: "Why you didn't apply",
+      key: Key(applicationId != null ? 'application-gave-up' : 'job-skip-reasons'),
+      title: applicationId != null ? 'Why you gave up on the form' : "Why you didn't apply",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -314,8 +347,9 @@ class SkipReasonsCard extends ConsumerWidget {
       kind: SkipKind.of(r.kind),
       initial: reasonCodes(r),
       note: r.note,
-      closing: job.closing,
+      closing: job?.closing,
       laterOn: r.laterOn,
+      laterAllowed: !closedBefore(job?.closing, today()),
       edit: true,
     );
     if (choice == null) return;
@@ -334,7 +368,7 @@ class SkipReasonsCard extends ConsumerWidget {
     if (!await confirm(
       context,
       title: 'Remove these reasons?',
-      message: 'They are deleted from every device. The job stays where it is.',
+      message: applicationId != null ? 'The application stays as it is.' : 'The job stays where it is.',
       action: 'Remove',
       destructive: true,
     )) {
@@ -357,6 +391,10 @@ class TriageTile extends ConsumerWidget {
     final marked = (ref.watch(skipsProvider).value ?? const <SkipRow>[])
         .where((s) => s.jobId == j.id && s.kind != SkipKind.gaveUp.code)
         .firstOrNull;
+    // Applied for since the card was built (here or on another device).
+    final applied =
+        (ref.watch(applicationsProvider).value ?? const <JobApplication>[]).any((a) => a.jobId == j.id) ||
+        (ref.watch(jobsProvider).value ?? const <Job>[]).any((x) => x.id == j.id && x.status == 'applied');
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       key: ValueKey('triage-${j.id}'),
@@ -377,7 +415,9 @@ class TriageTile extends ConsumerWidget {
             ),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => JobPage(j.id))),
           ),
-          if (marked != null)
+          if (applied)
+            Text('Marked: Applied.', style: TextStyle(color: muted))
+          else if (marked != null)
             Text('Marked: ${SkipKind.of(marked.kind).label}.', style: TextStyle(color: muted))
           else
             Wrap(
@@ -396,7 +436,7 @@ class TriageTile extends ConsumerWidget {
                 ),
                 TextButton(
                   key: ValueKey('triage-applied-${j.id}'),
-                  onPressed: () => ref.mutate((s) => s.book.applyFor(j, today: now, sent: true)),
+                  onPressed: () => _applied(context, j),
                   child: const Text('I applied'),
                 ),
               ],
@@ -405,17 +445,52 @@ class TriageTile extends ConsumerWidget {
       ),
     );
   }
+
+  /// "I applied": asks the day, the closing date unless changed, and
+  /// records the application as sent then.
+  Future<void> _applied(BuildContext context, Job j) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final now = today();
+    var date = j.closing != null && j.closing!.length >= 10 && j.closing!.substring(0, 10).compareTo(now) <= 0
+        ? j.closing!.substring(0, 10)
+        : now;
+    return _once(
+      [j],
+      () => showFormDialog(
+        context,
+        title: 'When did you apply?',
+        fields: (setState) => [
+          DateField(
+            key: const Key('triage-applied-date'),
+            value: date,
+            label: 'Applied on',
+            onChanged: (v) => setState(() => date = v),
+          ),
+        ],
+        onSave: () async {
+          if (date.compareTo(now) > 0) return 'Pick today or an earlier day.';
+          await container.mutate((s) => s.book.applyFor(j, today: date, sent: true));
+          return null;
+        },
+      ),
+    );
+  }
 }
 
 /// "Mark all: Didn't look at it" for [jobs] on Today.
-Future<void> markAllNotLooked(BuildContext context, WidgetRef ref, List<Job> jobs) async {
-  await ref.mutate((s) => s.book.markJobs(jobs, SkipKind.didntApply, reasons: const [notLookedCode]));
-  if (context.mounted) {
-    showMessage(
-      context,
-      jobs.length == 1
-          ? 'Marked 1 job: Didn\'t look at it.'
-          : 'Marked ${jobs.length} jobs: Didn\'t look at it.',
+Future<void> markAllNotLooked(BuildContext context, WidgetRef ref, List<Job> jobs) {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final messenger = ScaffoldMessenger.of(context);
+  return _once(jobs, () async {
+    await container.mutate((s) => s.book.markJobs(jobs, SkipKind.didntApply, reasons: const [notLookedCode]));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          jobs.length == 1
+              ? 'Marked 1 job: Didn\'t look at it.'
+              : 'Marked ${jobs.length} jobs: Didn\'t look at it.',
+        ),
+      ),
     );
-  }
+  });
 }
