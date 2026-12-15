@@ -6,17 +6,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('redactReportText strips emails, local paths, and bearer/API tokens', () {
+  test('redactReportText strips emails, URLs, private IPs, local paths, and tokens', () {
     const raw =
-        r'Account alice@example.com at C:\Users\Alice\vault.sqlite and /home/alice/key '
-        'using Bearer eyJhbGciOiJIUzI1NiJ9 and ghp_1234567890abcdef';
+        r'Account alice@example.com at C:\Users\Alice\vault.sqlite, C:/Users/Bob/db.sqlite, '
+        r'\\nas\share\file.db, /home/alice/key, /data/user/0/dev.brahma.app/db.sqlite, '
+        '/storage/emulated/0/backup, https://sync.mybox.ts.net/api?token=abc, 100.80.12.34, '
+        '192.168.1.5, bearer abc+def/ghi==, gho_1234567890abcdef, '
+        'AIzaSyD1234567890abcdefghijklmno, x-api-key: secret123456';
     final clean = redactReportText(raw);
     expect(clean, isNot(contains('alice@example.com')));
     expect(clean, isNot(contains(r'C:\Users\Alice')));
+    expect(clean, isNot(contains('C:/Users/Bob')));
+    expect(clean, isNot(contains(r'\\nas\share')));
     expect(clean, isNot(contains('/home/alice/key')));
-    expect(clean, isNot(contains('eyJhbGciOiJIUzI1NiJ9')));
-    expect(clean, isNot(contains('ghp_1234567890abcdef')));
+    expect(clean, isNot(contains('/data/user/0')));
+    expect(clean, isNot(contains('/storage/emulated/0')));
+    expect(clean, isNot(contains('mybox.ts.net')));
+    expect(clean, isNot(contains('100.80.12.34')));
+    expect(clean, isNot(contains('192.168.1.5')));
+    expect(clean, isNot(contains('abc+def/ghi==')));
+    expect(clean, isNot(contains('gho_1234567890abcdef')));
+    expect(clean, isNot(contains('AIzaSyD')));
+    expect(clean, isNot(contains('secret123456')));
     expect(clean, contains('[redacted-email]'));
+    expect(clean, contains('[redacted-url]'));
+    expect(clean, contains('[redacted-ip]'));
     expect(clean, contains('[redacted-path]'));
     expect(clean, contains('[redacted-token]'));
   });

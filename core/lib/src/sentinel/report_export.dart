@@ -10,25 +10,49 @@ import 'threats.dart';
 /// Export format for a Sentinel security report.
 enum SentinelExportFormat { markdown, json }
 
+final _urlRe = RegExp(
+  r'\b(?:https?|file|artha|brahma|kosha|udyoga|vidya|bhojana|vani)://[^\s"'
+  "'"
+  r'<>)]+',
+  caseSensitive: false,
+);
 final _emailRe = RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b');
+final _privateIpRe = RegExp(
+  r'\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b',
+);
+final _uncPathRe = RegExp(
+  r'\\\\[A-Za-z0-9._-]+\\[^\s"'
+  "'"
+  r'<>|]+',
+);
 final _winPathRe = RegExp(
-  r'\b[A-Za-z]:\\[^\s"'
+  r'\b[A-Za-z]:[\\/][^\s"'
   "'"
   r'<>|]+',
 );
-final _unixHomeRe = RegExp(
-  r'/(?:Users|home)/[^\s"'
+final _unixPathRe = RegExp(
+  r'/(?:Users|home|data|storage|root|var|tmp|opt|mnt)/[^\s"'
   "'"
   r'<>|]+',
 );
-final _tokenRe = RegExp(r'\b(?:Bearer\s+[A-Za-z0-9._-]{8,}|(?:ghp_|github_pat_|sk-)[A-Za-z0-9._-]{8,})\b');
+final _headerSecretRe = RegExp(
+  r'\b(?:x-api-key|x-goog-api-key|x-udyoga-secret)\s*[:=]\s*\S+',
+  caseSensitive: false,
+);
+final _bearerRe = RegExp(r'\bBearer\s+[A-Za-z0-9._~+/=-]{8,}', caseSensitive: false);
+final _tokenRe = RegExp(r'\b(?:(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,})\b');
 
-/// Redacts accidental emails, local file paths, or bearer/API tokens before export.
+/// Redacts accidental URLs, emails, private IPs, local paths, or bearer/API tokens before export.
 String redactReportText(String input) => input
+    .replaceAll(_urlRe, '[redacted-url]')
+    .replaceAll(_headerSecretRe, '[redacted-token]')
+    .replaceAll(_bearerRe, '[redacted-token]')
+    .replaceAll(_tokenRe, '[redacted-token]')
     .replaceAll(_emailRe, '[redacted-email]')
+    .replaceAll(_privateIpRe, '[redacted-ip]')
+    .replaceAll(_uncPathRe, '[redacted-path]')
     .replaceAll(_winPathRe, '[redacted-path]')
-    .replaceAll(_unixHomeRe, '[redacted-path]')
-    .replaceAll(_tokenRe, '[redacted-token]');
+    .replaceAll(_unixPathRe, '[redacted-path]');
 
 String _statusLabel(Status s) => switch (s) {
   Status.good => 'good',
@@ -130,7 +154,7 @@ String formatSentinelMarkdown({
   }
   b
     ..writeln(
-      '- **Privacy note:** Redacted automatically — no emails, keys, tokens, or local paths are included.',
+      '- **Privacy note:** Redacted automatically — URLs, emails, private IPs, keys, tokens, and local paths are stripped.',
     )
     ..writeln();
 
@@ -174,7 +198,7 @@ String formatSentinelMarkdown({
   return b.toString();
 }
 
-/// Saves [content] into a `reports` folder inside [baseDir] with a dated filename.
+/// Saves [content] atomically into a `reports` folder inside [baseDir] with a dated filename.
 /// Refuses symlinks and returns the written [File].
 Future<File> saveSentinelReportFile({
   required Directory baseDir,
@@ -182,6 +206,9 @@ Future<File> saveSentinelReportFile({
   required SentinelExportFormat format,
   DateTime? generatedAt,
 }) async {
+  if (await FileSystemEntity.isLink(baseDir.path)) {
+    throw const FileSystemException('Refusing to write into symlinked base directory');
+  }
   final reportsDir = Directory('${baseDir.path}${Platform.pathSeparator}reports');
   if (await FileSystemEntity.isLink(reportsDir.path)) {
     throw const FileSystemException('Refusing to write into symlinked reports directory');
@@ -193,6 +220,20 @@ Future<File> saveSentinelReportFile({
   if (await FileSystemEntity.isLink(file.path)) {
     throw const FileSystemException('Refusing to overwrite symlinked report file');
   }
-  await file.writeAsString(content);
+  final tmp = File('${file.path}.part');
+  if (await FileSystemEntity.isLink(tmp.path)) {
+    throw const FileSystemException('Refusing to overwrite symlinked temp file');
+  }
+  try {
+    await tmp.writeAsString(content, flush: true);
+    await tmp.rename(file.path);
+  } catch (_) {
+    try {
+      if (await tmp.exists()) await tmp.delete();
+    } on FileSystemException {
+      // Best-effort cleanup of temp file.
+    }
+    rethrow;
+  }
   return file;
 }

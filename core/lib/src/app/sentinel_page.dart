@@ -75,7 +75,6 @@ class SentinelPage extends ConsumerWidget {
             context: context,
             builder: (_) => _ExportReportDialog(
               appName: ref.read(appIdentityProvider).name,
-              appId: ref.read(appIdentityProvider).id,
               report: r,
               checks: checks,
               rules: rules,
@@ -364,7 +363,6 @@ class _FindingCard extends ConsumerWidget {
 class _ExportReportDialog extends StatefulWidget {
   const _ExportReportDialog({
     required this.appName,
-    required this.appId,
     required this.report,
     required this.checks,
     required this.rules,
@@ -372,7 +370,6 @@ class _ExportReportDialog extends StatefulWidget {
   });
 
   final String appName;
-  final String appId;
   final SentinelReport report;
   final List<SecurityCheck> checks;
   final SentinelRules? rules;

@@ -6,26 +6,53 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('create, verify, and restore encrypted backup round-trips and snapshots existing data', () async {
+  test('isAllowedBackupFileName rejects reserved names, traversal, and .sqlite-shm', () {
+    expect(isAllowedBackupFileName('artha.sqlite'), isTrue);
+    expect(isAllowedBackupFileName('artha.sqlite-wal'), isTrue);
+    expect(isAllowedBackupFileName('brahma.keybackup'), isTrue);
+    expect(isAllowedBackupFileName('artha.sqlite-shm'), isFalse);
+    expect(isAllowedBackupFileName('.sqlite'), isFalse);
+    expect(isAllowedBackupFileName('CON.sqlite'), isFalse);
+    expect(isAllowedBackupFileName('nul.sqlite'), isFalse);
+    expect(isAllowedBackupFileName('COM1.keybackup'), isFalse);
+    expect(isAllowedBackupFileName('../artha.sqlite'), isFalse);
+    expect(isAllowedBackupFileName('notes.txt'), isFalse);
+  });
+
+  test('create, verify, and restore removes stale WAL/SHM/journal and snapshots existing data', () async {
     final dataDir = await Directory.systemTemp.createTemp('brahma_backup_test_');
     addTearDown(() => dataDir.delete(recursive: true));
 
     final arthaDb = File('${dataDir.path}${Platform.pathSeparator}artha.sqlite');
+    final arthaShm = File('${dataDir.path}${Platform.pathSeparator}artha.sqlite-shm');
     final keyBackup = File('${dataDir.path}${Platform.pathSeparator}brahma.keybackup');
     final ignoredTxt = File('${dataDir.path}${Platform.pathSeparator}notes.txt');
     await arthaDb.writeAsBytes([1, 2, 3, 4, 5]);
+    await arthaShm.writeAsBytes([7, 7, 7]);
     await keyBackup.writeAsBytes([9, 8, 7]);
     await ignoredTxt.writeAsString('should not be backed up');
 
+    var checkpointCalled = false;
     const passphrase = 'correct-horse-battery-staple';
     final created = await createEncryptedBackup(
       dataDir: dataDir,
       passphrase: passphrase,
+      beforeSnapshot: () async => checkpointCalled = true,
       now: DateTime.utc(2026, 12, 15, 14, 30, 0),
     );
+    expect(checkpointCalled, isTrue);
     expect(created.file.existsSync(), isTrue);
+    // `.sqlite-shm` must be excluded from backup archives.
     expect(created.manifest.fileNames, ['artha.sqlite', 'brahma.keybackup']);
     expect(created.manifest.totalBytes, 8);
+
+    // Same-millisecond second backup creates a unique disambiguated filename.
+    final created2 = await createEncryptedBackup(
+      dataDir: dataDir,
+      passphrase: passphrase,
+      now: DateTime.utc(2026, 12, 15, 14, 30, 0),
+    );
+    expect(created2.file.path, isNot(created.file.path));
 
     // Wrong passphrase is rejected cleanly.
     await expectLater(
@@ -37,22 +64,36 @@ void main() {
     final verified = await verifyEncryptedBackup(backupFile: created.file, passphrase: passphrase);
     expect(verified.fileNames, ['artha.sqlite', 'brahma.keybackup']);
 
-    // Mutate current database, then restore and verify snapshot + restored bytes.
+    // Mutate current database and leave stale -wal/-shm/-journal sidecars behind.
     await arthaDb.writeAsBytes([99, 99, 99]);
+    final staleWal = File('${dataDir.path}${Platform.pathSeparator}artha.sqlite-wal');
+    final staleJournal = File('${dataDir.path}${Platform.pathSeparator}artha.sqlite-journal');
+    await staleWal.writeAsBytes([42, 42]);
+    await staleJournal.writeAsBytes([43, 43]);
+
+    var closedBeforeWrite = false;
     final restored = await restoreEncryptedBackup(
       backupFile: created.file,
       dataDir: dataDir,
       passphrase: passphrase,
+      beforeWrite: () async => closedBeforeWrite = true,
       now: DateTime.utc(2026, 12, 15, 14, 35, 0),
     );
+    expect(closedBeforeWrite, isTrue);
     expect(restored.restoredFiles, 2);
     expect(restored.snapshotDir, isNotNull);
+    expect(pathBasename(restored.snapshotDir!.path), startsWith('pre-restore-'));
     expect(await arthaDb.readAsBytes(), [1, 2, 3, 4, 5]);
+    // Stale sidecars must be deleted on restore so SQLite never replays old WAL frames.
+    expect(staleWal.existsSync(), isFalse);
+    expect(arthaShm.existsSync(), isFalse);
+    expect(staleJournal.existsSync(), isFalse);
+    // Snapshot preserved pre-restore database.
     final snapArtha = File('${restored.snapshotDir!.path}${Platform.pathSeparator}artha.sqlite');
     expect(await snapArtha.readAsBytes(), [99, 99, 99]);
 
     final listed = await listLocalBackups(dataDir);
-    expect(listed, hasLength(1));
+    expect(listed, hasLength(2));
   });
 
   test('verifyEncryptedBackup rejects tampered ciphertext and short passphrases', () async {
@@ -71,7 +112,6 @@ void main() {
     final created = await createEncryptedBackup(dataDir: dataDir, passphrase: passphrase);
     final envelope = jsonDecode(await created.file.readAsString()) as Map<String, Object?>;
     final ct = envelope['ciphertext']! as String;
-    // Flip a character in the ciphertext to simulate tampering.
     envelope['ciphertext'] = '${ct.substring(0, ct.length - 2)}${ct.endsWith('A') ? 'B' : 'A'}=';
     await created.file.writeAsString(jsonEncode(envelope));
 
