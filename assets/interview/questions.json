@@ -1009,7 +1009,7 @@
       "kind": "list",
       "question": "For {target}: which of these have you not done yet, or done but never written down?",
       "why": "Shortlisters score only what is written against the person specification. Knowing which criteria you have not shown yet tells you what to dig for, what to build at work and what to learn, before an advert closes.",
-      "how": "Pick the criteria that apply and add a word after each: 'not done yet', 'done but not written down' or 'not sure'. Be honest: this answer stays on your device and is never sent to the AI. Udyoga's gap analysis then shows what to do for each one.",
+      "how": "Pick the criteria that apply and add a word after each: 'not done yet', 'done but not written down' or 'not sure'. Be honest: this answer is never sent to the AI; it is synced only like your other records. Udyoga's gap analysis then shows what to do for each one.",
       "where": [
         "A real person specification for this kind of role, from NHS Jobs or Civil Service Jobs",
         "Your evidence lines and earlier interview answers",
@@ -1041,7 +1041,7 @@
       "per": "once",
       "kind": "list",
       "question": "Which roles or routes have you not considered yet? Is there a role that would lead to the one you want?",
-      "why": "The direct route is not always open. Recruiters describe people getting in through a band below, the staff bank, a temporary post, shadowing or a secondment. Naming these early gives you more than one way forward.",
+      "why": "The direct route is not always open. Posters on Mumsnet mention the staff bank as a way into permanent NHS jobs, and a few describe shadowing or a secondment helping them step up. A temporary post or a role a band below is advice from coaches, not from panels: one hiring manager said they would not appoint someone with higher-band experience to a lower band, as they might soon leave. Naming routes early gives you more than one way forward.",
       "how": "List any routes you have not tried, and say for each whether you would consider it and why. A route that leads to your target, such as a support role in the same team, counts too.",
       "where": [
         "The careers pages of the employers you would like to work for",
@@ -1061,12 +1061,12 @@
       "tailoring": {
         "nhs": "Ask the named contact on an advert whether the service uses the staff bank or offers shadowing.",
         "civil": "Look at lateral moves and temporary promotions as well as new posts.",
-        "digital": "Super-user and digital champion roles in your own team are a way in that recruiters mention.",
+        "digital": "Becoming a super-user or digital champion in your own team may give you system evidence; this is advice from coaches, not from panels.",
         "private": "Look at contract and agency roles in the same field.",
         "project": "Offering to keep a team's action log or tracker is a small first step."
       },
-      "evidence": "moderate",
-      "framework": "Recruiter accounts of ways into NHS roles",
+      "evidence": "weak",
+      "framework": "Ways into NHS roles described by posters on Mumsnet (anonymous, unverified)",
       "sources": [
         {
           "title": "Mumsnet: how to get an NHS interview (staff bank)",
@@ -1648,8 +1648,8 @@
     {
       "id": "admin",
       "title": "Band 4 or 5 administration and coordination",
-      "match": "admin|administrat|co-?ordinat|secretar|clerk|receptionist|officer|pathway|booking|scheduler",
-      "about": "Typical criteria Udyoga drafted from NHS administration adverts and the NHS Jobs scoring guide. A real person specification may differ: open a real advert on its job page for an exact check.",
+      "match": "\\b(admin|administrator|administration|administrative|clerk|clerical|receptionist|secretary|secretarial|scheduler|co-?ordinator|co-?ordination|medical records|patient services|pathway (co-?ordinator|navigator|tracker)|(admin|administration|administrative|booking|appointments|records|office|support|clerical) officer)\\b",
+      "about": "Typical criteria drafted by Udyoga, not taken from any one person specification and not checked against panels. A real person specification will differ: open a real advert on its job page for an exact check.",
       "criteria": [
         {
           "id": "admin.qualification",
@@ -1732,18 +1732,18 @@
       "feeders": [
         {
           "role": "A Band 3 administration or reception role in the service you want",
-          "why": "Recruiters say a band below in the same service is a common way in."
+          "why": "Advice from coaches, not from panels. Some hiring managers worry a person from a higher band will soon leave, so say why you want this post."
         },
         {
           "role": "The trust's staff bank, for temporary admin shifts",
-          "why": "Recruiters mention the staff bank as a way to get known and gain NHS experience."
+          "why": "Recruiters on Mumsnet mention the staff bank as a way to get known; one says many people get permanent jobs from it."
         },
         {
           "role": "A temporary or fixed-term post, or acting up or a secondment where you are",
-          "why": "Short posts give above-band evidence that counts in a later application."
+          "why": "A few posters describe shadowing and acting up helping them step up. A temporary post as a way in is unverified."
         }
       ],
-      "evidence": "moderate",
+      "evidence": "weak",
       "sources": [
         {
           "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
@@ -1762,8 +1762,8 @@
     {
       "id": "digital",
       "title": "Epic and NHS digital",
-      "match": "epic|\\bepr\\b|\\behr\\b|digital|informatics|clinical systems?|systems? (support|administrator|officer|trainer|analyst)|it support|super-?user|configuration|data quality",
-      "about": "Typical criteria Udyoga drafted from closed EPR and digital adverts. Adverts are time-limited, so this shows a pattern only: open a real advert on its job page for an exact check.",
+      "match": "\\b(epic|epr|ehr|informatics|clinical systems?|systems? (support|administrator|officer|trainer|analyst)|it support|super-?user|data quality|configuration analyst|digital (health|support|champion|systems?|transformation|services?|clinical|officer|trainer|analyst|project|lead))\\b",
+      "about": "Typical criteria drafted by Udyoga from a few closed EPR and digital adverts, which could not all be re-checked. This shows a pattern only: open a real advert on its job page for an exact check.",
       "criteria": [
         {
           "id": "digital.office",
@@ -1832,7 +1832,7 @@
       "feeders": [
         {
           "role": "A Band 4 or 5 EPR or systems support role",
-          "why": "Research on closed adverts suggests support roles are a realistic step before analyst or trainer posts."
+          "why": "Udyoga's own suggestion from a few closed adverts, not from panels: support roles may be a realistic step before analyst or trainer posts."
         },
         {
           "role": "Super-user or digital champion in your current team",
@@ -1840,7 +1840,7 @@
         },
         {
           "role": "Adverts that say training is provided, or rate Epic credentials as desirable rather than essential",
-          "why": "Some trainer and analyst posts provide the training; many others require existing credentials."
+          "why": "In the closed adverts Udyoga looked at, some trainer posts required existing credentials and others said training was provided. Check each advert."
         }
       ],
       "evidence": "weak",
@@ -1850,7 +1850,7 @@
           "url": "https://www.healthcareers.nhs.uk/explore-roles/digital-data-and-informatics/roles-digital-data-informatics"
         },
         {
-          "title": "NHS Jobs: Royal Marsden advert, credentials desirable and training provided (closed)",
+          "title": "NHS Jobs: a closed EPR advert (could not be re-opened to check; unverified)",
           "url": "https://www.jobs.nhs.uk/candidate/jobadvert/C9282-26-0326"
         },
         {
@@ -1862,8 +1862,8 @@
     {
       "id": "project",
       "title": "Project coordination and support",
-      "match": "project|programme|\\bpmo\\b|change support|transformation",
-      "about": "Typical criteria Udyoga drafted from project support adverts. There is no published NHS method for this; open a real advert on its job page for an exact check.",
+      "match": "\\b(project|programme|pmo|change support|transformation)\\b",
+      "about": "Typical criteria drafted by Udyoga; there is no published NHS method for this. The project method criterion (such as PRINCE2, APM or Agile) is Udyoga's guess and is not backed by research. Open a real advert on its job page for an exact check.",
       "criteria": [
         {
           "id": "project.tracking",
@@ -1924,7 +1924,7 @@
       ],
       "feeders": [
         {
-          "role": "A project support officer or PMO administrator role, often Band 4",
+          "role": "A project support or project administrator role",
           "why": "Support roles build the tracking and reporting evidence coordinator posts ask for."
         },
         {

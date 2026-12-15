@@ -249,9 +249,13 @@ List<String> checkedIdeas(List<String> ideas, List<String> evidence) {
 
   return [
     for (final i in ideas.map((i) => i.trim()))
-      if (i.isNotEmpty && safe(i)) i,
+      if (i.isNotEmpty && !i.contains(removedMark) && safe(i)) i,
   ];
 }
+
+/// What [withoutContacts] puts in place of a contact detail. An AI reply
+/// that repeats it is never shown: it would read as a gap in the text.
+const removedMark = '[removed]';
 
 final _email = RegExp(r'[\w.+-]+@[\w-]+(\.[\w-]+)+');
 final _url = RegExp(r'https?://\S+|www\.\S+', caseSensitive: false);
@@ -271,24 +275,36 @@ const _letter = r'[A-Za-z\u00C0-\uFFFF]';
 /// without a leading + or 0) is taken out, unless it is a number range.
 String _phones(String t) => t.replaceAllMapped(_phone, (m) {
   final s = m[0]!;
-  return RegExp(r'\d').allMatches(s).length >= 10 && !_range.hasMatch(s) ? '[removed]' : s;
+  return RegExp(r'\d').allMatches(s).length >= 10 && !_range.hasMatch(s) ? removedMark : s;
 });
 
+/// Name parts that are also everyday words in work answers ("Ward Clerk",
+/// "staff bank"): taken out only as part of the full name, never alone, so
+/// the text around them stays readable.
+const commonNameWords = {
+  'bank', 'baker', 'bill', 'black', 'brown', 'care', 'case', 'chase', 'cook', 'dawn', 'day', 'dean', //
+  'east', 'faith', 'field', 'grace', 'green', 'hall', 'hill', 'hope', 'house', 'joy', 'king', 'lane', //
+  'little', 'long', 'major', 'mark', 'may', 'north', 'nurse', 'page', 'park', 'porter', 'price', 'rose', //
+  'south', 'summer', 'west', 'white', 'will', 'winter', 'wood', 'ward', 'young',
+};
+
 /// [text] without contact details: e-mail addresses, web addresses, phone
-/// numbers, and the [profile]'s own name (each part of it), e-mail, phone,
-/// LinkedIn and website. Used on everything the help sends to an AI.
+/// numbers, and the [profile]'s own name, e-mail, phone, LinkedIn and
+/// website. Each part of the name is taken out too when it has 3 or more
+/// letters and is not an everyday word ([commonNameWords]). Used on
+/// everything the help sends to an AI.
 String withoutContacts(String text, {CandidateProfile? profile}) {
-  var t = _phones(text.replaceAll(_email, '[removed]').replaceAll(_url, '[removed]'));
+  var t = _phones(text.replaceAll(_email, removedMark).replaceAll(_url, removedMark));
   for (final v in [profile?.name, profile?.email, profile?.phone, profile?.linkedin, profile?.website]) {
     final s = v?.trim() ?? '';
-    if (s.length >= 3) t = t.replaceAll(RegExp(RegExp.escape(s), caseSensitive: false), '[removed]');
+    if (s.length >= 3) t = t.replaceAll(RegExp(RegExp.escape(s), caseSensitive: false), removedMark);
   }
   for (final part in (profile?.name ?? '').split(RegExp(r'[\s,]+'))) {
     final p = part.replaceAll(RegExp(r"[^A-Za-z\u00C0-\uFFFF'-]"), '');
-    if (p.length >= 2) {
+    if (p.length >= 3 && !commonNameWords.contains(p.toLowerCase())) {
       t = t.replaceAll(
         RegExp('(?<!$_letter)${RegExp.escape(p)}(?!$_letter)', caseSensitive: false),
-        '[removed]',
+        removedMark,
       );
     }
   }
@@ -358,7 +374,7 @@ final _bullet = RegExp(r'^\s*([-*•·▪●]|\d+[.)])\s+');
 /// A line that is only contact details (an address, a number, a link) once
 /// they are taken out.
 bool _contactOnly(String line) {
-  final rest = _phones(line.replaceAll(_email, ' ').replaceAll(_url, ' ')).replaceAll('[removed]', ' ');
+  final rest = _phones(line.replaceAll(_email, ' ').replaceAll(_url, ' ')).replaceAll(removedMark, ' ');
   return RegExp('$_letter{2,}').allMatches(rest).length < 2;
 }
 

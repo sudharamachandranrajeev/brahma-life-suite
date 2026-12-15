@@ -59,7 +59,21 @@ void main() {
       expect(familyOf(library, 'Project Coordinator')?.id, 'project');
       expect(familyOf(library, 'Clinical Systems Trainer')?.id, 'digital');
       expect(familyOf(library, 'Medical Secretary')?.id, 'admin');
+      expect(familyOf(library, 'Admin Officer')?.id, 'admin');
+      expect(familyOf(library, 'EPR Trainer')?.id, 'digital');
       expect(familyOf(library, 'Gardener'), isNull);
+    });
+
+    test('a family matches whole words only, never a word inside another', () {
+      for (final title in [
+        'Badminton coach',
+        'Police officer',
+        'Finance officer',
+        'Digital marketing executive',
+        'Epicure chef',
+      ]) {
+        expect(familyOf(library, title), isNull, reason: title);
+      }
     });
   });
 
@@ -70,20 +84,18 @@ void main() {
         ('Band 4 or 5 administration and coordination', TargetOrigin.builtIn),
         ('Epic and NHS digital', TargetOrigin.builtIn),
         ('Project coordination and support', TargetOrigin.builtIn),
-        ('Project Support Officer', TargetOrigin.preferences),
         ('Gardener', TargetOrigin.preferences),
-        ('Clinical Systems Trainer', TargetOrigin.plan),
       ]);
       // Keys never look like job keys (which have a dot).
       for (final t in targets) {
         expect(t.key, isNot(contains('.')), reason: t.key);
       }
-      final pso = targets[3];
-      expect(pso.family?.id, 'project');
-      expect(pso.criteria.length, library.target('project')!.criteria.length);
-      expect(pso.fromAdvert, isFalse);
+      // A saved role with no advert that fits a family is checked there, once.
+      expect(targets[0].covers, isEmpty, reason: 'the paused plan is left out');
+      expect(targets[1].covers, ['Clinical Systems Trainer']);
+      expect(targets[2].covers, ['Project Support Officer']);
       // A role that fits no family has no criteria until an advert is checked.
-      expect(targets[4].criteria, isEmpty);
+      expect(targets[3].criteria, isEmpty);
     });
 
     test("an advert checked for the same title gives the role that advert's criteria", () {
@@ -98,6 +110,7 @@ void main() {
         ],
       );
       final pso = targets.firstWhere((t) => t.label == 'Project Support Officer');
+      expect(targets.firstWhere((t) => t.key == familyTargetKey('project')).covers, isEmpty);
       expect(pso.fromAdvert, isTrue);
       expect(pso.criteria.single.text, 'Experience of SharePoint');
       expect(pso.typical(pso.criteria.single), isNull);
@@ -145,8 +158,23 @@ void main() {
       expect(g.unmet.map((c) => c.id), contains('admin.confidentiality'));
       expect(g.unmet.length, admin.criteria.where((c) => c.essential).length);
       final statement = unmetStatement(g)!;
-      expect(statement, contains('essential criteria have no written evidence yet'));
+      expect(statement, contains('Against typical criteria for ${admin.label}'));
+      expect(statement, contains('Udyoga found no written evidence that matches 6 essential criteria'));
       expect(statement, contains('a route that leads here'));
+      // Typical criteria are only typical: no forecast of the scoring.
+      expect(statement, isNot(contains('likely')));
+      final advert = InterviewTarget(
+        key: roleTargetKey('Ward Clerk'),
+        label: 'Ward Clerk',
+        origin: TargetOrigin.preferences,
+        criteria: const [AdvertCriterion('c1', 'Experience of SharePoint')],
+        fromAdvert: true,
+      );
+      expect(
+        unmetStatement(analyseTarget(advert, const [])),
+        contains('Udyoga found no written evidence that matches 1 essential criterion of the advert'),
+      );
+      expect(unmetStatement(analyseTarget(advert, const [])), contains('likely to be scored low'));
       expect(g.routes, admin.family!.feeders);
       expect(g.missing.length, admin.criteria.length - 1);
     });
@@ -155,6 +183,9 @@ void main() {
       final gardener = interviewTargets(library, profile: clerk).firstWhere((t) => t.label == 'Gardener');
       final g = analyseTarget(gardener, const []);
       expect(g.routes, genericFeeders);
+      // Only the staff bank rests on what recruiters say; the rest says it is coaches' advice.
+      expect(genericFeeders.where((f) => f.why.contains('Recruiters')).single.role, contains('staff bank'));
+      expect(genericFeeders.last.why, startsWith('Advice from coaches, not from panels'));
       expect(unmetStatement(g), isNull);
       const c = AdvertCriterion('x', 'Experience of SharePoint');
       expect(buildTip(gardener, c), isNotEmpty);
@@ -213,6 +244,17 @@ void main() {
       final targets = interviewTargets(library, profile: const CandidateProfile());
       final gaps = [for (final t in targets) analyseTarget(t, const [])];
       final offered = vidyaGaps(gaps, const {});
+      // The person's own gap answer, which must never leave with the plan.
+      final q = interviewQueue(
+        library,
+        profile: clerk,
+        month: '2026-12',
+        targets: [for (final t in targets) t.queue],
+      );
+      await book.saveInterviewAnswer(
+        q.firstWhere((i) => i.questionId == 'future.gap'),
+        'Never typed minutes, private note 4471',
+      );
 
       expect(await book.sendGapsToVidya(offered, now: '2026-12-15T09:00:00'), 0);
       expect(await book.db.select(book.db.bridgeStudyPlans).get(), isEmpty);
@@ -231,15 +273,45 @@ void main() {
       ];
       expect(topics, [offered.first.criterion]);
       expect(jsonEncode(plan), isNot(contains('Sam Sample')));
-      expect(await book.vidyaGapsSent(), '2026-12-15T10:00:00');
+      expect(jsonEncode(plan), isNot(contains('private note 4471')));
+      final sent = await book.vidyaGapsSent();
+      expect(sent?.updated, '2026-12-15T10:00:00');
+      expect(vidyaPlanChanged(approved, sent?.plan), isFalse);
+      expect(staleVidyaTopics(approved, sent?.plan), isEmpty);
       expect(vidyaGapsText(approved), contains(offered.first.criterion));
       expect(vidyaGapsText(approved), isNot(contains(offered[1].criterion)));
 
-      // Approval taken back: so is the plan.
+      // Approval taken back: the plan in Vidya is out of date and says what is left over.
       await book.setVidyaGapState(offered.first.key, VidyaGapState.suggested);
       final none = vidyaGaps(gaps, await book.vidyaGapStates([for (final g in offered) g.key]));
+      expect(vidyaPlanChanged(none, sent?.plan), isTrue);
+      expect(staleVidyaTopics(none, sent?.plan).single.topic, offered.first.criterion);
+      // Sending none takes it back the way sync does: emptied and marked deleted.
       expect(await book.sendGapsToVidya(none, now: '2026-12-15T11:00:00'), 0);
       expect(await book.vidyaGapsSent(), isNull);
+      final gone = (await book.db.select(book.db.bridgeStudyPlans).get()).single;
+      expect((gone.plan, gone.updated, gone.deleted), ('{}', '2026-12-15T11:00:00', true));
+      expect(vidyaPlanChanged(none, null), isFalse);
+    });
+
+    test('an approval for a role renamed or removed is kept, shown and readable', () async {
+      final key = vidyaGapKey(roleTargetKey('Old Role'), 'Taking minutes');
+      await book.setVidyaGapState(
+        key,
+        VidyaGapState.approved,
+        target: 'Old Role',
+        criterion: 'Taking minutes',
+        essential: true,
+      );
+      // A later change of state keeps the labels.
+      await book.setVidyaGapState(key, VidyaGapState.approved);
+      final orphans = await book.orphanVidyaGaps(const {});
+      expect(orphans.map((g) => (g.target, g.criterion, g.essential, g.orphan)), [
+        ('Old Role', 'Taking minutes', true, true),
+      ]);
+      expect(await book.orphanVidyaGaps({key}), isEmpty);
+      await book.setVidyaGapState(key, VidyaGapState.suggested);
+      expect(await book.orphanVidyaGaps(const {}), isEmpty);
     });
 
     test('Build it at work adds one to-do, however often it is pressed', () async {
@@ -251,6 +323,19 @@ void main() {
       final todos = await book.todos();
       expect(todos.where((t) => t.title == 'Build evidence at work: ${c.text}').length, 1);
       expect(todos.single.target, '2027-01-14');
+
+      // One that exists is left as the person made it.
+      await book.saveTodo(id: a, title: 'My own wording', due: '2027-02-01', today: '2026-12-16');
+      expect(await book.buildAtWork(admin, c, today: '2026-12-17', due: '2027-01-16'), a);
+      expect((await book.todos()).single.title, 'My own wording');
+
+      // One the person deleted comes back under the same id, open again.
+      await book.remove(book.db.careerGrowth, a);
+      expect(await book.todos(), isEmpty);
+      expect(await book.buildAtWork(admin, c, today: '2026-12-18', due: '2027-01-17'), a);
+      final back = (await book.todos()).single;
+      expect((back.id, back.status, back.target), (a, 'planned', '2027-01-17'));
+      expect((await book.db.select(book.db.careerGrowth).get()).length, 1);
     });
   });
 
@@ -303,6 +388,41 @@ void main() {
         'This week in your profile interview: 2 answers, 2 lines kept (1 ready for a CV).',
       );
       expect(weekLine(weekSummary(answers, lines, since: '2026-12-15')), isNull);
+
+      // Editing last week's answer this week does not count it again.
+      await book.saveInterviewAnswer(
+        q.firstWhere((i) => i.questionId == 'job.duties'),
+        'booked appointments and letters',
+        now: DateTime(2026, 12, 15, 9),
+      );
+      final edited = await book.interviewAnswers();
+      expect(weekSummary(edited, lines, since: '2026-12-15').answered, 0);
+      await book.db.close();
+    });
+
+    test('answers about a role no longer in the targets are shown, not counted', () async {
+      final book = CareerBook(await Store.open(memoryDatabase()));
+      await book.saveProfile(clerk);
+      final old = interviewTargets(
+        library,
+        profile: const CandidateProfile(targets: Targets(roles: ['Florist'])),
+      );
+      final q = interviewQueue(
+        library,
+        profile: clerk,
+        month: '2026-12',
+        targets: [for (final t in old) t.queue],
+      );
+      await book.saveInterviewAnswer(
+        q.firstWhere((i) => i.questionId == 'future.gap' && i.subjectLabel == 'Florist'),
+        'Never pruned roses',
+      );
+      final answers = await book.interviewAnswers();
+      final now = {for (final t in interviewTargets(library, profile: clerk)) t.key};
+      expect(strengthByLayer(answers, const [])[InterviewLayer.future]!.answered, 1);
+      expect(strengthByLayer(answers, const [], targetKeys: now)[InterviewLayer.future]!.answered, 0);
+      expect(orphanTargetAnswers(answers, now).single.answer, 'Never pruned roses');
+      expect(orphanTargetAnswers(answers, {for (final t in old) t.key}), isEmpty);
       await book.db.close();
     });
   });

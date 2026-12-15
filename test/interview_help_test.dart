@@ -194,6 +194,20 @@ void main() {
       expect(bare, contains('120000 - 150000'));
     });
 
+    test('a name part that is an everyday word goes only with the full name', () {
+      const ward = CandidateProfile(name: 'Jo Ward');
+      final out = withoutContacts('As Ward Clerk I kept the ward diary. Signed Jo Ward.', profile: ward);
+      expect(out, 'As Ward Clerk I kept the ward diary. Signed [removed].');
+      // Parts under three letters stay too: too many words would go.
+      expect(withoutContacts('Jo to check', profile: ward), 'Jo to check');
+    });
+
+    test('an AI idea that repeats a removed contact detail is dropped', () {
+      expect(checkedIdeas(['I phoned [removed] daily', 'I kept the diary'], ['I kept the diary']), [
+        'I kept the diary',
+      ]);
+    });
+
     test(
       'what may go to an AI leaves out gaps, a change of field, qualifications and story situations',
       () async {
@@ -275,13 +289,23 @@ Benefits
     });
 
     test('a very long advert line is skipped fast, never read as a criterion', () {
-      final watch = Stopwatch()..start();
-      final long =
-          'Person specification\n${'Experience of records E ' * 4200}x E A\n${' ' * 100000}E\n'
-          '${'(' * 50000}\nEssential${' ' * 100000}x';
-      final c = advertCriteria(long);
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
-      expect(c.where((x) => x.text.length > 300), isEmpty);
+      String advert(int n) =>
+          'Person specification\n${'Experience of records E ' * (1050 * n)}x E A\n${' ' * (25000 * n)}E\n'
+          '${'(' * (12500 * n)}\nEssential${' ' * (25000 * n)}x';
+      Duration time(String text) {
+        final watch = Stopwatch()..start();
+        advertCriteria(text);
+        return watch.elapsed;
+      }
+
+      // Warm up first, then check the time grows in step with the text (4 times
+      // the text, well under 16 times the time), not against a fixed clock that
+      // a busy machine can miss.
+      advertCriteria('x');
+      final small = time(advert(1));
+      final big = time(advert(4));
+      expect(big, lessThan(small * 8 + const Duration(milliseconds: 500)));
+      expect(advertCriteria(advert(4)).where((x) => x.text.length > 300), isEmpty);
     });
 
     test("NHS Jobs' employer, check and documents sections are not criteria", () {

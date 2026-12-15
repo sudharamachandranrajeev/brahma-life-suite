@@ -254,6 +254,13 @@ void main() {
           month: '2026-12',
         ).firstWhere((i) => i.subjectLabel == 'Shop Assistant, Example Stores');
         await b.saveInterviewAnswer(shop, 'I ran the till on Saturdays');
+        // An earlier answer about this job, sent for ideas without contact details.
+        final wins = interviewQueue(
+          _library,
+          profile: withLines,
+          month: '2026-12',
+        ).firstWhere((i) => i.questionId == 'job.wins' && i.subjectLabel == 'Ward Clerk, Sample Trust');
+        await b.saveInterviewAnswer(wins, 'Sam Sample was thanked at sam@example.com for the ward rota');
       },
     );
     await app.run(
@@ -278,6 +285,7 @@ void main() {
 
     // Only the question, the answer and this job went to the AI.
     expect(ai.asked, ['ideas', 'assist']);
+    expect(ai.sent.first, contains('for the ward rota'));
     for (final sent in ai.sent) {
       expect(sent, contains('Ward Clerk at Sample Trust'));
       for (final private in [

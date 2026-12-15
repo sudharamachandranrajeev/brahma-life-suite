@@ -28,16 +28,26 @@ final targetGapsProvider = FutureProvider<List<TargetGap>>((ref) async {
   return [for (final t in targets) analyseTarget(t, own)];
 });
 
-/// The learning gaps to offer for Vidya, and when they were last sent.
-final vidyaGapsProvider = FutureProvider<({List<VidyaGap> gaps, String? sent})>((ref) async {
+/// The learning gaps to offer for Vidya (with those approved earlier for
+/// gaps no longer listed), and what was last sent.
+final vidyaGapsProvider = FutureProvider<({List<VidyaGap> gaps, ({String updated, String plan})? sent})>((
+  ref,
+) async {
   ref.watch(revisionProvider);
   final gaps = await ref.watch(targetGapsProvider.future);
   final book = ref.watch(sessionProvider).book;
-  final states = await book.vidyaGapStates([
+  final keys = {
     for (final g in gaps)
       for (final m in g.missing) vidyaGapKey(g.target.key, m.criterion.text),
-  ]);
-  return (gaps: vidyaGaps(gaps, states), sent: await book.vidyaGapsSent());
+  };
+  final current = vidyaGaps(gaps, await book.vidyaGapStates(keys));
+  return (
+    gaps: [
+      ...current,
+      ...await book.orphanVidyaGaps({for (final g in current) g.key}),
+    ],
+    sent: await book.vidyaGapsSent(),
+  );
 });
 
 class InterviewFuturePage extends ConsumerWidget {
@@ -55,8 +65,8 @@ class InterviewFuturePage extends ConsumerWidget {
             const Text(
               'The Future questions ask where you would like to be in two years, what each target role asks '
               'for that you have not shown yet, routes you have not considered, and what to ask people in '
-              'those roles. Your answers here stay on your device: they are plans, not evidence, and your '
-              'gaps are never sent to the AI.',
+              'those roles. These answers are plans, not evidence. Your gaps are never sent to the AI; they '
+              'are synced only like your other records.',
             ),
             const SizedBox(height: 8),
             Align(
@@ -92,9 +102,11 @@ class _StrengthCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final answers = ref.watch(interviewAnswersProvider).value;
     final lines = ref.watch(evidenceLinesProvider).value;
-    final gaps = ref.watch(targetGapsProvider).value ?? const <TargetGap>[];
-    if (answers == null || lines == null) return const SizedBox.shrink();
-    final strength = strengthByLayer(answers.values, lines);
+    final gaps = ref.watch(targetGapsProvider).value;
+    if (answers == null || lines == null || gaps == null) return const SizedBox.shrink();
+    final keys = {for (final g in gaps) g.target.key};
+    final strength = strengthByLayer(answers.values, lines, targetKeys: keys);
+    final orphans = orphanTargetAnswers(answers.values, keys);
     String n(int k, String one, String many) => '$k ${k == 1 ? one : many}';
     return SectionCard(
       key: const ValueKey('future.strength'),
@@ -128,6 +140,19 @@ class _StrengthCard extends ConsumerWidget {
                             'may fit (${n(g.evidence, 'piece', 'pieces')} of your evidence).',
                   key: ValueKey('future.count.${g.target.key}'),
                 ),
+              ),
+          ],
+          if (orphans.isNotEmpty) ...[
+            const Subhead('Answers about roles no longer in your targets'),
+            const Text(
+              'Kept, but not counted: the role was renamed or removed. Add it back in My preferences or a search '
+              'plan, under the same name, to count them again.',
+            ),
+            for (final a in orphans)
+              Padding(
+                key: ValueKey('future.orphan.${a.id}'),
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('${a.subjectLabel}: ${a.answer}'),
               ),
           ],
         ],
@@ -243,6 +268,7 @@ class _TargetTile extends ConsumerWidget {
       subtitle: Text(
         [
           t.origin.label,
+          if (t.covers.isNotEmpty) 'covers ${t.covers.join(', ')}',
           if (t.criteria.isEmpty) 'no criteria yet' else '${gap.shown} of ${gap.map.length} criteria shown',
           if (gap.unmet.isNotEmpty) '${gap.unmet.length} essential not shown yet',
         ].join(' · '),
@@ -271,7 +297,7 @@ class _TargetTile extends ConsumerWidget {
         ],
         if (said != null && !said.deleted && said.answer.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text('What you said about your gaps here (kept on your device): ${said.answer}'),
+          Text('What you said about your gaps here (never sent to the AI): ${said.answer}'),
         ],
         for (final m in gap.map) _CriterionRow(gap, m),
         if (t.family != null && !t.fromAdvert && t.family!.sources.isNotEmpty) ...[
@@ -338,7 +364,15 @@ class _CriterionRow extends ConsumerWidget {
     final key = vidyaGapKey(gap.target.key, match.criterion.text);
     final states = await ref.read(sessionProvider).book.vidyaGapStates([key]);
     if (states[key] != VidyaGapState.approved) {
-      await ref.mutate((s) => s.book.setVidyaGapState(key, VidyaGapState.suggested));
+      await ref.mutate(
+        (s) => s.book.setVidyaGapState(
+          key,
+          VidyaGapState.suggested,
+          target: gap.target.label,
+          criterion: match.criterion.text,
+          essential: match.criterion.essential,
+        ),
+      );
     }
     if (context.mounted) {
       showMessage(context, 'Added to your learning gaps. It goes to Vidya only once you approve it there.');
@@ -442,6 +476,18 @@ class _VidyaGapsCard extends ConsumerWidget {
     final data = ref.watch(vidyaGapsProvider).value;
     if (data == null) return const SizedBox.shrink();
     final approved = data.gaps.where((g) => g.approved).length;
+    final sent = data.sent;
+    final changed = vidyaPlanChanged(data.gaps, sent?.plan);
+    final stale = staleVidyaTopics(data.gaps, sent?.plan);
+    Future<void> set(VidyaGap g, VidyaGapState state) => ref.mutate(
+      (s) => s.book.setVidyaGapState(
+        g.key,
+        state,
+        target: g.target,
+        criterion: g.criterion,
+        essential: g.essential,
+      ),
+    );
     return SectionCard(
       key: const ValueKey('future.vidya'),
       title: 'Learning gaps for Vidya',
@@ -453,9 +499,22 @@ class _VidyaGapsCard extends ConsumerWidget {
             'gets only the role names and these criteria, never your answers. It arrives when Udyoga and Vidya '
             'sync with the same account; without sync, copy the list into Vidya.',
           ),
-          if (data.sent != null) ...[
+          if (sent != null) ...[
             const SizedBox(height: 4),
-            Text('Last sent to Vidya: ${data.sent}.', key: const ValueKey('future.vidya.sent')),
+            Text('Last sent to Vidya: ${sent.updated}.', key: const ValueKey('future.vidya.sent')),
+            if (changed)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: StatusLabel(Status.warning, 'Changed since last sent: press Send to update Vidya.'),
+              ),
+            if (stale.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Still in Vidya, no longer approved here: '
+                '${[for (final t in stale) '${t.topic} (${t.course})'].join('; ')}.',
+                key: const ValueKey('future.vidya.stale'),
+              ),
+            ],
           ],
           const SizedBox(height: 8),
           if (data.gaps.isEmpty)
@@ -468,19 +527,20 @@ class _VidyaGapsCard extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: g.approved,
-              onChanged: (v) => ref.mutate(
-                (s) => s.book.setVidyaGapState(
-                  g.key,
-                  v ?? false ? VidyaGapState.approved : VidyaGapState.suggested,
-                ),
-              ),
+              onChanged: (v) => set(g, v ?? false ? VidyaGapState.approved : VidyaGapState.suggested),
               title: Text(g.criterion),
               subtitle: Text(
-                '${g.target} · ${g.essential ? 'essential' : 'desirable'} · ${g.approved ? 'approved' : 'not approved'}',
+                [
+                  g.target,
+                  g.essential ? 'essential' : 'desirable',
+                  g.approved ? 'approved' : 'not approved',
+                  if (g.orphan)
+                    'no longer listed as a gap: the role was renamed or removed, or you now have evidence',
+                ].join(' · '),
               ),
               secondary: IconButton(
                 tooltip: 'Not for me',
-                onPressed: () => ref.mutate((s) => s.book.setVidyaGapState(g.key, VidyaGapState.declined)),
+                onPressed: () => set(g, VidyaGapState.declined),
                 icon: const Icon(Icons.close),
               ),
             ),
@@ -491,7 +551,7 @@ class _VidyaGapsCard extends ConsumerWidget {
             children: [
               FilledButton.icon(
                 key: const ValueKey('future.vidya.send'),
-                onPressed: approved == 0 && data.sent == null
+                onPressed: !changed
                     ? null
                     : () async {
                         final n = await ref.mutate(
@@ -508,9 +568,7 @@ class _VidyaGapsCard extends ConsumerWidget {
                       },
                 icon: const Icon(Icons.school_outlined),
                 label: Text(
-                  approved == 0 && data.sent != null
-                      ? 'Take back from Vidya'
-                      : 'Send $approved approved to Vidya',
+                  approved == 0 && sent != null ? 'Take back from Vidya' : 'Send $approved approved to Vidya',
                 ),
               ),
               OutlinedButton.icon(

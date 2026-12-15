@@ -75,7 +75,10 @@ void main() {
 
     // Essentials unmet: said plainly, with the rule and routes that lead there.
     await app.tapText('Band 4 or 5 administration and coordination');
-    expect(find.textContaining('6 essential criteria have no written evidence yet'), findsOneWidget);
+    expect(
+      find.textContaining('Udyoga found no written evidence that matches 6 essential criteria'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('future.rule.$_admin')), findsOneWidget);
     expect(find.byKey(const ValueKey('future.routes.$_admin')), findsOneWidget);
     expect(
@@ -113,6 +116,17 @@ void main() {
     ];
     expect(topics, [coordination]);
     expect(find.byKey(const ValueKey('future.vidya.sent')), findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(send).onPressed, isNull, reason: 'nothing changed since');
+
+    // Unticked: Vidya is out of date, says what is left there, and can take it back.
+    await app.tap(find.byKey(ValueKey('future.vidya.$added')));
+    expect(find.text('Changed since last sent: press Send to update Vidya.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('future.vidya.stale')), findsOneWidget);
+    expect(find.text('Take back from Vidya'), findsOneWidget);
+    await app.tap(send);
+    final after = await tester.runAsync(() => app.book.db.select(app.book.db.bridgeStudyPlans).get());
+    expect((after!.single.plan, after.single.deleted), ('{}', true));
+    expect(find.byKey(const ValueKey('future.vidya.sent')), findsNothing);
     await app.close();
   });
 

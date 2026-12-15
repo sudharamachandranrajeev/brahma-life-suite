@@ -869,7 +869,9 @@ Wordings builtInWordings(
 
 /// [ai]'s wordings checked against the person's own words: any that would
 /// cross a red line is replaced by Udyoga's own, and the rules it crossed
-/// are listed by version so the screen can say why.
+/// are listed by version so the screen can say why. One that repeats the
+/// mark left where a contact detail was taken out ("[removed]") is
+/// replaced too, without a rule to name.
 ({Wordings wordings, Map<String, List<RedLine>> declined}) checkedAiWordings(
   String source,
   Wordings ai,
@@ -878,7 +880,7 @@ Wordings builtInWordings(
   final declined = <String, List<RedLine>>{};
   String keep(String version) {
     final text = ai.of(version).trim();
-    if (text.isEmpty) return fallback.of(version);
+    if (text.isEmpty || text.contains('[removed]')) return fallback.of(version);
     final crossed = wordingRedLines(source, text);
     if (crossed.isEmpty) return text;
     declined[version] = crossed;

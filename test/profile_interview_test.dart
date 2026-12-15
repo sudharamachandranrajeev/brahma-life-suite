@@ -375,6 +375,22 @@ void main() {
       expect(checked.wordings.origin, 'ai');
     });
 
+    test('an AI wording that repeats a removed contact detail falls back to Udyoga\'s own', () {
+      const source = 'I kept the ward diary';
+      final fallback = builtInWordings(source);
+      final checked = checkedAiWordings(
+        source,
+        const Wordings(
+          plain: 'I kept the ward diary for [removed]',
+          corporate: 'I kept the ward diary',
+          cv: '',
+        ),
+        fallback,
+      );
+      expect(checked.wordings.plain, fallback.plain);
+      expect(checked.wordings.corporate, 'I kept the ward diary');
+    });
+
     test('verb strength and the defend-it question', () {
       expect(strengthOf('I led the pilot'), LineStrength.led);
       expect(strengthOf('I assisted the manager'), LineStrength.supported);

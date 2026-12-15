@@ -183,10 +183,20 @@ class ProfileInterviewCard extends ConsumerWidget {
 /// The week in the profile interview, from the answers and lines changed
 /// in the last seven days (counts only).
 final interviewWeekProvider = Provider<String?>((ref) {
+  final day = ref.watch(interviewDayProvider);
   final answers = ref.watch(interviewAnswersProvider).value;
   final lines = ref.watch(evidenceLinesProvider).value;
   if (answers == null || lines == null) return null;
-  return weekLine(weekSummary(answers.values, lines, since: addDays(today(), -6)));
+  return weekLine(weekSummary(answers.values, lines, since: addDays(day, -6)));
+});
+
+/// Today's date (yyyy-MM-dd), renewed at midnight so the week rolls over
+/// while the app stays open.
+final interviewDayProvider = Provider<String>((ref) {
+  final now = DateTime.now();
+  final timer = Timer(DateTime(now.year, now.month, now.day + 1).difference(now), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return today();
 });
 
 /// Today's card: the next question, when there is one, and the week's
@@ -753,12 +763,18 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                   jobTitle: job?.title ?? '',
                   employer: job?.organisation ?? '',
                   // Only earlier answers about this same job, never the rest (gaps,
-                  // qualifications, other jobs), and this question's own starts.
+                  // qualifications, other jobs, plans for the future), and this
+                  // question's own starts, without contact details.
                   evidence: [
                     if (job != null && item.subject.isNotEmpty)
                       for (final a in answers)
-                        if (a.subject == item.subject && !a.deleted && a.answer.isNotEmpty) a.answer,
-                    for (final p in item.prefill) p.text,
+                        if (a.subject == item.subject &&
+                            !a.deleted &&
+                            a.answer.isNotEmpty &&
+                            a.layer != InterviewLayer.future.name &&
+                            !privateQuestionIds.contains(a.questionId))
+                          withoutContacts(a.answer, profile: profile),
+                    for (final p in item.prefill) withoutContacts(p.text, profile: profile),
                   ].take(12).toList(),
                 );
               },

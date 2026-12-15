@@ -51,6 +51,7 @@ class InterviewTarget {
     this.family,
     this.criteria = const [],
     this.fromAdvert = false,
+    this.covers = const [],
   });
 
   final String key, label;
@@ -58,6 +59,20 @@ class InterviewTarget {
   final TargetFamily? family;
   final List<AdvertCriterion> criteria;
   final bool fromAdvert;
+
+  /// The person's saved roles that fit this built-in family and have no
+  /// advert of their own, so they are checked here rather than twice.
+  final List<String> covers;
+
+  InterviewTarget _covering(String role) => InterviewTarget(
+    key: key,
+    label: label,
+    origin: origin,
+    family: family,
+    criteria: criteria,
+    fromAdvert: fromAdvert,
+    covers: [...covers, role],
+  );
 
   QueueTarget get queue => (key: key, label: label, starts: [for (final c in criteria) c.text]);
 
@@ -78,9 +93,11 @@ TargetFamily? familyOf(InterviewLibrary library, String title) =>
 
 /// The target roles: the built-in families first, then the roles saved in
 /// My preferences, then those of search plans that are not paused, each
-/// once. A saved role takes the criteria of an advert saved for the same
-/// title ([adverts]), else its family's typical criteria; a role that fits
-/// no family and has no advert has no criteria yet.
+/// once. A saved role with an advert saved for the same title ([adverts])
+/// is checked against that advert's criteria. One without an advert that
+/// fits a built-in family is checked as part of that family (listed in its
+/// [InterviewTarget.covers]), so its gaps are not asked about twice. A
+/// role that fits no family and has no advert has no criteria yet.
 List<InterviewTarget> interviewTargets(
   InterviewLibrary library, {
   required CandidateProfile profile,
@@ -108,6 +125,11 @@ List<InterviewTarget> interviewTargets(
     final family = familyOf(library, t);
     final norm = normalJobTitle(t);
     final advert = adverts.where((a) => a.criteria.isNotEmpty && normalJobTitle(a.title) == norm).firstOrNull;
+    if (advert == null && family != null) {
+      final at = out.indexWhere((x) => x.key == familyTargetKey(family.id));
+      out[at] = out[at]._covering(t);
+      return;
+    }
     out.add(
       InterviewTarget(
         key: roleTargetKey(t),
@@ -134,13 +156,21 @@ List<InterviewTarget> interviewTargets(
 
 // ---- Gap analysis ----
 
-/// Routes that lead to a role that fits no built-in family: the ways in
-/// recruiters mention (see the essentialUnmet weak spot).
+/// Routes that lead to a role that fits no built-in family. Only the staff
+/// bank rests on what recruiters say (panel accounts research); the rest is
+/// advice from coaches, and says so.
 const genericFeeders = <FeederRoute>[
-  (role: 'A role a band below in the same service', why: 'Recruiters say a band below is a common way in.'),
   (
-    role: "The employer's staff bank or a temporary post",
-    why: 'Recruiters mention both as ways to gain experience in the service.',
+    role: "The employer's staff bank",
+    why:
+        'Recruiters on Mumsnet mention the staff bank as a way to get known; one says many people get '
+        'permanent jobs from it.',
+  ),
+  (
+    role: 'A role a band below in the same service, or a temporary post',
+    why:
+        'Advice from coaches, not from panels. Some hiring managers worry a person from a higher band will '
+        'soon leave, so say why you want the post.',
   ),
 ];
 
@@ -177,14 +207,22 @@ class TargetGap {
 TargetGap analyseTarget(InterviewTarget t, List<OwnEvidence> own) => TargetGap(t, mapAdvert(t.criteria, own));
 
 /// The plain statement for a target whose essential criteria have no
-/// written evidence, or null when they all have some.
+/// written evidence Udyoga could match, or null when they all have some.
+/// Only an advert's own criteria support saying how it is likely to be
+/// scored; typical criteria are only typical.
 String? unmetStatement(TargetGap g) {
   final n = g.unmet.length;
   if (n == 0) return null;
-  return '${n == 1 ? '1 essential criterion has' : '$n essential criteria have'} no written evidence yet. '
-      'Shortlisters score only what is written, so as things stand an application for ${g.target.label} is '
-      'likely to be scored low on ${n == 1 ? 'it' : 'them'}. Write true evidence for each, build it, or look at '
-      'a route that leads here.';
+  final which = n == 1 ? '1 essential criterion' : '$n essential criteria';
+  final them = n == 1 ? 'it' : 'them';
+  return g.target.fromAdvert
+      ? 'Udyoga found no written evidence that matches $which of the advert you checked for '
+            '${g.target.label}. Shortlisters score only what is written, so as things stand an application is '
+            'likely to be scored low on $them. Write true evidence for each, build it, or look at a route that '
+            'leads here.'
+      : 'Against typical criteria for ${g.target.label}, Udyoga found no written evidence that matches $which. '
+            'Shortlisters score only what is written, so check a real advert, then write true evidence for each, '
+            'build it, or look at a route that leads here.';
 }
 
 /// What to do about a gap.
@@ -232,11 +270,17 @@ class VidyaGap {
     this.essential = false,
     this.tip = '',
     this.state = VidyaGapState.suggested,
+    this.orphan = false,
   });
 
   final String key, target, criterion, tip;
   final bool essential;
   final VidyaGapState state;
+
+  /// Approved earlier for a gap that is no longer listed: its role was
+  /// renamed or removed, or the person now has written evidence for it.
+  /// Kept (and sent) until the person unticks it.
+  final bool orphan;
 
   bool get approved => state == VidyaGapState.approved;
 }
@@ -334,6 +378,35 @@ Json interviewGapsVidyaPlan(List<VidyaGap> gaps) {
   };
 }
 
+/// The course and topic titles in a plan sent to Vidya ([plan] as stored).
+List<({String course, String topic})> vidyaPlanTopics(String plan) {
+  final j = decodeObject(plan);
+  return [
+    for (final c in (j['courses'] as List?) ?? const [])
+      if (c is Map)
+        for (final t in (c['topics'] as List?) ?? const [])
+          if (t is Map) (course: str(c['title']), topic: str(t['title'])),
+  ];
+}
+
+/// Whether what is approved in [gaps] differs from [sentPlan], the plan
+/// last sent to Vidya (null when none is there).
+bool vidyaPlanChanged(List<VidyaGap> gaps, String? sentPlan) {
+  final approved = gaps.any((g) => g.approved);
+  if (sentPlan == null) return approved;
+  return !approved || jsonEncode(interviewGapsVidyaPlan(gaps)) != sentPlan;
+}
+
+/// The topics still in Vidya that are no longer approved here.
+List<({String course, String topic})> staleVidyaTopics(List<VidyaGap> gaps, String? sentPlan) {
+  if (sentPlan == null) return const [];
+  final now = vidyaPlanTopics(jsonEncode(interviewGapsVidyaPlan(gaps))).toSet();
+  return [
+    for (final t in vidyaPlanTopics(sentPlan))
+      if (!now.contains(t)) t,
+  ];
+}
+
 /// The approved learning gaps as plain text, to copy where sync is not set up.
 String vidyaGapsText(List<VidyaGap> gaps) {
   final byTarget = <String, List<VidyaGap>>{};
@@ -356,14 +429,22 @@ String vidyaGapsText(List<VidyaGap> gaps) {
 /// CV or form (said, estimated or confirmed).
 typedef LayerStrength = ({int answered, int lines, int ready});
 
-/// Profile strength by layer: counts, never a score on the person.
+/// Whether [a] is about a target role that is not in [targetKeys] (renamed
+/// or removed since).
+bool _orphanTarget(InterviewAnswerRow a, Set<String>? targetKeys) =>
+    targetKeys != null && a.subject.startsWith('target:') && !targetKeys.contains(a.subject);
+
+/// Profile strength by layer: counts, never a score on the person. With
+/// [targetKeys], answers about target roles no longer in the list are not
+/// counted (see [orphanTargetAnswers]).
 Map<InterviewLayer, LayerStrength> strengthByLayer(
   Iterable<InterviewAnswerRow> answers,
-  Iterable<EvidenceLineRow> lines,
-) {
+  Iterable<EvidenceLineRow> lines, {
+  Set<String>? targetKeys,
+}) {
   final given = {
     for (final a in answers)
-      if (!a.deleted && a.status == 'answered') a.id: a,
+      if (!a.deleted && a.status == 'answered' && !_orphanTarget(a, targetKeys)) a.id: a,
   };
   final kept = [
     for (final l in lines)
@@ -378,6 +459,16 @@ Map<InterviewLayer, LayerStrength> strengthByLayer(
       ),
   };
 }
+
+/// Answers about target roles no longer in [targetKeys]: the role was
+/// renamed or removed. They are kept and shown, never counted.
+List<InterviewAnswerRow> orphanTargetAnswers(
+  Iterable<InterviewAnswerRow> answers,
+  Set<String> targetKeys,
+) => [
+  for (final a in answers)
+    if (!a.deleted && a.status == 'answered' && a.answer.trim().isNotEmpty && _orphanTarget(a, targetKeys)) a,
+];
 
 /// An answer in the person's own words and the line they kept from it.
 typedef BeforeAfter = ({
@@ -429,8 +520,9 @@ String askedQuestion(InterviewLibrary library, String questionId, String subject
       .replaceAll('{target}', subjectLabel);
 }
 
-/// The week's work in the profile interview: answers given or updated,
-/// lines kept, and lines ready for a CV, since [since] (yyyy-MM-dd).
+/// The week's work in the profile interview: answers first given, lines
+/// kept, and lines ready for a CV, since [since] (yyyy-MM-dd). An answer
+/// edited this week but first given before is not counted again.
 typedef WeekSummary = ({int answered, int kept, int ready});
 
 WeekSummary weekSummary(
@@ -444,7 +536,7 @@ WeekSummary weekSummary(
   ];
   return (
     answered: answers
-        .where((a) => !a.deleted && a.status == 'answered' && a.changed.compareTo(since) >= 0)
+        .where((a) => !a.deleted && a.status == 'answered' && a.created.compareTo(since) >= 0)
         .length,
     kept: kept.length,
     ready: kept.where((l) => exportBlock(l) == null).length,
@@ -468,7 +560,8 @@ String? weekLine(WeekSummary w) {
 /// pref each, so two devices never overwrite each other's), the build
 /// to-dos and the plan sent to Vidya.
 extension InterviewFutureBook on CareerBook {
-  static String vidyaGapPref(String key) => 'udyoga.interview.vidyaGap.$key';
+  static const vidyaGapPrefix = 'udyoga.interview.vidyaGap.';
+  static String vidyaGapPref(String key) => '$vidyaGapPrefix$key';
 
   /// The states of the learning gaps in [keys] that the person has set.
   Future<Map<String, VidyaGapState>> vidyaGapStates(Iterable<String> keys) async {
@@ -481,11 +574,51 @@ extension InterviewFutureBook on CareerBook {
     return out;
   }
 
-  Future<void> setVidyaGapState(String key, VidyaGapState state, {DateTime? now}) =>
-      setPref(vidyaGapPref(key), {'state': state.name, 'changed': activityTime(now ?? DateTime.now())});
+  /// Sets a learning gap's state. The role and criterion are kept with it,
+  /// so an approval stays readable if the role is renamed or removed.
+  Future<void> setVidyaGapState(
+    String key,
+    VidyaGapState state, {
+    String target = '',
+    String criterion = '',
+    bool essential = false,
+    DateTime? now,
+  }) async {
+    final old = await pref<Map<String, Object?>>(vidyaGapPref(key), const {});
+    await setPref(vidyaGapPref(key), {
+      ...old,
+      'state': state.name,
+      if (target.isNotEmpty) 'target': target,
+      if (criterion.isNotEmpty) 'criterion': criterion,
+      if (criterion.isNotEmpty) 'essential': essential,
+      'changed': activityTime(now ?? DateTime.now()),
+    });
+  }
 
-  /// Adds a to-do, due in 30 days, to build evidence for [c] at work.
-  /// Pressing it again keeps one to-do. Returns its id.
+  /// Gaps approved earlier whose keys are not in [current]: kept, shown and
+  /// sent until the person unticks them.
+  Future<List<VidyaGap>> orphanVidyaGaps(Set<String> current) async {
+    final rows = await db.select(db.prefs).get();
+    return [
+      for (final r in rows)
+        if (!r.deleted && r.id.startsWith(vidyaGapPrefix))
+          if (r.id.substring(vidyaGapPrefix.length) case final key when !current.contains(key))
+            if (decodeObject(r.value) case final v
+                when str(v['state']) == VidyaGapState.approved.name && str(v['criterion']).isNotEmpty)
+              VidyaGap(
+                key: key,
+                target: str(v['target']),
+                criterion: str(v['criterion']),
+                essential: v['essential'] == true,
+                state: VidyaGapState.approved,
+                orphan: true,
+              ),
+    ];
+  }
+
+  /// Adds a to-do to build evidence for [c] at work, due on [due]. Pressing
+  /// it again keeps the one to-do as it is; one the person deleted comes
+  /// back under the same id, open again. Returns its id.
   Future<String> buildAtWork(
     InterviewTarget t,
     AdvertCriterion c, {
@@ -494,22 +627,34 @@ extension InterviewFutureBook on CareerBook {
   }) async {
     final id = buildTodoId(t, c);
     final known = await (db.select(db.careerGrowth)..where((g) => g.id.equals(id))).getSingleOrNull();
-    return saveTodo(
-      // One the person deleted stays deleted: a new to-do takes its place.
-      id: known != null && known.deleted ? null : id,
-      title: 'Build evidence at work: ${c.text}',
-      notes: '${buildTip(t, c)} For ${t.label}, from the profile interview.',
-      due: due,
-      today: today,
+    if (known != null && !known.deleted) return id;
+    final title = 'Build evidence at work: ${c.text}';
+    final notes = '${buildTip(t, c)} For ${t.label}, from the profile interview.';
+    if (known == null) return saveTodo(id: id, title: title, notes: notes, due: due, today: today);
+    await save(
+      db.careerGrowth,
+      known.copyWith(
+        title: title,
+        why: notes,
+        target: Value(due),
+        status: 'planned',
+        progress: 0,
+        done: const Value(null),
+        added: today,
+        deleted: false,
+      ),
+      id,
     );
+    return id;
   }
 
-  /// When the learning gaps were last sent to Vidya, or null.
-  Future<String?> vidyaGapsSent() async {
+  /// The learning gaps last sent to Vidya: when, and the plan as sent; null
+  /// when none is there.
+  Future<({String updated, String plan})?> vidyaGapsSent() async {
     final row = await (db.select(
       db.bridgeStudyPlans,
     )..where((p) => p.id.equals(interviewGapsPlanId))).getSingleOrNull();
-    return row == null || row.deleted ? null : row.updated;
+    return row == null || row.deleted ? null : (updated: row.updated, plan: row.plan);
   }
 
   /// Sends the approved gaps in [gaps] to Vidya through sync, replacing what
@@ -521,7 +666,17 @@ extension InterviewFutureBook on CareerBook {
         if (g.approved) g,
     ];
     if (approved.isEmpty) {
-      if (await vidyaGapsSent() != null) await remove(db.bridgeStudyPlans, interviewGapsPlanId);
+      // Taken back the way sync takes back a plan: emptied and marked deleted.
+      final row = await (db.select(
+        db.bridgeStudyPlans,
+      )..where((p) => p.id.equals(interviewGapsPlanId))).getSingleOrNull();
+      if (row != null && !row.deleted) {
+        await save(
+          db.bridgeStudyPlans,
+          row.copyWith(plan: '{}', updated: now, deleted: true),
+          interviewGapsPlanId,
+        );
+      }
       return 0;
     }
     await save(
