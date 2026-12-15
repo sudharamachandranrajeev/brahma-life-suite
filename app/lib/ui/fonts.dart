@@ -17,10 +17,15 @@ Future<void> shareAppFonts() async {
     if (match == null) continue;
     final family = match.group(1)!;
     if (plain.contains(family) || !loaded.add(family)) continue;
-    final loader = FontLoader(family);
-    for (final font in (f['fonts']! as List).cast<Map<String, Object?>>()) {
-      loader.addFont(rootBundle.load(font['asset']! as String));
+    try {
+      final loader = FontLoader(family);
+      for (final font in (f['fonts']! as List).cast<Map<String, Object?>>()) {
+        final asset = font['asset']! as String;
+        loader.addFont(rootBundle.load(asset).catchError((_) => rootBundle.load(Uri.decodeFull(asset))));
+      }
+      await loader.load();
+    } on Object {
+      // A single third-party font asset must never prevent Brahma from starting.
     }
-    await loader.load();
   }
 }
