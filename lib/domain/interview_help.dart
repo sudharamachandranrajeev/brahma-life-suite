@@ -75,13 +75,15 @@ String styleForTargets(Targets t) {
 typedef OwnEvidence = ({String text, EvidenceTag tag, String source});
 
 /// Interview answers that are the person's own business (time out of
-/// work, a change of field, qualifications): shown to them, never sent to
-/// an AI.
-const privateQuestionIds = {'past.gaps', 'past.change', 'past.qualifications'};
+/// work, a change of field, qualifications, and what they have not done
+/// yet for a target role): shown to them, never sent to an AI.
+const privateQuestionIds = {'past.gaps', 'past.change', 'past.qualifications', 'future.gap'};
 
 /// The person's evidence: kept lines, interview answers and stories. A
 /// line not yet confirmed, a suggested answer and a draft story are
 /// Suggested, so they can be shown but never used as written evidence.
+/// Answers in the Future layer are plans and gaps, not experience, so they
+/// are never evidence.
 ///
 /// [forAi] leaves out what is never sent to an AI: the answers in
 /// [privateQuestionIds], and each story's situation, which often names
@@ -103,6 +105,7 @@ List<OwnEvidence> ownEvidence({
     if (!a.deleted &&
         a.status == 'answered' &&
         a.answer.trim().isNotEmpty &&
+        a.layer != InterviewLayer.future.name &&
         !(forAi && privateQuestionIds.contains(a.questionId)))
       (
         text: [a.answer.trim(), ...followUpAnswers(a)].join(' '),

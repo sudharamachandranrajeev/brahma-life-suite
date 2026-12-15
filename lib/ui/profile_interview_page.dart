@@ -13,12 +13,15 @@ import 'package:interview_engine/interview_engine.dart' show AnswerCapture, Answ
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/activity.dart';
+import '../domain/interview_book.dart';
+import '../domain/interview_future.dart';
 import '../domain/interview_help.dart';
 import '../domain/profile_interview.dart';
 import '../domain/work_log.dart';
 import 'activity_ui.dart';
 import 'common.dart';
 import 'help_me.dart';
+import 'interview_future_page.dart' show openInterviewFuture;
 import 'kit/kit.dart';
 import 'spoken_round_page.dart' show spokenEnginesProvider;
 
@@ -46,6 +49,25 @@ final interviewSettingsProvider = FutureProvider<({bool ai, Map<String, HelpEdit
   return (ai: await book.interviewAi(), help: await book.helpEdits());
 });
 
+/// The target roles the Future layer checks against: the built-in
+/// families, then the roles in My preferences and in search plans, each
+/// with the criteria of an advert saved for it when there is one.
+final interviewTargetsProvider = FutureProvider<List<InterviewTarget>>((ref) async {
+  final library = await ref.watch(interviewLibraryProvider.future);
+  final profile = await ref.watch(profileProvider.future);
+  final plans = await ref.watch(searchPlansProvider.future);
+  final roles = await ref.watch(roleProfilesProvider.future);
+  return interviewTargets(
+    library,
+    profile: profile,
+    plans: plans,
+    adverts: [
+      for (final r in roles)
+        if (!r.deleted) (title: r.title, criteria: criteriaOfRole(InterviewBook.roleProfileOf(r))),
+    ],
+  );
+});
+
 /// Every question in order (see [interviewQueue]).
 final interviewQueueProvider = FutureProvider<List<InterviewItem>>((ref) async {
   final library = await ref.watch(interviewLibraryProvider.future);
@@ -53,6 +75,7 @@ final interviewQueueProvider = FutureProvider<List<InterviewItem>>((ref) async {
   final old = await ref.watch(questionsProvider.future);
   final log = ref.watch(workLogProvider).value?.log;
   final answers = await ref.watch(interviewAnswersProvider.future);
+  final targets = await ref.watch(interviewTargetsProvider.future);
   return interviewQueue(
     library,
     profile: profile,
@@ -61,6 +84,7 @@ final interviewQueueProvider = FutureProvider<List<InterviewItem>>((ref) async {
     workLogBullets: log == null ? const [] : [for (final b in cvBullets(log)) b.text],
     month: today().substring(0, 7),
     knownSubjects: {for (final a in answers.values) a.subject},
+    targets: [for (final t in targets) t.queue],
   );
 });
 
@@ -132,14 +156,23 @@ class ProfileInterviewCard extends ConsumerWidget {
             Text(lines.length == 1 ? '1 evidence line kept.' : '${lines.length} evidence lines kept.'),
           ],
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              key: const ValueKey('profile.interview'),
-              onPressed: () => openProfileInterview(context),
-              icon: const Icon(Icons.quiz_outlined),
-              label: const Text('Profile interview'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const ValueKey('profile.interview'),
+                onPressed: () => openProfileInterview(context),
+                icon: const Icon(Icons.quiz_outlined),
+                label: const Text('Profile interview'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('profile.interviewFuture'),
+                onPressed: () => openInterviewFuture(context),
+                icon: const Icon(Icons.trending_up),
+                label: const Text('Future and progress'),
+              ),
+            ],
           ),
         ],
       ),
@@ -147,24 +180,47 @@ class ProfileInterviewCard extends ConsumerWidget {
   }
 }
 
-/// Today's card: the next question, when there is one.
+/// The week in the profile interview, from the answers and lines changed
+/// in the last seven days (counts only).
+final interviewWeekProvider = Provider<String?>((ref) {
+  final answers = ref.watch(interviewAnswersProvider).value;
+  final lines = ref.watch(evidenceLinesProvider).value;
+  if (answers == null || lines == null) return null;
+  return weekLine(weekSummary(answers.values, lines, since: addDays(today(), -6)));
+});
+
+/// Today's card: the next question, when there is one, and the week's
+/// summary, when there was any work this week.
 class InterviewTodayCard extends ConsumerWidget {
   const InterviewTodayCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final next = ref.watch(nextInterviewQuestionProvider);
-    if (next == null) return const SizedBox.shrink();
+    final week = ref.watch(interviewWeekProvider);
+    if (next == null && week == null) return const SizedBox.shrink();
     return SectionCard(
       title: 'Profile interview',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Next question: ${next.text}', key: const ValueKey('today.interview')),
+          if (week != null) ...[
+            Text(week, key: const ValueKey('today.interviewWeek')),
+            const SizedBox(height: 8),
+          ],
+          if (next != null) Text('Next question: ${next.text}', key: const ValueKey('today.interview')),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(onPressed: () => openProfileInterview(context), child: const Text('Answer it')),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (next != null)
+                TextButton(onPressed: () => openProfileInterview(context), child: const Text('Answer it')),
+              if (week != null)
+                TextButton(
+                  onPressed: () => openInterviewFuture(context),
+                  child: const Text('See your progress'),
+                ),
+            ],
           ),
         ],
       ),
@@ -178,7 +234,11 @@ void openProfileInterview(BuildContext context) =>
 enum _Stage { ask, followUp, wordings, done }
 
 class ProfileInterviewPage extends ConsumerStatefulWidget {
-  const ProfileInterviewPage({super.key});
+  const ProfileInterviewPage({super.key, this.layer});
+
+  /// Only this layer's questions, when set (Future and progress opens the
+  /// Future questions this way).
+  final InterviewLayer? layer;
 
   @override
   ConsumerState<ProfileInterviewPage> createState() => _ProfileInterviewPageState();
@@ -285,7 +345,8 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
       ref.read(advisorProvider).value != null && (ref.read(interviewSettingsProvider).value?.ai ?? true);
 
   void _startSitting(List<InterviewItem> queue, Map<String, InterviewAnswerRow> answers) {
-    _sitting = nextQuestions(queue, answers);
+    final only = widget.layer;
+    _sitting = nextQuestions(only == null ? queue : [...queue.where((i) => i.layer == only)], answers);
     _at = 0;
     _answered = _later = _skipped = 0;
     _stage = _sitting!.isEmpty ? _Stage.done : _Stage.ask;
@@ -370,9 +431,19 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     );
     _answerId = id;
     _answered++;
+    // A Future answer is a plan or a gap, not evidence: no wordings to keep.
+    if (item.layer == InterviewLayer.future) {
+      if (mounted) {
+        showMessage(context, 'Saved. Future and progress shows what to do about each gap.');
+      }
+      await _next();
+      return;
+    }
     final builtIn = followUpsFor(_help(item), text);
     var followUps = builtIn;
-    if (_useAi && item.question.isStory && mounted) {
+    // Answers about gaps, a change of field and qualifications are never
+    // sent to the AI.
+    if (_useAi && item.question.isStory && !privateQuestionIds.contains(item.questionId) && mounted) {
       _ai = await _assist(item, text, const []);
       followUps = [
         ...builtIn,
@@ -395,6 +466,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     List<String> followUpAnswers,
   ) async {
     final advisor = ref.read(advisorProvider).value;
+    final profile = await ref.read(profileProvider.future);
     if (advisor == null || !mounted) return null;
     return runAi(
       context,
@@ -402,8 +474,9 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
       status: 'Asking the AI for wordings…',
       task: (_) => advisor.interviewAssist(
         question: item.text,
-        answer: answer,
-        followUpAnswers: followUpAnswers,
+        // Contact details are taken out of what the person wrote.
+        answer: withoutContacts(answer, profile: profile),
+        followUpAnswers: [for (final f in followUpAnswers) withoutContacts(f, profile: profile)],
         jobTitle: item.job?.title ?? '',
         employer: item.job?.organisation ?? '',
       ),
@@ -431,7 +504,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
       setState(() => _fAt++);
       return;
     }
-    if (_useAi && _followAnswers.isNotEmpty) {
+    if (_useAi && _followAnswers.isNotEmpty && !privateQuestionIds.contains(item.questionId)) {
       _ai = await _assist(item, _answer.text.trim(), _followAnswers);
     }
     if (!mounted) return;
@@ -669,7 +742,9 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
         ideasNote:
             'The AI suggests starts from your profile and earlier answers only. Each is marked Suggested until '
             'you confirm it is true.',
-        askIdeas: !_useAi || advisor == null
+        // Never for a private question (gaps, a change of field,
+        // qualifications, the gaps for a target role).
+        askIdeas: !_useAi || advisor == null || privateQuestionIds.contains(item.questionId)
             ? null
             : () {
                 final answers = (ref.read(interviewAnswersProvider).value ?? const {}).values;
@@ -766,7 +841,15 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const _LayerProgress(),
-                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('interview.future'),
+                      onPressed: () => openInterviewFuture(context),
+                      icon: const Icon(Icons.trending_up),
+                      label: const Text('Future and progress: your gaps, routes and progress'),
+                    ),
+                  ),
                   if (hasAdvisor)
                     SwitchListTile(
                       key: const ValueKey('interview.ai'),
@@ -774,9 +857,11 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
                       title: const Text('Use the AI for follow-ups, wordings and ideas'),
                       subtitle: const Text(
                         'When on, the AI service you chose in Settings, under AI, is sent the question, your '
-                        'answer and follow-up answers, and the job title and employer. For ideas, it is also '
-                        'sent your other answers about that same job. Nothing else from your profile. It only '
-                        'rewords what you say, and its ideas stay Suggested until you confirm them.',
+                        'answer and follow-up answers (without your name, e-mail, phone or links), and the job '
+                        'title and employer. For ideas, it is also sent your other answers about that same job. '
+                        'Nothing else from your profile. Your answers about gaps, a change of field, '
+                        'qualifications and what you have not done yet for a target role are never sent. It '
+                        'only rewords what you say, and its ideas stay Suggested until you confirm them.',
                       ),
                       value: settings?.ai ?? true,
                       onChanged: (on) => ref.mutate((s) => s.book.setInterviewAi(on)),

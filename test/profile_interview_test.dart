@@ -61,6 +61,7 @@ void main() {
           expect(q.followUps[c], isNotEmpty, reason: '${q.id} has no follow-up for $c');
         }
         if (q.scope == QuestionScope.job) expect(q.question, contains('{job}'), reason: q.id);
+        if (q.scope == QuestionScope.target) expect(q.question, contains('{target}'), reason: q.id);
       }
     });
 
@@ -88,6 +89,10 @@ void main() {
           'current.responsibility',
           'current.worklog',
           'current.month',
+          'future.picture',
+          'future.gap',
+          'future.options',
+          'future.ask',
         ]),
       );
       final perJob = library.questions.where((q) => q.scope == QuestionScope.job).length;
@@ -145,13 +150,17 @@ void main() {
   });
 
   group('the queue', () {
-    test('Past comes before Current, each job most recent first, the month last', () {
+    test('Past, then Current, then Future, each job most recent first, the month last', () {
       final q = interviewQueue(library, profile: clerk, month: '2026-12');
       expect(q.first.layer, InterviewLayer.past);
       expect(q.first.text, 'What did you do day to day as Ward Clerk, Sample Trust?');
       expect(q.first.prefill.single.text, 'Kept ward records up to date');
-      final firstCurrent = q.indexWhere((i) => i.layer == InterviewLayer.current);
-      expect(q.skip(firstCurrent).every((i) => i.layer == InterviewLayer.current), isTrue);
+      // The layers never go backwards (the monthly question aside).
+      final layers = [for (final i in q.take(q.length - 1)) i.layer.index];
+      for (var k = 1; k < layers.length; k++) {
+        expect(layers[k], greaterThanOrEqualTo(layers[k - 1]), reason: q[k].questionId);
+      }
+      expect(q.where((i) => i.layer == InterviewLayer.future), isNotEmpty);
       final shop = q.indexWhere((i) => i.subjectLabel == 'Shop Assistant, Example Stores');
       final once = q.indexWhere((i) => i.questionId == 'past.qualifications');
       expect(shop, greaterThan(0));
