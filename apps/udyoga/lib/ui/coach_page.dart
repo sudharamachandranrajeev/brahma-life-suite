@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
-import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,9 +11,12 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/companion.dart';
 import '../domain/companion_book.dart';
+import '../domain/evidence.dart';
 import '../domain/json.dart';
 import '../domain/vidya_link.dart';
+import '../domain/work_log.dart';
 import 'common.dart';
+import 'story_editor.dart';
 
 /// The candidate's coach: the daily check-in, questions that keep the
 /// profile true, interview readiness from the story bank, and the documents
@@ -53,10 +55,12 @@ class CoachPage extends ConsumerWidget {
                   'Nothing to confirm. Questions appear here when your documents disagree with each other or with '
                   'your profile.',
                 )
-              : Column(children: [for (final q in questions) _QuestionTile(q)]),
+              : Column(children: [for (final q in questions) ProfileQuestionTile(q, key: ValueKey(q.id))]),
         ),
         _Readiness(stories),
+        EvidenceCoverage(stories),
         _StoryBank(stories),
+        const _WorkLogCard(),
         const _Documents(),
         const _VidyaCard(),
         if (journal.any((c) => c.entry.isNotEmpty))
@@ -157,23 +161,58 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final c = widget.checkIn;
     final settings = ref.watch(checkInSettingsProvider).value;
     final digest = c == null || c.digest.isEmpty ? null : CheckInDigest.fromJson(decodeObject(c.digest));
+    final nudge = captureNudgeDue(
+      ref.watch(storiesProvider).value ?? const [],
+      wins: ref.watch(growthProvider).value ?? const [],
+      today: today(),
+    );
+    final log = ref.watch(workLogProvider).value?.log;
+    final logged = log == null ? const <WorkLogEntry>[] : loggedOn(log, today());
+    final fromSachiva = logged.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Logged in Sachiva today', style: Theme.of(context).textTheme.labelLarge),
+                for (final e in logged) Text('• ${e.text}'),
+              ],
+            ),
+          );
     return SectionCard(
       title: "Today's check-in",
       trailing: settings == null ? null : Text('Every day at ${settings.time}'),
       child: c == null
-          ? Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                icon: busy
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.wb_twilight_outlined),
-                label: const Text('How was your day?'),
-                onPressed: busy ? null : _start,
-              ),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?fromSachiva,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    icon: busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wb_twilight_outlined),
+                    label: Text(logged.isEmpty ? 'How was your day?' : 'Anything the log leaves out?'),
+                    onPressed: busy ? null : _start,
+                  ),
+                ),
+                if (nudge)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: CaptureStoryNudge(onTap: () => captureHandled(context, ref)),
+                  ),
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                ?fromSachiva,
                 Text(c.prompt, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
                 Field(
@@ -193,15 +232,36 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   const SizedBox(height: 8),
                   Text(digest.summary, style: Theme.of(context).textTheme.bodySmall),
                 ],
+                if (nudge) CaptureStoryNudge(onTap: () => captureHandled(context, ref)),
               ],
             ),
     );
   }
 }
 
+/// The weekly two-minute prompt (plan C3, in place of B5's monthly one):
+/// nothing was captured in the last 7 days, so the check-in asks what you
+/// handled. The tile goes once a win is saved, so the page opens the
+/// capture from its own context, not the tile's.
+class CaptureStoryNudge extends StatelessWidget {
+  const CaptureStoryNudge({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    key: const ValueKey('capture-story-nudge'),
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.auto_stories_outlined),
+    title: const Text(handledTitle),
+    subtitle: const Text(handledLine),
+    onTap: onTap,
+  );
+}
+
 /// One question about the profile: pick a choice, type an answer or skip.
-class _QuestionTile extends ConsumerWidget {
-  const _QuestionTile(this.q);
+/// Shown on the Coach page and, for the first open ones, on Today.
+class ProfileQuestionTile extends ConsumerWidget {
+  const ProfileQuestionTile(this.q, {super.key});
   final ProfileQuestion q;
 
   @override
@@ -262,28 +322,33 @@ class _QuestionTile extends ConsumerWidget {
   }
 }
 
-/// How ready the candidate is to answer each competency at interview.
-class _Readiness extends StatelessWidget {
+/// How ready the candidate is to answer each competency at interview, and
+/// how that has changed over the last 30 days (from the daily snapshots).
+class _Readiness extends ConsumerWidget {
   const _Readiness(this.stories);
   final List<Story> stories;
 
   @override
-  Widget build(BuildContext context) {
-    final counts = <String, ({int confirmed, int drafts})>{};
-    for (final s in stories) {
-      for (final c in CompanionBook.competenciesOf(s)) {
-        final n = counts[c] ?? (confirmed: 0, drafts: 0);
-        counts[c] = s.confirmed
-            ? (confirmed: n.confirmed + 1, drafts: n.drafts)
-            : (confirmed: n.confirmed, drafts: n.drafts + 1);
-      }
-    }
-    final ready = readiness(counts);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ready = readiness(CompanionBook.tally(stories));
+    final history = ref.watch(readinessHistoryProvider).value ?? const {};
+    final trend = readinessTrend(history, ready, day: today());
+    String change(int n) => n > 0 ? '+$n' : '$n';
+    final overall = overallReadiness(ready);
+    final was = trend == null ? null : overallReadiness(history[trend.since]!);
     return SectionCard(
       title: 'Interview readiness',
       hint: 'coach.readiness',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(switch (was) {
+            null => 'Overall $overall% ready. Your trend shows here from tomorrow.',
+            final w when w == overall => 'Overall $overall% ready, the same as on ${niceDate(trend!.since)}.',
+            final w =>
+              'Overall $overall% ready, ${overall > w ? 'up' : 'down'} ${(overall - w).abs()} '
+                  'since ${niceDate(trend!.since)}.',
+          }, style: Theme.of(context).textTheme.bodySmall),
           for (final e in ready.entries)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -298,6 +363,18 @@ class _Readiness extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: 48, child: Text('${e.value}%', textAlign: TextAlign.end)),
+                  if (trend != null)
+                    SizedBox(
+                      width: 44,
+                      child: Semantics(
+                        label: '${change(trend.change[e.key] ?? 0)} since ${niceDate(trend.since)}',
+                        child: Text(
+                          change(trend.change[e.key] ?? 0),
+                          textAlign: TextAlign.end,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -313,130 +390,255 @@ class _StoryBank extends ConsumerWidget {
   final List<Story> stories;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SectionCard(
-    title: 'Your stories',
-    trailing: IconButton(
-      icon: const Icon(Icons.add),
-      tooltip: 'Add a story',
-      onPressed: () => _edit(context, ref, null),
-    ),
-    child: stories.isEmpty
-        ? const Text(
-            'Stories come from your check-ins and documents. Each one is an answer ready for interview.',
-          )
-        : Column(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uses = ref.watch(storyUsesProvider).value ?? const <StoryUse>[];
+    final day = today();
+    return SectionCard(
+      title: 'Your stories',
+      trailing: IconButton(
+        icon: const Icon(Icons.add),
+        tooltip: 'Capture a story',
+        onPressed: () => editStory(context, ref, null),
+      ),
+      child: stories.isEmpty
+          ? const Text(
+              'Stories come from your check-ins and documents. Each one is an answer ready for interview.',
+            )
+          : Column(
+              children: [
+                for (final s in stories)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      s.confirmed ? Icons.verified_outlined : Icons.pending_outlined,
+                      semanticLabel: s.confirmed ? 'Checked' : 'Draft',
+                    ),
+                    title: Text(s.title),
+                    subtitle: Text(
+                      [
+                        CompanionBook.competenciesOf(s).map((c) => competencyNames[c]).join(', '),
+                        if ((s.happened ?? '').isNotEmpty) niceDate(s.happened!),
+                        if (tagsOf(s).isNotEmpty) '${tagsOf(s).length} standards',
+                        if (s.source == 'practice') 'From practice',
+                        if (s.source == sachivaSource)
+                          (importedOf(s)?.gone ?? false)
+                              ? 'From Sachiva, no longer in Sachiva'
+                              : 'From Sachiva',
+                        if (!s.confirmed && (importedOf(s)?.questions.length ?? 0) > 0)
+                          '${importedOf(s)!.questions.length} to answer',
+                        if (decodeList(s.criteria).isNotEmpty)
+                          'Evidenced: ${strs(decodeList(s.criteria)).join('; ')}',
+                        if (usedInLines(uses, s.id) case final u when u.isNotEmpty) 'Used in: ${u.first}',
+                        if (needsRefresh(s, today: day)) 'Over a year old: refresh the details',
+                        if (!s.confirmed) 'Draft: check it is true as written',
+                      ].where((t) => t.isNotEmpty).join(' · '),
+                    ),
+                    onTap: () => editStory(context, ref, s),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Coverage of one framework (or a role's person specification): each item
+/// with no story, some evidence, or two or more confirmed stories. A gap
+/// opens a new story already tagged with it.
+class EvidenceCoverage extends ConsumerStatefulWidget {
+  const EvidenceCoverage(this.stories, {super.key});
+  final List<Story> stories;
+
+  @override
+  ConsumerState<EvidenceCoverage> createState() => _EvidenceCoverageState();
+}
+
+class _EvidenceCoverageState extends ConsumerState<EvidenceCoverage> {
+  String _framework = nhsValuesFramework.id;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = roleFrameworks(ref.watch(roleProfilesProvider).value ?? const []);
+    final all = [...evidenceFrameworks, competencyFramework, ...roles];
+    final f = all.where((x) => x.id == _framework).firstOrNull ?? all.first;
+    final muted = Theme.of(context).textTheme.bodySmall;
+    final rows = coverageOf(f, widget.stories);
+    final ready = rows.where((r) => r.level == CoverageLevel.ready).length;
+    return SectionCard(
+      title: 'Evidence coverage',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Choice<String>(
+            key: ValueKey('coverage-${f.id}'),
+            label: 'Framework',
+            value: f.id,
+            options: {for (final x in all) x.id: x.name},
+            onChanged: (v) => setState(() => _framework = v),
+          ),
+          if (f.about.isNotEmpty) Text(f.about, style: muted),
+          if (f.note.isNotEmpty) Text(f.note, style: muted),
+          Text('$ready of ${rows.length} ready. Tap a gap to add a story for it.', style: muted),
+          const SizedBox(height: 4),
+          for (final r in rows)
+            ListTile(
+              key: ValueKey('coverage-item-${r.item.id}'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(switch (r.level) {
+                CoverageLevel.none => Icons.radio_button_unchecked,
+                CoverageLevel.some => Icons.timelapse_outlined,
+                CoverageLevel.ready => Icons.check_circle_outline,
+              }, semanticLabel: r.level.label),
+              title: Text(r.item.title),
+              subtitle: Text([if (r.item.area.isNotEmpty) r.item.area, r.summary].join(' · ')),
+              trailing: r.level == CoverageLevel.ready ? null : const Icon(Icons.add),
+              onTap: r.level == CoverageLevel.ready
+                  ? null
+                  : () => editStory(
+                      context,
+                      ref,
+                      null,
+                      tags: f.id == competencyFramework.id ? const [] : [StoryTag(f.id, r.item.id)],
+                      competencies: f.id == competencyFramework.id ? [r.item.id] : const [],
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sachiva's work log: where it comes from, CV lines from its totals and
+/// its best milestones. Nothing is added to the profile by itself.
+class _WorkLogCard extends ConsumerWidget {
+  const _WorkLogCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(workLogProvider).value;
+    final profile = ref.watch(profileProvider).value;
+    final have = {for (final a in profile?.achievements ?? const <String>[]) a.toLowerCase().trim()};
+    final log = now?.log ?? const WorkLog();
+    final bullets = cvBullets(log);
+    final milestones = topAchievements(log);
+    final drafts = (ref.watch(storiesProvider).value ?? const <Story>[])
+        .where((s) => s.source == sachivaSource && !s.confirmed)
+        .length;
+    final theme = Theme.of(context);
+
+    Widget line(String text) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(text),
+      trailing: Wrap(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.content_copy),
+            tooltip: 'Copy',
+            onPressed: () => copyText(context, text),
+          ),
+          have.contains(text.toLowerCase())
+              ? const IconButton(icon: Icon(Icons.check), tooltip: 'On your profile', onPressed: null)
+              : IconButton(
+                  icon: const Icon(Icons.playlist_add),
+                  tooltip: 'Add to my profile',
+                  onPressed: () async {
+                    final added = await ref.mutate((s) => s.book.addAchievement(text));
+                    if (context.mounted) {
+                      showMessage(
+                        context,
+                        added ? 'Added to your achievements.' : 'Already on your profile.',
+                      );
+                    }
+                  },
+                ),
+        ],
+      ),
+    );
+
+    return SectionCard(
+      title: 'From your Sachiva work log',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(switch (now?.origin) {
+            WorkLogOrigin.file => 'From the file you picked, as of ${niceDate(log.asOf)}.',
+            WorkLogOrigin.sync => 'From Sachiva through sync, as of ${niceDate(log.asOf)}.',
+            _ =>
+              'In Sachiva, share your work log with Udyoga, then pick the file sachiva-work-log.json here. When '
+                  'both apps sync with the same account, it arrives by itself. Its interview stories come into '
+                  'your story bank as drafts to check.',
+          }),
+          if ((now?.unreadVersion ?? 0) > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Sachiva sent a newer kind of work log (version ${now!.unreadVersion}). Update Udyoga to read it; '
+                'until then the last one it could read is used.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          if (drafts > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '$drafts ${drafts == 1 ? 'story' : 'stories'} from Sachiva to check in Your stories. They count '
+                'for readiness once you check them.',
+              ),
+            ),
+          if (bullets.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('CV lines from your totals', style: theme.textTheme.titleSmall),
+            for (final b in bullets) line(b.text),
+          ],
+          if (milestones.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Milestones', style: theme.textTheme.titleSmall),
+            for (final a in milestones) line(a.title),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              for (final s in stories)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    s.confirmed ? Icons.verified_outlined : Icons.pending_outlined,
-                    semanticLabel: s.confirmed ? 'Checked' : 'Draft',
-                  ),
-                  title: Text(s.title),
-                  subtitle: Text(
-                    [
-                      CompanionBook.competenciesOf(s).map((c) => competencyNames[c]).join(', '),
-                      if (!s.confirmed) 'Draft: check it is true as written',
-                    ].where((t) => t.isNotEmpty).join(' · '),
-                  ),
-                  onTap: () => _edit(context, ref, s),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text("Read Sachiva's work log"),
+                onPressed: () => _pick(context, ref),
+              ),
+              if (now?.origin == WorkLogOrigin.file)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('Stop reading the file'),
+                  onPressed: () => ref.mutate((s) => s.book.setWorkLogPath(null)),
                 ),
             ],
           ),
-  );
-
-  Future<void> _edit(BuildContext context, WidgetRef ref, Story? s) async {
-    final title = TextEditingController(text: s?.title ?? '');
-    final situation = TextEditingController(text: s?.situation ?? '');
-    final task = TextEditingController(text: s?.task ?? '');
-    final action = TextEditingController(text: s?.action ?? '');
-    final result = TextEditingController(text: s?.result ?? '');
-    final chosen = {...?(s == null ? null : CompanionBook.competenciesOf(s))};
-    await showFormDialog(
-      context,
-      title: s == null ? 'New story' : 'Story',
-      action: s == null || !s.confirmed ? 'Save as checked' : 'Save',
-      fields: (setState) => [
-        Field(title, 'Title', autofocus: s == null),
-        Field(situation, 'Situation', lines: 2),
-        Field(task, 'Task', lines: 2),
-        Field(action, 'What you did', lines: 3),
-        Field(result, 'Result', lines: 2, helper: 'Figures only if you are sure of them.'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final e in competencyNames.entries)
-              FilterChip(
-                label: Text(e.value),
-                selected: chosen.contains(e.key),
-                onSelected: (v) => setState(() => v ? chosen.add(e.key) : chosen.remove(e.key)),
-              ),
-          ],
-        ),
-        if (s != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Remove this story'),
-              onPressed: () async {
-                await ref.mutate((x) => x.book.remove(x.db.careerStories, s.id));
-                if (context.mounted) Navigator.pop(context, false);
-              },
-            ),
-          ),
-      ],
-      onSave: () async {
-        if (title.text.trim().isEmpty || action.text.trim().isEmpty) {
-          return 'A title and what you did, please.';
-        }
-        final fields = (
-          title: title.text.trim(),
-          situation: situation.text.trim(),
-          task: task.text.trim(),
-          action: action.text.trim(),
-          result: result.text.trim(),
-          competencies: jsonEncode(chosen.toList()),
-        );
-        if (s == null) {
-          final id = newId();
-          await ref.mutate(
-            (x) => x.book.save(
-              x.db.careerStories,
-              CareerStoriesCompanion.insert(
-                id: id,
-                title: fields.title,
-                situation: Value(fields.situation),
-                task: Value(fields.task),
-                action: Value(fields.action),
-                result: Value(fields.result),
-                competencies: Value(fields.competencies),
-                confirmed: const Value(true),
-                added: today(),
-              ),
-              id,
-            ),
-          );
-        } else {
-          await ref.mutate(
-            (x) => x.book.saveStory(
-              s.copyWith(
-                title: fields.title,
-                situation: fields.situation,
-                task: fields.task,
-                action: fields.action,
-                result: fields.result,
-                competencies: fields.competencies,
-                confirmed: true,
-              ),
-            ),
-          );
-        }
-        return null;
-      },
+        ],
+      ),
     );
+  }
+
+  static Future<void> _pick(BuildContext context, WidgetRef ref) async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: "Sachiva's work log (sachiva-work-log.json)",
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    final path = picked.isEmpty ? null : picked.first.path;
+    if (path == null) return;
+    final r = await ref.mutate((s) async {
+      await s.book.setWorkLogPath(path);
+      return s.book.refreshWorkLog(today: today());
+    });
+    if (!context.mounted) return;
+    showMessage(context, switch (r.file) {
+      WorkLogFileRead.read =>
+        'Read. ${r.stories.added} new ${r.stories.added == 1 ? 'story' : 'stories'} to check, '
+            '${r.stories.updated} updated.',
+      WorkLogFileRead.newerVersion => 'This work log is from a newer Sachiva. Update Udyoga to read it.',
+      WorkLogFileRead.missing => 'Could not open that file.',
+      _ => 'That file is not a Sachiva work log.',
+    });
   }
 }
 
@@ -448,6 +650,8 @@ class _Documents extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(documentFoldersProvider).value ?? const <String>[];
     final docs = ref.watch(documentsProvider).value ?? const <CareerDocument>[];
+    final onStart = ref.watch(documentScanProvider);
+    final readNew = ref.watch(readNewDocumentsProvider).value ?? false;
     return SectionCard(
       title: 'Your documents',
       hint: 'coach.folders',
@@ -485,6 +689,21 @@ class _Documents extends ConsumerWidget {
               },
             ),
           ),
+          if (folders.isNotEmpty) ...[
+            Text(
+              onStart.isEmpty ? 'Udyoga looks through these folders once a day when it starts.' : onStart,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: readNew,
+              onChanged: (v) => ref.mutate((s) => s.book.setReadNewDocuments(v)),
+              title: const Text('Read new documents automatically'),
+              subtitle: const Text(
+                'New files in your folders are then sent to your AI to read when Udyoga starts.',
+              ),
+            ),
+          ],
           if (docs.isNotEmpty) const Divider(),
           for (final d in docs)
             SwitchListTile(
@@ -512,6 +731,7 @@ class _Documents extends ConsumerWidget {
       status: 'Looking through your folders…',
       task: (progress) async {
         final report = await (await companionOf(ref)).scan(folders, today: today(), onProgress: progress);
+        ref.read(documentScanProvider.notifier).readNow();
         ref.changed();
         return report;
       },

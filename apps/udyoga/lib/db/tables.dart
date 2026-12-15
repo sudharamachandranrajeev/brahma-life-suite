@@ -44,9 +44,32 @@ class JobListings extends Table with SyncedRow {
   /// 0 to 100: the AI's when it has assessed the job, else the local match.
   IntColumn get fit => integer().nullable()();
 
+  /// Who set [fit]: local (the offline match, redone whenever the profile
+  /// changes) | triage (the AI's quick score) | ai (a full assessment).
+  TextColumn get fitBy => text().withDefault(const Constant('local'))();
+
   /// The AI's assessment (FitAssessment), '' until asked.
   TextColumn get assessment => text().withDefault(const Constant(''))();
   TextColumn get notes => text().withDefault(const Constant(''))();
+
+  /// The search plans that found it, as a JSON list of plan ids ('' for
+  /// none yet). See domain/search_plans.dart.
+  TextColumn get plans => text().withDefault(const Constant(''))();
+
+  /// The day the advert was judged closed (yyyy-MM-dd); null while live.
+  /// An expired job moves to the archive and is never deleted for it.
+  TextColumn get expired => text().nullable()();
+
+  /// Why it expired: closed | dropped | gone | age | duplicate | manual
+  /// (domain/expiry.dart).
+  TextColumn get expiredWhy => text().withDefault(const Constant(''))();
+
+  /// The days the job page was opened, as a JSON list ('' for never).
+  TextColumn get viewed => text().withDefault(const Constant(''))();
+
+  /// The day the person brought it back from the archive; a closing date or
+  /// age limit does not archive it again after that.
+  TextColumn get restored => text().nullable()();
 }
 
 /// An application and where it stands.
@@ -207,7 +230,8 @@ class Conversations extends Table with SyncedRow {
   TextColumn get account => text().withDefault(const Constant(''))();
 
   /// api (sent and received by Udyoga) | manual (logged by the user) |
-  /// import (from an export file)
+  /// import (from an export file) | helper (from a helper app on this
+  /// computer, through the career hand-off folder: docs/handoff.md)
   TextColumn get mode => text().withDefault(const Constant('manual'))();
 
   /// The channel's own thread id (a Gmail thread, a Bluesky convo), so a
@@ -227,6 +251,15 @@ class Conversations extends Table with SyncedRow {
   /// Time of the newest message, for sorting.
   TextColumn get lastAt => text()();
   IntColumn get unread => integer().withDefault(const Constant(0))();
+
+  /// The scam check a helper app ran on the thread, as JSON
+  /// {"level": "caution" | "high", "signs": [...]}; '' when none was run or
+  /// nothing was found. Since schema 14.
+  TextColumn get scam => text().withDefault(const Constant(''))();
+
+  /// Why a helper app picked the thread as career-related, as a JSON list
+  /// of short reasons; '' for threads from anywhere else. Since schema 14.
+  TextColumn get reasons => text().withDefault(const Constant(''))();
 }
 
 /// One message in a conversation, or the user's note on it.
@@ -246,11 +279,12 @@ class Messages extends Table with SyncedRow {
   /// When it was sent; for a logged message, when the user says it was.
   TextColumn get sentAt => text()();
 
-  /// api | manual | import | ai_draft
+  /// api | manual | import | ai_draft | helper
   TextColumn get source => text().withDefault(const Constant('manual'))();
 
   /// logged | invite (a LinkedIn connection note, logged) | draft | queued |
-  /// sent | failed | received
+  /// sent | failed | received; through a helper app also sending | waiting |
+  /// cancelled (docs/handoff.md)
   TextColumn get status => text().withDefault(const Constant('logged'))();
 
   /// The provider's message id (Message-ID...), so nothing is stored twice.
@@ -344,6 +378,30 @@ class CareerGrowth extends Table with SyncedRow {
   TextColumn get added => text()();
 }
 
+/// A route track: one way into a country being worked on, with dated
+/// milestones and the trigger that starts or switches it. Several run side
+/// by side (say Ireland now, the UK if a sponsor appears).
+@DataClassName('RouteTrack')
+class CareerTracks extends Table with SyncedRow {
+  /// ISO alpha-2.
+  TextColumn get country => text()();
+
+  /// The route's id from the route tables ("gb.skilled-worker"), or ''.
+  TextColumn get routeId => text().withDefault(const Constant(''))();
+  TextColumn get title => text()();
+
+  /// active | paused | done | dropped
+  TextColumn get status => text().withDefault(const Constant('active'))();
+
+  /// What starts or switches this track ("a sponsored offer at £41,700").
+  TextColumn get trigger => text().withDefault(const Constant(''))();
+
+  /// JSON list of {id, title, due (yyyy-MM-dd or null), done (yyyy-MM-dd or null), todo (row id or null)}.
+  TextColumn get milestones => text().withDefault(const Constant('[]'))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  TextColumn get added => text()();
+}
+
 /// An interview practice round.
 @DataClassName('PracticeSession')
 class CareerPractice extends Table with SyncedRow {
@@ -359,6 +417,60 @@ class CareerPractice extends Table with SyncedRow {
 
   /// Mean of the scored answers, 0 to 10.
   RealColumn get score => real().nullable()();
+
+  /// The role profile (career_role_profiles) the round's questions came
+  /// from, if any.
+  TextColumn get profileId => text().nullable()();
+
+  /// The panel scoring of the round (interview plan I3) as JSON: the
+  /// framework and each answer's scores with the quotes they rest on, ''
+  /// until scored. Text only, like the transcripts.
+  TextColumn get debrief => text().withDefault(const Constant(''))();
+
+  /// How nervous the candidate felt before and after the round, 1 (calm)
+  /// to 5 (very nervous), when they said (interview plan I4).
+  IntColumn get nervesBefore => integer().nullable()();
+  IntColumn get nervesAfter => integer().nullable()();
+}
+
+/// A role to practise for (interview plan I3): the criteria from its advert
+/// and person specification, and the framework its panel scores with.
+@DataClassName('RoleProfileRow')
+class CareerRoleProfiles extends Table with SyncedRow {
+  TextColumn get title => text()();
+  TextColumn get employer => text().withDefault(const Constant(''))();
+  TextColumn get jobId => text().nullable()();
+
+  /// A framework id (domain/interview_scoring.dart).
+  TextColumn get framework => text().withDefault(const Constant('private'))();
+
+  /// Criterion list as JSON.
+  TextColumn get criteria => text().withDefault(const Constant('[]'))();
+
+  /// ai | manual
+  TextColumn get source => text().withDefault(const Constant('manual'))();
+  TextColumn get added => text()();
+  TextColumn get updated => text()();
+}
+
+/// A whole interview process being rehearsed (interview plan I2): its
+/// stages as edited, and how far it has got, so it can be picked up later.
+@DataClassName('ProcessRow')
+class CareerProcesses extends Table with SyncedRow {
+  TextColumn get name => text()();
+
+  /// The template it started from.
+  TextColumn get template => text().withDefault(const Constant(''))();
+  TextColumn get profileId => text().nullable()();
+
+  /// InterviewProcess as JSON.
+  TextColumn get process => text()();
+
+  /// ProcessProgress as JSON: each stage's round, what it covered and what
+  /// it carries forward. Text only.
+  TextColumn get progress => text().withDefault(const Constant('{}'))();
+  TextColumn get started => text()();
+  TextColumn get updated => text()();
 }
 
 /// One answer in a practice round and its evaluation.
@@ -456,13 +568,50 @@ class CareerStories extends Table with SyncedRow {
   /// Competency ids (domain/companion.dart), JSON list.
   TextColumn get competencies => text().withDefault(const Constant('[]'))();
 
-  /// checkin | document | practice | manual
+  /// checkin | document | practice | manual | sachiva
   TextColumn get source => text().withDefault(const Constant('manual'))();
   TextColumn get sourceId => text().nullable()();
+
+  /// For a story imported from another app (Sachiva), what the import wrote,
+  /// as JSON: `sha` (of the story as imported, so a later import can tell
+  /// whether the candidate changed it), `gone` (no longer in the other
+  /// app) and `questions` (what the draft still needs). '' otherwise.
+  TextColumn get imported => text().withDefault(const Constant(''))();
+
+  /// The role criteria a practice answer evidenced, JSON list of text.
+  TextColumn get criteria => text().withDefault(const Constant('[]'))();
 
   /// False until the candidate has checked it is true as written.
   BoolColumn get confirmed => boolean().withDefault(const Constant(false))();
   TextColumn get added => text()();
+
+  /// Framework standards and person-specification criteria the story
+  /// evidences, JSON list of {"framework": id, "item": id}
+  /// (domain/evidence.dart). One story can carry many. Added in schema 14.
+  TextColumn get tags => text().withDefault(const Constant('[]'))();
+
+  /// When it happened, yyyy-MM-dd (or yyyy-MM); null when not given, and
+  /// then [added] stands in. Added in schema 14.
+  TextColumn get happened => text().nullable()();
+}
+
+/// Where a story was used: a supporting statement, an application or an
+/// interview answer, so the same story is not given twice to one employer.
+@DataClassName('StoryUse')
+class CareerStoryUses extends Table with SyncedRow {
+  TextColumn get storyId => text()();
+
+  /// statement | application | interview
+  TextColumn get kind => text()();
+
+  /// The role profile, application or round it went into; '' if none.
+  TextColumn get refId => text().withDefault(const Constant(''))();
+  TextColumn get employer => text().withDefault(const Constant(''))();
+  TextColumn get role => text().withDefault(const Constant(''))();
+
+  /// The criterion it answered, in the person specification's words.
+  TextColumn get criterion => text().withDefault(const Constant(''))();
+  TextColumn get at => text()();
 }
 
 /// Shared with Vidya (see brahma_core's bridges.dart): Udyoga writes the
@@ -472,6 +621,146 @@ class BridgeStudyPlans extends Table with SyncedRow, StudyPlanColumns {}
 
 @DataClassName('StudyProgressRow')
 class BridgeStudyProgress extends Table with SyncedRow, StudyProgressColumns {}
+
+/// Shared by Sachiva (see brahma_core's bridges.dart): its work log, one row
+/// ([WorkLog.rowId]). Sachiva writes it; Udyoga only reads it.
+@DataClassName('WorkLogRow')
+class BridgeWorkLog extends Table with SyncedRow, WorkLogColumns {}
+
+/// The app-relevant files of the candidate's career file folder, as the
+/// device that reads the folder last saw them, so devices without the
+/// folder apply the same settings, recipes and Vidya plans. Only an
+/// allow-list travels (see domain/career_file_sync.dart), inside the
+/// end-to-end-encrypted sync like every other row. The id is the path.
+@DataClassName('CareerFileDoc')
+class CareerFileDocs extends Table with SyncedRow {
+  /// Relative to the career folder, with forward slashes:
+  /// `settings/udyoga.json`, `settings/vidya-….json`, `recipes/….json`.
+  TextColumn get path => text()();
+
+  /// settings | vidya-plan | recipe
+  TextColumn get kind => text()();
+
+  /// SHA-256 of [content] as UTF-8, hex.
+  TextColumn get sha256 => text()();
+
+  /// The file's text; '' once removed from the folder (the row is then
+  /// tombstoned).
+  TextColumn get content => text().withDefault(const Constant(''))();
+
+  /// When this version was read (UTC, ISO 8601).
+  TextColumn get updated => text()();
+
+  /// The device that read it: its name, for "from device …".
+  TextColumn get device => text().withDefault(const Constant(''))();
+}
+
+/// A saved role search (role search plan U3): the role, the family titles
+/// shown with which are switched on, NOT words, employers to leave out and
+/// places. The routine refresh runs every saved search; the Jobs page shows
+/// how many jobs on the list are new since the person last looked.
+@DataClassName('SavedSearchRow')
+class CareerSavedSearches extends Table with SyncedRow {
+  /// What the person calls it; the role until renamed.
+  TextColumn get name => text()();
+
+  /// The role as typed.
+  TextColumn get role => text()();
+
+  /// Family titles as JSON: each FamilyTitle plus "on" (switched on).
+  TextColumn get titles => text().withDefault(const Constant('[]'))();
+
+  /// Search the typed title only (family expansion off).
+  BoolColumn get exactOnly => boolean().withDefault(const Constant(false))();
+
+  /// Tasks and tools searched as well, JSON list of text.
+  TextColumn get skills => text().withDefault(const Constant('[]'))();
+
+  /// Words that rule a job out, JSON list of text.
+  TextColumn get notWords => text().withDefault(const Constant('[]'))();
+
+  /// Employers and agencies left out, JSON list of text.
+  TextColumn get notEmployers => text().withDefault(const Constant('[]'))();
+
+  /// HomeArea list as JSON; empty: the profile's home areas.
+  TextColumn get places => text().withDefault(const Constant('[]'))();
+
+  /// profile (made from a profile keyword or target role, untouched since)
+  /// | user (saved or edited by the person).
+  TextColumn get origin => text().withDefault(const Constant('user'))();
+  TextColumn get created => text()();
+  TextColumn get updated => text()();
+
+  /// When the person last opened it; null: never.
+  TextColumn get lastLooked => text().nullable()();
+
+  /// Ids of the listed jobs it matched when last looked at, JSON list, so
+  /// the rest count as new.
+  TextColumn get seen => text().withDefault(const Constant('[]'))();
+
+  /// Only jobs a new entrant could be sponsored for: pay at the new-entrant
+  /// floor or more, in a code still open (schema 18).
+  BoolColumn get newEntrant => boolean().withDefault(const Constant(false))();
+}
+
+/// A role insight ("Approach this role", role search plan U4): one row per
+/// role, its id taken from the role's title, so asking again on any device
+/// replaces the same row instead of adding a second.
+@DataClassName('RoleInsightRow')
+class CareerRoleInsights extends Table with SyncedRow {
+  /// The role as typed.
+  TextColumn get role => text()();
+
+  /// The whole insight as JSON (lib/domain/role_insight.dart): every
+  /// section with its source and date, AI-written parts marked.
+  TextColumn get content => text()();
+  TextColumn get created => text()();
+  TextColumn get updated => text()();
+}
+
+/// A care location registered with CQC, from CQC's monthly "HSCA Active
+/// Locations" file (Open Government Licence). Kept on this device only and
+/// never synced: any device can download the public file again. The
+/// registered manager and nominated individual columns of the file are
+/// personal data and are never stored.
+@DataClassName('CqcLocation')
+class CqcLocations extends Table {
+  TextColumn get locationId => text()();
+  TextColumn get providerId => text()();
+  TextColumn get providerName => text()();
+  TextColumn get locationName => text()();
+  TextColumn get town => text().withDefault(const Constant(''))();
+  TextColumn get postcode => text().withDefault(const Constant(''))();
+  TextColumn get localAuthority => text().withDefault(const Constant(''))();
+  TextColumn get providerLocalAuthority => text().withDefault(const Constant(''))();
+
+  /// The regulated activities marked Y, "|"-joined, without the "Regulated
+  /// activity - " prefix ("Personal care|Nursing care"), plus "Care home
+  /// with nursing" for a nursing home (cqcNursingHome).
+  TextColumn get activities => text().withDefault(const Constant(''))();
+
+  /// The latest overall rating ("Good"), or '' when not yet rated.
+  TextColumn get rating => text().withDefault(const Constant(''))();
+  BoolColumn get dormant => boolean().withDefault(const Constant(false))();
+  BoolColumn get careHome => boolean().withDefault(const Constant(false))();
+  TextColumn get companiesHouse => text().withDefault(const Constant(''))();
+
+  /// The location's public website and phone (schema 18). Never a person's
+  /// name: the registered manager and nominated individual are not read.
+  TextColumn get website => text().withDefault(const Constant(''))();
+  TextColumn get phone => text().withDefault(const Constant(''))();
+
+  /// Where the location is, when the file gives it (schema 18).
+  RealColumn get latitude => real().nullable()();
+  RealColumn get longitude => real().nullable()();
+
+  /// The names reduced for matching (domain/cqc.dart cqcKey).
+  TextColumn get providerKey => text()();
+  TextColumn get locationKey => text()();
+
+  @override
+  Set<Column> get primaryKey => {locationId};
+}
 
 @DataClassName('Pref')
 class Prefs extends Table with SyncedRow, PrefColumns {}
@@ -484,3 +773,119 @@ class SyncCursors extends Table with SyncCursorColumns {}
 
 @DataClassName('LocalSetting')
 class LocalSettings extends Table with LocalSettingColumns {}
+
+/// A switch into a sponsored care job from inside the UK (sponsorship plan
+/// S3): the care job the person works in for three months before that
+/// employer can issue a certificate of sponsorship. The dates and checks
+/// are worked out from these facts and the shipped rules, never stored.
+@DataClassName('SwitchPathRow')
+class CareerSwitchPaths extends Table with SyncedRow {
+  TextColumn get employer => text()();
+  TextColumn get jobTitle => text().withDefault(const Constant(''))();
+
+  /// The occupation code the employer would sponsor: 6135 or 6136.
+  TextColumn get soc => text().withDefault(const Constant('6135'))();
+
+  /// The day the job started (yyyy-MM-dd); null while it is only planned.
+  TextColumn get started => text().nullable()();
+
+  /// Hours a week the contract guarantees.
+  RealColumn get weeklyHours => real().nullable()();
+
+  /// Pounds an hour, before tax.
+  RealColumn get hourlyRate => real().nullable()();
+
+  /// guaranteed | zero (zero-hours) | bank | '' (not known yet).
+  TextColumn get contract => text().withDefault(const Constant(''))();
+
+  /// Checklist items done, as JSON {item id: yyyy-MM-dd}.
+  TextColumn get checklist => text().withDefault(const Constant('{}'))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  TextColumn get created => text()();
+  TextColumn get updated => text()();
+}
+
+/// Postcodes looked up on postcodes.io (sponsorship plan S4), kept so each
+/// is asked once. Device only, not synced. A postcode the service did not
+/// know is kept with no position, so it is not asked again.
+@DataClassName('PostcodePoint')
+class PostcodePoints extends Table {
+  /// Upper case, one space before the last three characters.
+  TextColumn get postcode => text()();
+  RealColumn get latitude => real().nullable()();
+  RealColumn get longitude => real().nullable()();
+
+  /// The local authority ("admin_district"), or ''.
+  TextColumn get district => text().withDefault(const Constant(''))();
+
+  /// The local authority's code ("codes.admin_district"); null for a row
+  /// asked before schema 19.
+  TextColumn get districtCode => text().nullable()();
+
+  /// The census small area for the area profile (schema 19): the 2021 MSOA
+  /// in England and Wales, the 2022 data zone in Scotland, the Super Data
+  /// Zone in Northern Ireland. '' when postcodes.io gives none; null for a
+  /// row asked before schema 19, which is asked again when the card needs it.
+  TextColumn get censusArea => text().nullable()();
+
+  /// When it was asked (yyyy-MM-dd).
+  TextColumn get fetched => text()();
+
+  @override
+  Set<Column> get primaryKey => {postcode};
+}
+
+/// What the person has learned about an employer's stance on sponsoring a
+/// switch (sponsorship plan S4): shown on every advert from that employer.
+@DataClassName('EmployerStanceRow')
+class CareerEmployerStances extends Table with SyncedRow {
+  TextColumn get employer => text()();
+
+  /// The name reduced for matching (domain/sponsors.dart sponsorKey).
+  TextColumn get employerKey => text()();
+
+  /// supports | refuses | unknown
+  TextColumn get stance => text().withDefault(const Constant('unknown'))();
+
+  /// The day it was learned (yyyy-MM-dd).
+  TextColumn get day => text()();
+
+  /// Where it came from ("email from HR", a link).
+  TextColumn get source => text().withDefault(const Constant(''))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  TextColumn get created => text()();
+  TextColumn get updated => text()();
+}
+
+/// A care job advert seen on social media (sponsorship plan S5), kept with
+/// its check as evidence. Only the advert itself is kept: no poster's
+/// profile, no commenters, no other people's messages.
+@DataClassName('SocialLeadRow')
+class CareerSocialLeads extends Table with SyncedRow {
+  /// facebook | instagram | tiktok | telegram | whatsapp | linkedin | other
+  TextColumn get platform => text().withDefault(const Constant('other'))();
+  TextColumn get url => text().withDefault(const Constant(''))();
+
+  /// The advert's text as shown or read from the screenshot.
+  TextColumn get advertText => text().withDefault(const Constant(''))();
+
+  /// The screenshot's file name in the app's evidence folder, on the device
+  /// that saved it; '' when there is none.
+  TextColumn get imageFile => text().withDefault(const Constant(''))();
+
+  /// A hash of the normalised text, so a reposted advert is one lead.
+  TextColumn get textHash => text().withDefault(const Constant(''))();
+  TextColumn get employer => text().withDefault(const Constant(''))();
+
+  /// The verdict band's id (domain/social_advert.dart) when last checked.
+  TextColumn get verdict => text().withDefault(const Constant(''))();
+
+  /// The check's signals as JSON, with the day it ran.
+  TextColumn get evidence => text().withDefault(const Constant(''))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+
+  /// new | checking | contacted | applied | dismissed | reported
+  TextColumn get status => text().withDefault(const Constant('new'))();
+  TextColumn get created => text()();
+  TextColumn get updated => text()();
+}

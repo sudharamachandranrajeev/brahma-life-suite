@@ -8,14 +8,21 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/countries.dart';
 import '../domain/insights.dart';
+import '../domain/expiry.dart';
 import '../domain/json.dart';
 import '../domain/listing_check.dart';
+import '../domain/matching.dart';
 import '../domain/n8n.dart';
 import '../domain/pipeline.dart';
 import '../domain/resume.dart';
+import '../domain/vidya_link.dart';
 import 'applications_page.dart';
+import 'area_profile_card.dart';
 import 'common.dart';
 import 'contacts_page.dart';
+import 'eligibility_view.dart';
+import 'sponsor_route_view.dart';
+import 'care_finder_page.dart' show JobStanceLine;
 import 'employer_cards.dart';
 import 'interview_page.dart';
 import 'jobs_page.dart';
@@ -23,6 +30,7 @@ import 'kit/kit.dart';
 import 'look.dart';
 import 'resume_page.dart';
 import 'site_page.dart';
+import 'vidya_practice_ui.dart' show JobReadinessCard;
 
 const _verdicts = {
   'strong': ('Strong fit', Status.good),
@@ -37,6 +45,29 @@ const _severity = {
   'major': ('Major gap', Status.serious),
   'minor': ('Minor gap', Status.warning),
 };
+
+/// Notes that the job page was opened, once a day, for the archive's
+/// "viewed only" (domain/expiry.dart).
+class _NoteView extends ConsumerStatefulWidget {
+  const _NoteView(this.id, {required this.child});
+  final String id;
+  final Widget child;
+
+  @override
+  ConsumerState<_NoteView> createState() => _NoteViewState();
+}
+
+class _NoteViewState extends ConsumerState<_NoteView> {
+  @override
+  void initState() {
+    super.initState();
+    // Not a visible change, so no screens are rebuilt for it.
+    ref.read(sessionProvider).book.noteViewed(widget.id, today: today()).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 class JobPage extends ConsumerWidget {
   const JobPage(this.id, {super.key, this.heroTag});
@@ -77,12 +108,22 @@ class JobPage extends ConsumerWidget {
         PopupMenuButton<String>(
           onSelected: (v) => switch (v) {
             'notes' => _editNotes(context, ref, j),
+            'archive' => ref.mutate((s) => s.book.archiveJob(id, today: today())),
+            'duplicate' => ref.mutate(
+              (s) => s.book.archiveJob(id, today: today(), why: ExpiredWhy.duplicate),
+            ),
+            'restore' => ref.mutate((s) => s.book.restoreJob(id, today: today())),
             'delete' => _delete(context, ref, j),
             _ => null,
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'notes', child: Text('Notes')),
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'notes', child: Text('Notes')),
+            if (j.expired == null) ...const [
+              PopupMenuItem(value: 'archive', child: Text('Move to archive')),
+              PopupMenuItem(value: 'duplicate', child: Text('Archive as a duplicate')),
+            ] else
+              const PopupMenuItem(value: 'restore', child: Text('Restore from archive')),
+            const PopupMenuItem(value: 'delete', child: Text('Delete')),
           ],
         ),
       ],
@@ -106,7 +147,27 @@ class JobPage extends ConsumerWidget {
               ),
       ),
       children: [
-        _Header(j, fit: fit, heroTag: heroTag),
+        _NoteView(
+          id,
+          child: _Header(j, fit: fit, heroTag: heroTag),
+        ),
+        if (j.expired != null)
+          SectionCard(
+            key: const Key('job-archived'),
+            title: 'In the archive',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusLabel(Status.info, ArchivedJob(j, application).feedback),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => ref.mutate((s) => s.book.restoreJob(id, today: today())),
+                  icon: const Icon(Icons.unarchive_outlined),
+                  label: const Text('Restore'),
+                ),
+              ],
+            ),
+          ),
         if (checkListing(j, today: today()) case final check when !check.clear)
           SectionCard(
             title: check.problems.isEmpty ? 'Check before applying' : 'This job has closed',
@@ -120,6 +181,9 @@ class JobPage extends ConsumerWidget {
               ],
             ),
           ),
+        EligibilityCard(j),
+        SponsorRouteCard(j),
+        JobStanceLine(j),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -142,9 +206,29 @@ class JobPage extends ConsumerWidget {
                 icon: const Icon(Icons.undo),
                 label: const Text('Restore'),
               ),
+            if (j.status == 'saved' || application != null)
+              OutlinedButton.icon(
+                key: const Key('job-prepare'),
+                onPressed: () async {
+                  await ref.mutate(
+                    (s) => s.book.sendJobToVidya(j, now: DateTime.now().toUtc().toIso8601String()),
+                  );
+                  if (!context.mounted) return;
+                  showMessage(
+                    context,
+                    ref.read(syncProvider).phase == SyncPhase.signedOut
+                        ? 'Kept for Vidya. It goes there once both apps sync with your account.'
+                        : 'Sent to Vidya. It offers a journey for this job, from deciding to apply to your '
+                              'first months, the next time it opens.',
+                  );
+                },
+                icon: const Icon(Icons.route_outlined),
+                label: const Text('Prepare this job'),
+              ),
           ],
         ),
         const SizedBox(height: 16),
+        JobReadinessCard(id),
         if (j.notes.isNotEmpty) SectionCard(title: 'Notes', child: SelectableText(j.notes)),
         SectionCard(
           title: 'Fit assessment',
@@ -164,8 +248,11 @@ class JobPage extends ConsumerWidget {
                 )
               : FitView(fit),
         ),
+        if (ref.watch(profileProvider).value case final p? when fit == null && j.fitBy == 'local')
+          SectionCard(title: 'Why ${j.fit ?? 0}%', child: QuickMatchView(fitOf(j, p))),
         PayChangeCard(j),
         EmployerCard(j),
+        AreaProfileCard(j),
         SectionCard(
           title: 'Tailored CV',
           hint: 'job.tailor',
@@ -438,10 +525,54 @@ class _Header extends StatelessWidget {
                   icon: Icons.event_outlined,
                 ),
               StatusPill('Found ${niceDate(j.found)} via ${sourceName(j.source)}'),
+              if (SourceCredit.needed(j.source)) SourceCredit(j.source),
+              SponsorBadge(j.company, country: j.country),
+              EmployerChecksPills(j),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The offline match's factors, one line each.
+class QuickMatchView extends StatelessWidget {
+  const QuickMatchView(this.result, {super.key});
+  final FitResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final f in result.factors)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 92,
+                  child: Text(f.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                SizedBox(
+                  width: 44,
+                  child: Text(f.known ? '${(f.score! * 100).round()}%' : '–', style: TextStyle(color: muted)),
+                ),
+                Expanded(
+                  child: Text(f.why, style: TextStyle(color: muted)),
+                ),
+              ],
+            ),
+          ),
+        Text(
+          'A quick offline match. Unknown parts are left out; an eligibility blocker caps the score at '
+          '$blockedCap%. Assess it with the AI for a full judgement.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+        ),
+      ],
     );
   }
 }

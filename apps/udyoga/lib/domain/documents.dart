@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -18,38 +19,63 @@ const _skipDirs = {'.git', 'node_modules', 'build', '.dart_tool', '__pycache__',
 
 /// A file found in one of the candidate's folders, read and hashed.
 class FoundDocument {
-  const FoundDocument({required this.path, required this.name, required this.bytes, required this.hash});
+  const FoundDocument({
+    required this.path,
+    required this.name,
+    required this.bytes,
+    required this.hash,
+    this.extracted,
+  });
   final String path, name;
+
+  /// The file's content; empty for a file [scanFolders] was told it knows
+  /// (only its hash is kept).
   final Uint8List bytes;
 
-  /// SHA-256 of [bytes], hex: the same file anywhere is the same document.
+  /// SHA-256 of the file, hex: the same file anywhere is the same document.
   final String hash;
 
-  String get extension => name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  /// The [text] when [scanFolders] already worked it out; null to work it
+  /// out on demand.
+  final String? extracted;
+
+  String get extension => _extensionOf(name);
   bool get isPdf => extension == 'pdf';
 
   /// The text, for Word, text and Markdown files; '' for PDFs (the AI reads
   /// those whole) and for files that will not open.
-  String get text {
-    try {
-      return switch (extension) {
-        'docx' => docxText(bytes),
-        'txt' || 'md' => utf8.decode(bytes, allowMalformed: true),
-        _ => '',
-      };
-    } on FormatException {
-      return '';
-    }
+  String get text => extracted ?? _textOf(extension, bytes);
+}
+
+String _extensionOf(String name) => name.contains('.') ? name.split('.').last.toLowerCase() : '';
+
+String _textOf(String extension, Uint8List bytes) {
+  try {
+    return switch (extension) {
+      'docx' => docxText(bytes),
+      'txt' || 'md' => utf8.decode(bytes, allowMalformed: true),
+      _ => '',
+    };
+  } on FormatException {
+    return '';
   }
 }
 
 String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
 
+/// [scanFolders] on a background isolate, so reading, hashing and
+/// extracting the files does not hold up the screens.
+Future<List<FoundDocument>> scanFoldersInBackground(List<String> folders, {Set<String> known = const {}}) =>
+    Isolate.run(() => scanFolders(folders, known: known));
+
 /// Every readable document under [folders], each file once even when folders
 /// overlap. Hidden files and folders and [_skipDirs] are left out; folders
 /// that are missing or cannot be read are skipped silently (a USB drive that
 /// is not plugged in is normal).
-Future<List<FoundDocument>> scanFolders(List<String> folders) async {
+///
+/// A file whose hash is in [known] comes back with its hash only (no bytes,
+/// no text); the others come with their bytes and text worked out.
+Future<List<FoundDocument>> scanFolders(List<String> folders, {Set<String> known = const {}}) async {
   final seen = <String>{};
   final found = <FoundDocument>[];
   for (final folder in folders) {
@@ -64,7 +90,17 @@ Future<List<FoundDocument>> scanFolders(List<String> folders) async {
         final path = f.absolute.path;
         if (!seen.add(path)) continue;
         final bytes = await f.readAsBytes();
-        found.add(FoundDocument(path: path, name: name, bytes: bytes, hash: hashOf(bytes)));
+        final hash = hashOf(bytes);
+        final isKnown = known.contains(hash);
+        found.add(
+          FoundDocument(
+            path: path,
+            name: name,
+            bytes: isKnown ? Uint8List(0) : bytes,
+            hash: hash,
+            extracted: isKnown ? '' : _textOf(_extensionOf(name), bytes),
+          ),
+        );
       } on FileSystemException {
         continue;
       }

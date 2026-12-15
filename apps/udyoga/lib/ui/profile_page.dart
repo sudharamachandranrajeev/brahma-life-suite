@@ -11,9 +11,11 @@ import '../domain/advisor.dart';
 import '../domain/countries.dart';
 import '../domain/profile.dart';
 import '../domain/resume.dart';
+import '../domain/world.dart';
 import 'common.dart';
 import 'kit/kit.dart';
 import 'resume_page.dart';
+import 'rights_card.dart';
 
 /// The most CV versions read together.
 const _maxCvs = 8;
@@ -82,9 +84,10 @@ class ProfilePage extends ConsumerWidget {
                         ),
                         if (!p.isEmpty)
                           OutlinedButton.icon(
-                            onPressed: () => _baseCv(context, ref, p),
+                            key: const Key('profile-general-cv'),
+                            onPressed: () => _generalCv(context, ref, p),
                             icon: const Icon(Icons.description_outlined),
-                            label: const Text('CV from profile'),
+                            label: const Text('General CV'),
                           ),
                       ],
                     ),
@@ -110,6 +113,8 @@ class ProfilePage extends ConsumerWidget {
                           [p.email, p.phone].where((s) => s.isNotEmpty).join(' · '),
                           p.linkedin,
                           if (p.summary.isNotEmpty) '\n${p.summary}',
+                          if (p.narrative.isNotEmpty)
+                            '\nCareer narrative (opens your general CV):\n${p.narrative}',
                         ].where((s) => s.isNotEmpty).join('\n'),
                 ),
               ),
@@ -122,17 +127,21 @@ class ProfilePage extends ConsumerWidget {
                 child: Text(
                   [
                     'Roles: ${p.targets.roles.join(', ').ifEmpty('not set')}',
-                    'Search terms: ${p.searchTerms.join(', ').ifEmpty('not set')}',
+                    'Search terms: ${p.searchTerms.join(', ').ifEmpty('not set')}'
+                        '${p.searchTerms.isEmpty ? '' : ' (each new one becomes a saved search on the Jobs page, exact title only)'}',
                     'Countries: ${p.searchCountries.map(Country.nameOf).join(', ').ifEmpty('not set')}',
-                    if (p.targets.locations.isNotEmpty) 'Places: ${p.targets.locations.join(', ')}',
+                    if (p.targets.homeAreas.isNotEmpty)
+                      'Home areas: ${p.targets.homeAreas.map((a) => [a.place, if (a.radiusMiles != null) '${a.radiusMiles} miles', if (a.commuteTowns.isNotEmpty) 'commute ${a.commuteTowns.join(', ')}'].join(', ')).join('; ')}',
                     if (p.targets.workModes.isNotEmpty)
                       'Work: ${p.targets.workModes.map((m) => _workModes[m] ?? m).join(', ')}',
                     if (p.targets.salaryMin != null)
                       'Minimum pay: ${p.targets.salaryCurrency} ${p.targets.salaryMin} a year'.trim(),
+                    if (p.targets.exclusions.isNotEmpty) 'Never show: ${p.targets.exclusions.join(', ')}',
                     if (p.targets.notes.isNotEmpty) p.targets.notes,
                   ].join('\n'),
                 ),
               ),
+              RightsCard(p),
               SectionCard(
                 title: 'Experience',
                 trailing: TextButton(
@@ -355,9 +364,52 @@ class ProfilePage extends ConsumerWidget {
     return [...a, ...b.where((s) => seen.add(s.toLowerCase()))];
   }
 
-  Future<void> _baseCv(BuildContext context, WidgetRef ref, CandidateProfile p) async {
+  /// The general CV: for no job in particular, with the career narrative
+  /// first and an optional right-to-work line the person picks.
+  Future<void> _generalCv(BuildContext context, WidgetRef ref, CandidateProfile p) async {
+    var choice = 'none';
+    final own = TextEditingController();
+    final ok = await showFormDialog(
+      context,
+      title: 'General CV',
+      width: 520,
+      fields: (setState) => [
+        Text(
+          p.narrative.isEmpty
+              ? 'Made from your profile, for no job in particular, with skills that carry across roles first. '
+                    'Add a career narrative under About you to open it in your own words.'
+              : 'Made from your profile, for no job in particular. Your career narrative opens it, and skills '
+                    'that carry across roles come first.',
+        ),
+        const SizedBox(height: 8),
+        Choice<String>(
+          label: 'Right to work',
+          value: choice,
+          options: const {
+            'none': 'Leave it out',
+            'request': 'Details available on request',
+            'own': 'Write my own line',
+          },
+          onChanged: (v) => setState(() => choice = v),
+        ),
+        if (choice == 'own') Field(own, 'Your line', hint: 'For example: Full right to work in the UK.'),
+        const Text('No photo and no date of birth: UK employers do not ask for them.'),
+      ],
+      action: 'Make CV',
+      onSave: () async => null,
+    );
+    if (!ok || !context.mounted) return;
+    final line = switch (choice) {
+      'request' => rightToWorkOnRequest,
+      'own' => own.text.trim(),
+      _ => '',
+    };
     final id = await ref.mutate(
-      (s) => s.book.saveResume(name: 'CV from profile', doc: ResumeDoc.fromProfile(p), today: today()),
+      (s) => s.book.saveResume(
+        name: 'General CV',
+        doc: ResumeDoc.general(p, rightToWork: line),
+        today: today(),
+      ),
     );
     if (context.mounted) await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ResumePage(id)));
   }
@@ -374,6 +426,7 @@ class ProfilePage extends ConsumerWidget {
     final linkedin = TextEditingController(text: p.linkedin);
     final website = TextEditingController(text: p.website);
     final summary = TextEditingController(text: p.summary);
+    final narrative = TextEditingController(text: p.narrative);
     var country = p.country;
     return showFormDialog(
       context,
@@ -397,6 +450,14 @@ class ProfilePage extends ConsumerWidget {
         Field(linkedin, 'LinkedIn'),
         Field(website, 'Website'),
         Field(summary, 'Personal statement', lines: 5),
+        Field(
+          narrative,
+          'Career narrative (optional)',
+          lines: 5,
+          hint:
+              'Your story in your own words: where you have been, what carries across, where you are going. '
+              'It opens your general CV.',
+        ),
       ],
       onSave: () async {
         await ref.mutate(
@@ -418,6 +479,9 @@ class ProfilePage extends ConsumerWidget {
             }),
           ),
         );
+        if (narrative.text.trim() != p.narrative) {
+          await ref.mutate((s) => s.book.saveNarrative(narrative.text));
+        }
         return null;
       },
     );
@@ -427,10 +491,11 @@ class ProfilePage extends ConsumerWidget {
     final t = p.targets;
     final roles = TextEditingController(text: t.roles.join('\n'));
     final keywords = TextEditingController(text: t.keywords.join('\n'));
-    final locations = TextEditingController(text: t.locations.join(', '));
+    final areas = TextEditingController(text: t.homeAreas.map((a) => a.line).join('\n'));
     final salary = TextEditingController(text: t.salaryMin?.toString() ?? '');
     final currency = TextEditingController(text: t.salaryCurrency);
     final notes = TextEditingController(text: t.notes);
+    final exclusions = TextEditingController(text: t.exclusions.join('\n'));
     final picked = [
       ...t.countries.isEmpty && p.country.isNotEmpty ? [p.country] : t.countries,
     ];
@@ -458,13 +523,24 @@ class ProfilePage extends ConsumerWidget {
                 selected: picked.contains(c.code),
                 onSelected: (v) => setState(() => v ? picked.add(c.code) : picked.remove(c.code)),
               ),
+            // Countries added from Explore that have no job sites listed here.
+            for (final code in [...picked])
+              if (!countries.any((c) => c.code == code))
+                FilterChip(
+                  label: Text(worldCountry(code)?.name ?? code),
+                  selected: true,
+                  onSelected: (_) => setState(() => picked.remove(code)),
+                ),
           ],
         ),
         const SizedBox(height: 12),
         Field(
-          locations,
-          'Towns or regions',
-          helper: 'In your home country; comma-separated. Empty: anywhere.',
+          areas,
+          'Home areas',
+          lines: 3,
+          helper:
+              'One per line: town | miles around it | towns you could commute to, such as '
+              '"Exampleton | 20 | Sampleby, Testford". Each area is searched on its own. Empty: anywhere.',
         ),
         const Subhead('Work'),
         Wrap(
@@ -487,8 +563,17 @@ class ProfilePage extends ConsumerWidget {
           lines: 3,
           hint: 'Right to work, notice period, hours, relocation, driving licence',
         ),
+        Field(
+          exclusions,
+          'Never show jobs that say',
+          lines: 3,
+          helper:
+              'One per line: a word or phrase in the title or employer (whole words), such as "night shift" '
+              'or an agency name. Those jobs are hidden and scored 0.',
+        ),
       ],
       onSave: () async {
+        final parsedAreas = [for (final l in areas.text.split('\n')) ?HomeArea.parse(l)];
         await ref.mutate(
           (s) => s.book.saveProfile(
             p.copyWith(
@@ -496,7 +581,9 @@ class ProfilePage extends ConsumerWidget {
                 roles: linesIn(roles),
                 keywords: linesIn(keywords),
                 countries: picked,
-                locations: linesIn(locations),
+                locations: [for (final a in parsedAreas) a.place],
+                areas: parsedAreas,
+                radiusMiles: t.radiusMiles,
                 workModes: [
                   for (final m in _workModes.keys)
                     if (modes.contains(m)) m,
@@ -504,6 +591,7 @@ class ProfilePage extends ConsumerWidget {
                 salaryMin: intIn(salary),
                 salaryCurrency: currency.text.trim().toUpperCase(),
                 notes: notes.text.trim(),
+                exclusions: linesIn(exclusions),
               ),
             ),
           ),

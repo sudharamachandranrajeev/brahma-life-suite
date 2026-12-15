@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show Bidi;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../domain/ai.dart';
@@ -71,6 +74,36 @@ Future<bool> saveBytes(BuildContext context, String fileName, Uint8List bytes, {
   } catch (e) {
     if (context.mounted) showError(context, e);
     return false;
+  }
+}
+
+/// Whether [shareBytes] opens a share sheet here (Android) rather than
+/// saving.
+bool get canShareFiles => Platform.isAndroid;
+
+/// Shares [bytes] as [fileName] through Android's share sheet: the file is
+/// written to the cache's outgoing folder (emptied each time) and
+/// MainActivity hands it on. Elsewhere it saves where the user chooses.
+Future<void> shareBytes(
+  BuildContext context,
+  String fileName,
+  Uint8List bytes, {
+  required String mime,
+}) async {
+  if (!canShareFiles) {
+    await saveBytes(context, fileName, bytes, mime: mime);
+    return;
+  }
+  try {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/outgoing');
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
+    final file = File('${dir.path}/$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    await const MethodChannel('dev.brahma.udyoga/share')
+        .invokeMethod<bool>('shareFile', {'path': file.path, 'mime': mime});
+  } catch (e) {
+    if (context.mounted) showError(context, e);
   }
 }
 

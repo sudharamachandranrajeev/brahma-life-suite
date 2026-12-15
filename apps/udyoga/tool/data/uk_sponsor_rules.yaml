@@ -1,0 +1,308 @@
+# UK sponsorship rules per SOC 2020 code, for people already in the UK who
+# need their own Skilled Worker or Health and Care permission. Public rules
+# only: the Immigration Rules, Home Office sponsor guidance and GOV.UK pages.
+#
+# Regenerate the app's asset after editing this file:
+#
+#   dart run tool/gen_sponsor_rules.dart
+#
+# which writes assets/rules/uk_sponsor_rules.json. Every rule carries the
+# day it was checked and the page it was checked on; the app says "rules
+# checked on <date>" and warns once that is more than review_after_days ago.
+#
+# Dates are yyyy-MM-dd. Money is GBP. "before" dates are exclusive: a
+# certificate issued before 2026-12-31 means issued by 30 December 2026.
+# This is not legal advice; the app says so wherever it shows these rules.
+
+checked_on: 2026-12-08
+rules_version: "Immigration Rules pages updated 30 November 2026 (after HC 584)"
+review_after_days: 90
+
+# SW 6.1B: an in-country care worker application must be made before this day.
+care_switch_apply_before: 2028-07-22
+care_switch_source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-worker"
+
+# Care workers (6135/6136): at least this much a year of guaranteed basic pay
+# (SW 14.2: no overtime, allowances or hours that are not guaranteed; SW 14.3:
+# only the first 48 hours a week count).
+care_year_floor: 25000
+max_counted_hours: 48
+
+# The hourly minimum, by the day it takes effect. The Skilled Worker going
+# rate for care workers is GBP 12.82 an hour; from 1 April 2027 the National
+# Living Wage (GBP 13.21) is higher, so that is the real floor from then.
+hourly_floors:
+  - from: 2025-07-22
+    amount: 12.82
+    why: "Health and Care going rate for care workers (Appendix Skilled Occupations, Table 2aa)"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+  - from: 2027-04-01
+    amount: 13.21
+    why: "National Living Wage from 1 April 2027, above the care going rate"
+    source_url: "https://www.gov.uk/government/publications/minimum-wage-rates-for-2027"
+
+# New entrants (SW 12.2): 70% of the going rate, with these floors.
+new_entrant:
+  floor: 33400
+  care_floor: 25000
+  share: 0.7
+  conditions:
+    - "Under 26 on the day you apply"
+    - "Switching from a Student or Graduate visa that ended less than 2 years ago"
+    - "Working towards a recognised UK professional qualification, registration or chartered status for the job"
+    - "A postdoctoral post in a listed code"
+  source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-worker"
+
+# NHS Agenda for Change going rates (Appendix Skilled Occupations, Table 4,
+# England, 37.5 hours a week). Bands 1 and 2 are never sponsorable.
+nhs_bands:
+  checked_on: 2026-12-08
+  source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+  never: ["1", "2"]
+  rates:
+    "3": 24071
+    "4": 26530
+    "5": 29970
+    "6": 37338
+    "7": 46148
+    "8a": 53755
+
+rules:
+  - codes: ["6135"]
+    title: "Care workers and home carers"
+    examples: ["care worker", "care assistant", "support worker (social care)", "home carer"]
+    new_applicants: false
+    in_country_switch: true
+    switch_only: true
+    same_sponsor_months: 3
+    apply_before: 2028-07-22
+    cqc_required: true
+    year_floor: 25000
+    hour_floor: 12.82
+    list: "Immigration Salary List (until 22 Jul 2028)"
+    conditions:
+      - "Only as a switch from inside the UK: no new visas from abroad"
+      - "Work at least 3 months for the same sponsor in a care worker role before it issues the certificate"
+      - "Apply before 22 Jul 2028 (and before your current permission ends)"
+      - "In England the sponsor must be registered with CQC and carrying on a regulated activity"
+      - "At least GBP 25,000 a year and the hourly floor, on guaranteed hours"
+      - "English at level B2 in all four skills"
+      - "You cannot bring dependants of your own on this route"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Worker, SW 6.1B"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-worker"
+    unconfirmed:
+      - "The Home Office says it will keep the 22 Jul 2028 date under review"
+      - "Settlement proposals (CP 1707, not yet law) would put care workers who switched after May 2025 on a 10-year path"
+
+  - codes: ["6136"]
+    title: "Senior care workers"
+    examples: ["senior care worker", "senior care assistant", "senior support worker"]
+    new_applicants: false
+    in_country_switch: true
+    switch_only: true
+    same_sponsor_months: 3
+    apply_before: 2028-07-22
+    cqc_required: true
+    year_floor: 25000
+    hour_floor: 12.82
+    list: "Immigration Salary List (until 22 Jul 2028)"
+    conditions:
+      - "The same rules as care workers (6135)"
+      - "Work at least 3 months for the same sponsor in a care role before it issues the certificate"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Immigration Salary List"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-immigration-salary-list"
+
+  - codes: ["6131"]
+    title: "Nursing auxiliaries and assistants"
+    examples: ["healthcare assistant", "health care support worker", "nursing assistant"]
+    new_applicants: true
+    in_country_switch: true
+    cos_issued_before: 2026-12-31
+    nurse_setting_required: true
+    year_floor: 25000
+    bands_allowed: ["3", "4"]
+    list: "Immigration Salary List (until 31 Dec 2026)"
+    conditions:
+      - "The certificate of sponsorship must be issued by 30 Dec 2026"
+      - "The setting must also employ registered nurses or other registered healthcare professionals"
+      - "NHS Band 3 or 4; Bands 1 and 2 cannot be sponsored"
+      - "At least GBP 25,000 and the going rate for the band"
+      - "English at level B2"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations, Tables 3a and 4"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+    unconfirmed:
+      - "Whether a certificate issued on or after 31 Dec 2026 can still be used: no rule settles it yet"
+
+  - codes: ["1232"]
+    title: "Residential, day and domiciliary care managers and proprietors"
+    examples: ["care home manager", "registered manager", "domiciliary care manager"]
+    new_applicants: true
+    in_country_switch: true
+    cos_issued_before: 2026-12-31
+    cqc_required: true
+    year_floor: 32000
+    list: "Immigration Salary List (until 31 Dec 2026)"
+    conditions:
+      - "The certificate of sponsorship must be issued by 30 Dec 2026"
+      - "At least GBP 25,000 and the going rate of GBP 32,000"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Immigration Salary List"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-immigration-salary-list"
+    unconfirmed:
+      - "What applies to certificates issued after 31 Dec 2026"
+
+  - codes: ["1231"]
+    title: "Health care practice managers"
+    examples: ["practice manager"]
+    new_applicants: false
+    in_country_switch: false
+    list: "Table 2aa only"
+    conditions:
+      - "Only for people who held Skilled Worker permission before 22 Jul 2025"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["1171"]
+    title: "Health services and public health managers and directors"
+    examples: ["health services manager", "service manager (NHS)"]
+    new_applicants: true
+    in_country_switch: true
+    year_floor: 41600
+    new_entrant_floor: 29100
+    list: "Tables 1 and 2"
+    conditions:
+      - "A graduate-level (RQF 6) job"
+      - "At least GBP 41,600 at a health or care employer (Health and Care visa), or GBP 50,300 elsewhere"
+      - "New entrants: at least GBP 29,100 at a health or care employer"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["3543"]
+    title: "Project support officers"
+    examples: ["project support officer", "project administrator"]
+    new_applicants: false
+    in_country_switch: false
+    list: "Tables 1a and 2aa only"
+    conditions:
+      - "Only for people who held Skilled Worker permission before 22 Jul 2025"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["3549"]
+    title: "Business associate professionals n.e.c. (named jobs only)"
+    examples: ["business support officer", "clinical coder", "clinical trials administrator", "research coordinator"]
+    new_applicants: true
+    in_country_switch: true
+    cos_issued_before: 2026-12-31
+    year_floor: 41700
+    new_entrant_floor: 33400
+    list: "Temporary Shortage List (until 31 Dec 2026)"
+    conditions:
+      - "Only the named jobs: business support officers, business systems analysts, contract administrators, clinical coders, clinical trials administrators, research coordinators"
+      - "The certificate of sponsorship must be issued by 30 Dec 2026"
+      - "At least GBP 41,700 (new entrants GBP 33,400)"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Worker, SW 6.1A"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-worker"
+    unconfirmed:
+      - "The Migration Advisory Committee did not recommend it for 2027"
+
+  - codes: ["4159"]
+    title: "Other administrative occupations n.e.c."
+    examples: ["administrator", "administrative assistant"]
+    new_applicants: false
+    in_country_switch: false
+    list: "Table 1a only"
+    conditions:
+      - "Only for people who held Skilled Worker permission before 22 Jul 2025"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["4131", "4211", "4216"]
+    title: "Records clerks, medical secretaries and receptionists"
+    examples: ["ward clerk", "clerical officer", "medical secretary", "receptionist"]
+    new_applicants: false
+    in_country_switch: false
+    never: true
+    list: "Table 6 (not eligible)"
+    conditions:
+      - "Never eligible for sponsorship"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations, Table 6"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["2440"]
+    title: "Business and financial project management professionals"
+    examples: ["project manager", "clinical trials coordinator"]
+    new_applicants: true
+    in_country_switch: true
+    year_floor: 56500
+    new_entrant_floor: 39500
+    list: "Table 1"
+    conditions:
+      - "A graduate-level (RQF 6) job on the standard Skilled Worker visa"
+      - "At least GBP 56,500 (new entrants GBP 39,500)"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["2461"]
+    title: "Social workers"
+    examples: ["social worker"]
+    new_applicants: true
+    in_country_switch: true
+    year_floor: 25000
+    list: "Table 3"
+    conditions:
+      - "Registration with Social Work England (in England)"
+      - "At least GBP 25,000 and the national pay-scale rate"
+    checked_on: 2026-12-08
+    source_title: "Health and Care Worker visa (GOV.UK)"
+    source_url: "https://www.gov.uk/health-care-worker-visa"
+
+  - codes: ["2231", "2232", "2233", "2234", "2235", "2236", "2237"]
+    title: "Nurses and midwives"
+    examples: ["registered nurse", "midwife"]
+    new_applicants: true
+    in_country_switch: true
+    year_floor: 25000
+    list: "Table 3"
+    conditions:
+      - "NMC registration (up to 8 months below the threshold while getting it)"
+      - "At least GBP 25,000 and the going rate for the band"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Worker, SW 13"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-worker"
+
+  - codes: ["3213"]
+    title: "Medical and dental technicians (includes nursing associates)"
+    examples: ["nursing associate"]
+    new_applicants: false
+    in_country_switch: false
+    list: "Table 3a only"
+    conditions:
+      - "Only for people who held Skilled Worker permission before 22 Jul 2025"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations, Table 3a"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"
+
+  - codes: ["2222"]
+    title: "Occupational therapists"
+    examples: ["occupational therapist"]
+    new_applicants: true
+    in_country_switch: true
+    year_floor: 25000
+    list: "Table 3"
+    conditions:
+      - "HCPC registration"
+      - "At least GBP 25,000 and the going rate for the band"
+    checked_on: 2026-12-08
+    source_title: "Immigration Rules Appendix Skilled Occupations"
+    source_url: "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-skilled-occupations"

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Where the updater's APK may be shared from, so the system's installer
-     gets a content: URI for it. Referenced by the FileProvider in
+<!-- Where the updater's APK, and files the person shares, may be shared
+     from, so the receiving app gets a content: URI. Referenced by the FileProvider in
      AndroidManifest.xml. -->
 <paths>
     <!-- getApplicationSupportDirectory()/updates (lib/main.dart). -->
     <files-path name="updates" path="updates/"/>
+    <!-- getTemporaryDirectory()/outgoing: files the person shares, such as
+         a CV (shareFile in lib/ui/common.dart). -->
+    <cache-path name="outgoing" path="outgoing/"/>
 </paths>

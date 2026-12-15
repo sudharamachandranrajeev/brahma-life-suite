@@ -12,12 +12,14 @@ import '../db/database.dart';
 import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
 import 'common.dart';
+import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
 import 'look.dart';
 import 'offer_checks.dart';
 import 'job_page.dart';
 import 'resume_page.dart';
 import 'site_page.dart';
+import 'vidya_practice_ui.dart' show JobReadinessCard;
 
 const _eventIcons = {
   'applied': Icons.send_outlined,
@@ -97,6 +99,7 @@ class _ApplicationsPageState extends ConsumerState<ApplicationsPage> {
         ],
       ),
       const SizedBox(height: 12),
+      if (open) const SignalSuggestionsCard(),
       AsyncList(
         ref.watch(applicationsProvider),
         builder: (all) {
@@ -619,6 +622,7 @@ class ApplicationPage extends ConsumerWidget {
             ],
           ),
         ),
+        if (a.jobId != null) JobReadinessCard(a.jobId!),
         // Closed applications keep a reminder too: ask for feedback after a
         // rejection, withdraw the others after accepting.
         if (stage.open || a.followUp != null)

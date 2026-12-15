@@ -6,10 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/career_handoff.dart';
 import '../domain/conversations.dart';
 import '../domain/countries.dart';
+import '../domain/fill_drafts.dart';
+import '../domain/helper_drafts.dart';
 import '../domain/humanizer.dart';
 import '../domain/pipeline.dart';
+import '../domain/vidya_drafts.dart';
 import 'accounts_page.dart';
 import 'common.dart';
 import 'kit/kit.dart';
@@ -423,6 +427,7 @@ class SourceBadge extends StatelessWidget {
     icon: switch (mode) {
       'api' => Icons.sync,
       'import' => Icons.download_outlined,
+      'helper' => Icons.move_to_inbox_outlined,
       _ => Icons.edit_note,
     },
   );
@@ -472,6 +477,8 @@ class ThreadView extends ConsumerWidget {
                       ),
                     ),
             ),
+            if (threadScam(row.thread) case final scam when scam.flagged)
+              Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: ScamBanner(scam)),
             Expanded(child: MessageList(conversationId)),
             // The composer stays at the foot of the thread while the messages
             // scroll. On a short screen it scrolls itself rather than
@@ -742,6 +749,16 @@ class MessageBubble extends ConsumerWidget {
       'api' when m.status == 'sent' => 'Sent from Udyoga',
       'api' => 'Synced',
       'import' => 'Imported',
+      'helper' when m.direction == 'out' => switch (m.status) {
+        'queued' => 'In the helper app: check it and press Send there',
+        'waiting' => 'Held by the helper app',
+        'sending' => 'Sending through the helper app…',
+        'sent' => 'Sent through the helper app',
+        'failed' => 'Not sent (helper app)',
+        'cancelled' => 'Cancelled in the helper app',
+        _ => 'From a helper app',
+      },
+      'helper' => 'From a helper app',
       'ai_draft' => 'AI draft',
       _ => 'Logged by you',
     };
@@ -814,6 +831,12 @@ extension on MessageBubble {
 
 // ---- the composer ----
 
+/// Email drafts Vidya's job journey sent over, newest first.
+final vidyaDraftsProvider = FutureProvider<List<VidyaDraft>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.vidyaDrafts();
+});
+
 /// The text box and what can be done with it, by channel. Hand channels
 /// (LinkedIn, phone, Bluesky until it is connected) copy the text and open
 /// the page; the user sends it there and comes back to log it. E-mail with
@@ -841,6 +864,22 @@ class _ComposerState extends ConsumerState<Composer> {
   var sending = false;
 
   @override
+  void initState() {
+    super.initState();
+    // A draft kept for this thread (an employer enquiry, say) waits in the
+    // box for the person to check and send.
+    final id = widget.row.thread.id;
+    ref
+        .read(sessionProvider)
+        .book
+        .keptDraftFor(id)
+        .then((d) {
+          if (mounted && d.isNotEmpty && text.text.isEmpty) setState(() => text.text = d);
+        })
+        .catchError((_) {});
+  }
+
+  @override
   void dispose() {
     text.dispose();
     super.dispose();
@@ -857,9 +896,17 @@ class _ComposerState extends ConsumerState<Composer> {
     final hasAi = ref.watch(advisorProvider).value != null;
     final messages = ref.watch(threadMessagesProvider(thread.id)).value ?? const <ThreadMessage>[];
     final first = !messages.any((m) => m.direction == 'out');
+    final drafts = ref.watch(vidyaDraftsProvider).value ?? const <VidyaDraft>[];
     final opener = howIFoundYou(l);
     final sender = senderFor(thread, ref.watch(channelSendersProvider));
     final target = sender != null ? null : openTarget(thread, l, subject: thread.subject, body: '');
+    // A helper app on this computer that sends LinkedIn messages after the
+    // user checks them there: only with the hand-off on and its status
+    // fresh. Connection notes still go by hand.
+    final folder = ref.watch(handoffFolderProvider);
+    final helper = thread.channel == 'linkedin' && sender == null && folder != null && !invite
+        ? ref.watch(helperStatusProvider).value?.usable('linkedin', DateTime.now())
+        : null;
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -892,6 +939,13 @@ class _ComposerState extends ConsumerState<Composer> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                if (drafts.isNotEmpty)
+                  OutlinedButton.icon(
+                    key: const Key('composer-from-vidya'),
+                    onPressed: () => _fromVidya(drafts),
+                    icon: const Icon(Icons.school_outlined),
+                    label: const Text('From Vidya'),
+                  ),
                 if (hasAi)
                   OutlinedButton.icon(
                     onPressed: () => _draft(first),
@@ -910,8 +964,16 @@ class _ComposerState extends ConsumerState<Composer> {
                     icon: const Icon(Icons.send),
                     label: Text('Send from ${sender.account}'),
                   ),
-                if (target != null)
+                if (helper != null)
                   FilledButton.icon(
+                    key: const Key('composer-send-via-helper'),
+                    onPressed: sending ? null : () => _sendViaHelper(folder!),
+                    icon: const Icon(Icons.outbox_outlined),
+                    label: const Text('Send via LinkedIn helper'),
+                  ),
+                if (target != null && helper == null)
+                  FilledButton.icon(
+                    key: const Key('composer-copy-open'),
                     onPressed: _copyAndOpen,
                     icon: const Icon(Icons.open_in_new),
                     label: Text(thread.channel == 'email' ? 'Copy & open mail' : 'Copy & open'),
@@ -977,6 +1039,56 @@ class _ComposerState extends ConsumerState<Composer> {
       if (mounted) setState(() => sending = false);
     }
   }
+
+  /// Leaves the message for the helper app, which sends it once the user
+  /// checks it there and presses Send. Its answers move the message on.
+  Future<void> _sendViaHelper(String folder) async {
+    final body = text.text.trim();
+    if (body.isEmpty) return showMessage(context, 'Write the message first.');
+    setState(() => sending = true);
+    try {
+      await ref.mutate((s) => s.book.sendViaHelper(folder, thread.id, body, now: DateTime.now()));
+      if (!mounted) return;
+      text.clear();
+      showMessage(context, 'Left for the helper app. Check it there and press Send.');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  /// Puts a draft from Vidya's job journey in the message box, to edit
+  /// and send as any other message. Its subject is shown, not inserted.
+  Future<void> _fromVidya(List<VidyaDraft> drafts) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => ListView(
+      shrinkWrap: true,
+      children: [
+        const ListTile(
+          title: Text('Drafts from Vidya'),
+          subtitle: Text('Picking one puts its text in the message box. Nothing is sent until you send it.'),
+        ),
+        for (final d in drafts)
+          ListTile(
+            key: Key('vidya-draft-${d.id}'),
+            title: Text(d.title.ifEmpty(d.template)),
+            subtitle: Text(
+              [
+                if (d.role.isNotEmpty || d.employer.isNotEmpty)
+                  [d.role, d.employer].where((x) => x.isNotEmpty).join(' at '),
+                if (d.subject.isNotEmpty) 'Subject: ${d.subject}',
+              ].join('\n'),
+            ),
+            onTap: () {
+              Navigator.pop(sheet);
+              setState(() => text.text = d.body);
+            },
+          ),
+      ],
+    ),
+  );
 
   Future<void> _copyAndOpen() async {
     final body = text.text.trim();
@@ -1065,7 +1177,18 @@ class _ComposerState extends ConsumerState<Composer> {
       ),
     );
     if (d == null || !mounted) return;
-    setState(() => text.text = humanize(d.message).text);
+    final draft = humanize(d.message).text;
+    setState(() => text.text = draft);
+    // Kept so a text-box fill in Udyoga's browser can start from it.
+    await ref.mutate(
+      (s) => s.book.keepDraft(
+        kind: first ? 'intro' : 'conversation',
+        ref: first ? l.id : thread.id,
+        to: l.name,
+        text: draft,
+        at: nowLocal(),
+      ),
+    );
   }
 }
 
@@ -1200,11 +1323,17 @@ class PaceNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(paceProvider).value;
-    if (p == null || p.level == PaceLevel.calm) return const SizedBox.shrink();
+    // The helper app's budget is always shown while it sends for the user.
+    if (p == null || (p.level == PaceLevel.calm && !p.fromHelper)) return const SizedBox.shrink();
     return Hint(
+      key: const Key('pace-notice'),
       icon: Icons.speed,
-      color: (p.level == PaceLevel.slowDown ? Status.serious : Status.warning).color,
-      text: '${p.advice} ${p.summary}',
+      color: switch (p.level) {
+        PaceLevel.slowDown => Status.serious,
+        PaceLevel.busy => Status.warning,
+        PaceLevel.calm => Status.info,
+      }.color,
+      text: '${p.advice} ${p.summary}'.trim(),
     );
   }
 }
@@ -1244,6 +1373,62 @@ class OpenerHint extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A helper app's warning that a thread shows the signs of a job scam: how
+/// sure it is, the signs it saw, and how to check before replying.
+class ScamBanner extends StatelessWidget {
+  const ScamBanner(this.scam, {super.key});
+  final HandoffScam scam;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!scam.flagged) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final high = scam.level == 'high';
+    final color = high ? scheme.error : scheme.tertiary;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(Radii.sm),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(high ? Icons.gpp_bad_outlined : Icons.gpp_maybe_outlined, size: 20, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    high ? 'This looks like a job scam' : 'Some signs of a job scam',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final sign in scam.signs)
+                    Text('• $sign', style: const TextStyle(fontSize: 12, height: 1.35)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'How to check: find the company yourself and contact it through its own website. '
+                    'Real employers do not charge fees, ask for bank details or ID before an offer, or ask '
+                    'you to install software or run code to be interviewed. Keep talking where you met '
+                    'until you are sure.',
+                    style: TextStyle(fontSize: 12, height: 1.35),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class Hint extends StatelessWidget {
