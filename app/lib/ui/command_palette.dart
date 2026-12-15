@@ -118,8 +118,13 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           icon: app.icon,
           color: app.color,
           run: () {
+            final messenger = ScaffoldMessenger.of(context);
             Navigator.of(context).pop();
-            launchUrl(app.page, mode: LaunchMode.externalApplication);
+            launchUrl(app.page, mode: LaunchMode.externalApplication).then((ok) {
+              if (!ok) {
+                messenger.showSnackBar(SnackBar(content: Text('Could not open ${app.page}')));
+              }
+            });
           },
         ),
     ];

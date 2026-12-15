@@ -2,13 +2,21 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The brightness [app] asks for: its own setting, else the system's.
-Brightness appBrightness(BuildContext context, WidgetRef ref, SuiteApp app) =>
-    switch (app.themeMode?.call(ref) ?? ThemeMode.system) {
-      ThemeMode.light => Brightness.light,
-      ThemeMode.dark => Brightness.dark,
-      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
-    };
+import '../app/theme_prefs.dart';
+
+/// The brightness [app] asks for: its own setting, else Brahma's Appearance
+/// choice, else the system's.
+Brightness appBrightness(BuildContext context, WidgetRef ref, SuiteApp app) {
+  final own = app.themeMode?.call(ref);
+  final mode = (own == null || own == ThemeMode.system)
+      ? (ref.watch(themeModeProvider).value ?? ThemeMode.system)
+      : own;
+  return switch (mode) {
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+  };
+}
 
 /// One app's screens inside the suite, as if it ran on its own: its name
 /// and hints, its theme, its own navigator (so the pages it opens keep its

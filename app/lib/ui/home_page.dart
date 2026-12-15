@@ -24,6 +24,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   final _started = <String>{};
+  final _focusNode = FocusNode(skipTraversal: true);
 
   @override
   void initState() {
@@ -34,6 +35,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!mounted) return;
       _startEnabled(prefs);
     });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
   }
 
   void _startEnabled(AppPrefs prefs) {
@@ -69,6 +76,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     ref.listen<AsyncValue<AppPrefs>>(appPrefsProvider, (_, next) {
       if (next.hasValue) _startEnabled(next.value!);
     });
+    ref.listen<AsyncValue<AppLockState>>(appLockProvider, (prev, next) {
+      if (prev?.value?.locked == true && next.value?.locked == false && mounted) {
+        _focusNode.requestFocus();
+      }
+    });
     final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
     final allSuite = ref.watch(suiteProvider).apps;
     final apps = prefs.visibleSuiteApps(allSuite);
@@ -80,10 +92,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     final gap = width >= 700 ? 16.0 : 12.0;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true, includeRepeats: false): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true, includeRepeats: false): _openSearch,
       },
       child: Focus(
+        focusNode: _focusNode,
         autofocus: true,
         child: Scaffold(
           body: SafeArea(
