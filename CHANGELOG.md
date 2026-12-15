@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0-beta.7 (2026-12-15)
 
 > [!WARNING]
 > **Update Udyoga on every device that syncs** (computer and phone) to this version. When an older Udyoga builds a career map it keeps only the newest 12 maps in all, so it would delete the maps of other objectives and your pinned maps, and sync those deletes to this device. Udyoga's sync has no way to turn an older version away, so this has to be done by hand.
