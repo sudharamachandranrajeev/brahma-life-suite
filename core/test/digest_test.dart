@@ -44,6 +44,17 @@ void main() {
     const disabled = SentinelDigestPrefs(enabled: false);
     expect(disabled.isDue(now: now), isFalse);
 
+    // Local evening hours must compare local calendar date (not UTC rollover),
+    // and invalid calendar dates like 2026-02-31 must be treated as due.
+    final localEvening = DateTime(2026, 12, 15, 22, 30);
+    const reviewedLocalDay = SentinelDigestPrefs(
+      cadence: SentinelDigestCadence.daily,
+      lastReviewed: '2026-12-15',
+    );
+    expect(reviewedLocalDay.isDue(now: localEvening), isFalse);
+    const invalidDate = SentinelDigestPrefs(lastReviewed: '2026-02-31');
+    expect(invalidDate.isDue(now: localEvening), isTrue);
+
     final roundTripped = SentinelDigestPrefs.fromJson(dailyYesterday.toJson());
     expect(roundTripped.enabled, isTrue);
     expect(roundTripped.cadence, SentinelDigestCadence.daily);

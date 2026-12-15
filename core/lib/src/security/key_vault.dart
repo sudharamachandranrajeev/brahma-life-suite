@@ -116,6 +116,9 @@ class KeyVault {
   /// Valid format for a 256-bit database encryption key (64 hex characters).
   static final validDatabaseKeyRe = RegExp(r'^[0-9a-fA-F]{64}$');
 
+  /// Reads the stored database key without creating one if missing.
+  Future<String?> readDatabaseKey() => store.read(_dbKey);
+
   /// Puts [key] back as the database key after the keychain lost it (see
   /// DatabaseKeyBackup). Refuses when a key is there: that one opens the
   /// database, and replacing it could lock the data out.
@@ -125,6 +128,11 @@ class KeyVault {
     final normalized = key.toLowerCase();
     await store.write(_dbKey, normalized);
     if (await store.read(_dbKey) != normalized) {
+      try {
+        await store.delete(_dbKey);
+      } on Object {
+        // Preserve the primary CryptoException.
+      }
       throw CryptoException('The system keychain did not keep the database key');
     }
   }
@@ -135,9 +143,18 @@ class KeyVault {
     if (!validDatabaseKeyRe.hasMatch(key)) throw CryptoException('Database key format is not valid');
     final previous = await store.read(_dbKey);
     final normalized = key.toLowerCase();
-    if (previous?.toLowerCase() == normalized) return previous;
+    if (previous == normalized) return previous;
     await store.write(_dbKey, normalized);
     if (await store.read(_dbKey) != normalized) {
+      try {
+        if (previous != null) {
+          await store.write(_dbKey, previous);
+        } else {
+          await store.delete(_dbKey);
+        }
+      } on Object {
+        // Preserve the primary CryptoException.
+      }
       throw CryptoException('The system keychain did not keep the restored database key');
     }
     return previous;

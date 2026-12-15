@@ -165,6 +165,10 @@ void main() {
     expect(oldDeviceKey, isNot(sourceKey));
 
     await db.writeAsBytes([9, 9, 9]);
+    // Extra DB encrypted with oldDeviceKey (not in backup) must be removed on key swap
+    // so it cannot lock out Brahma on restart (while still preserved in snapshotDir).
+    final extraOldDb = File('${dataDir.path}${Platform.pathSeparator}extra_old.sqlite');
+    await extraOldDb.writeAsBytes([5, 5, 5]);
     final restored = await restoreEncryptedBackup(
       backupFile: created.file,
       dataDir: dataDir,
@@ -174,22 +178,26 @@ void main() {
     expect(restored.databaseKeyRestored, isTrue);
     expect(await targetVault.databaseKey(create: false), sourceKey);
     expect(await db.readAsBytes(), [1, 2, 3]);
+    expect(extraOldDb.existsSync(), isFalse);
+    final snapExtra = File('${restored.snapshotDir!.path}${Platform.pathSeparator}extra_old.sqlite');
+    expect(await snapExtra.readAsBytes(), [5, 5, 5]);
 
-    // If keychain write fails, DB files must be rolled back to their pre-restore bytes.
+    // If keychain write fails on a fresh/empty dataDir, newly written DB files must be deleted.
+    final emptyDir = await Directory.systemTemp.createTemp('brahma_backup_empty_rollback_');
+    addTearDown(() => emptyDir.delete(recursive: true));
     final brokenSecrets = _MemSecrets();
     final brokenVault = KeyVault(brokenSecrets, brahmaIdentity);
     await brokenVault.databaseKey();
     brokenSecrets.failWrites = true;
-    await db.writeAsBytes([7, 7, 7]);
     await expectLater(
       restoreEncryptedBackup(
         backupFile: created.file,
-        dataDir: dataDir,
+        dataDir: emptyDir,
         passphrase: passphrase,
         keyVault: brokenVault,
       ),
       throwsA(isA<Exception>()),
     );
-    expect(await db.readAsBytes(), [7, 7, 7]);
+    expect(File('${emptyDir.path}${Platform.pathSeparator}brahma.sqlite').existsSync(), isFalse);
   });
 }

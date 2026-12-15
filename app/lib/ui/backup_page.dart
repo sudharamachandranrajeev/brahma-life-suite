@@ -201,6 +201,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       _statusMessage = 'Restoring ${pathBasename(file.path)}…';
     });
     final container = ProviderScope.containerOf(context, listen: false);
+    var closedDatabases = false;
     try {
       final dir = await _dataDir();
       final result = await restoreEncryptedBackup(
@@ -208,7 +209,12 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         dataDir: dir,
         passphrase: pass,
         keyVault: widget.dataDirOverride == null ? container.read(coreSessionProvider).keys : null,
-        beforeWrite: widget.dataDirOverride == null ? () => container.read(suiteProvider).close() : null,
+        beforeWrite: widget.dataDirOverride == null
+            ? () async {
+                closedDatabases = true;
+                await container.read(suiteProvider).close();
+              }
+            : null,
       );
       await _refreshList();
       if (!mounted) return;
@@ -231,8 +237,24 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       );
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _statusMessage = null);
-        _showSnack('Restore failed: $e');
+        if (closedDatabases) {
+          final warning =
+              'Restore failed ($e). Your previous database files were rolled back, '
+              'but open databases were already closed — please close and reopen Brahma now.';
+          setState(() => _statusMessage = warning);
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Restore failed — restart Brahma'),
+              content: Text(warning),
+              actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+            ),
+          );
+        } else {
+          setState(() => _statusMessage = null);
+          _showSnack('Restore failed: $e');
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);

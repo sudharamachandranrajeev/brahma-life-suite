@@ -28,13 +28,12 @@ class SentinelDigestPrefs {
   bool isDue({DateTime? now}) {
     if (!enabled) return false;
     final last = lastReviewed;
-    if (last == null || last.isEmpty) return true;
-    final parsed = DateTime.tryParse(last);
-    if (parsed == null) return true;
-    final refDate = (now ?? DateTime.now()).toUtc();
-    final todayUtc = DateTime.utc(refDate.year, refDate.month, refDate.day);
-    final lastUtc = DateTime.utc(parsed.year, parsed.month, parsed.day);
-    return todayUtc.difference(lastUtc).inDays >= intervalDays;
+    if (last == null || last.isEmpty || !isValidIsoDate(last)) return true;
+    final parsed = DateTime.parse(last);
+    final ref = now ?? DateTime.now();
+    final todayCal = DateTime.utc(ref.year, ref.month, ref.day);
+    final lastCal = DateTime.utc(parsed.year, parsed.month, parsed.day);
+    return todayCal.difference(lastCal).inDays >= intervalDays;
   }
 
   Map<String, Object?> toJson() => {
@@ -73,8 +72,8 @@ class SentinelDigestNotifier extends AsyncNotifier<SentinelDigestPrefs> {
   Future<SentinelDigestPrefs> _current() async => state.value ?? await future;
 
   Future<void> _save(SentinelDigestPrefs next) async {
-    state = AsyncData(next);
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
+    state = AsyncData(next);
   }
 
   Future<void> setEnabled(bool enabled) async {

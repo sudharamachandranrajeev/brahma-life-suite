@@ -419,8 +419,29 @@ Future<BackupRestored> restoreEncryptedBackup({
     }
   }
 
+  final existingNames = {for (final f in existingFiles) pathBasename(f.path)};
+
   var databaseKeyRestored = false;
   try {
+    // If we are swapping `brahma.db.key` to a different key from a portable backup,
+    // remove any pre-existing DB/keybackup files in dataDir that are NOT in the backup
+    // archive (they are safely preserved in snapshotDir). Otherwise those extra DBs
+    // remain encrypted with the old device key and lock out Brahma on restart.
+    final willSwapKey =
+        decoded.databaseKey != null &&
+        keyVault != null &&
+        (await keyVault.readDatabaseKey()) != decoded.databaseKey;
+    if (willSwapKey) {
+      for (final existing in existingFiles) {
+        final name = pathBasename(existing.path);
+        if (decoded.files.containsKey(name)) continue;
+        if (await FileSystemEntity.isLink(existing.path)) {
+          throw FileSystemException('Refusing to delete symlinked database file', existing.path);
+        }
+        if (await existing.exists()) await existing.delete();
+      }
+    }
+
     // Remove stale WAL/SHM/journal sidecars for every restored `.sqlite` file so SQLite
     // never replays old WAL frames onto a restored database.
     for (final name in decoded.files.keys) {
@@ -448,6 +469,18 @@ Future<BackupRestored> restoreEncryptedBackup({
       databaseKeyRestored = true;
     }
   } catch (_) {
+    // Delete any newly written files that did not exist before restore so rollback is clean.
+    for (final name in decoded.files.keys) {
+      if (existingNames.contains(name)) continue;
+      final written = File('${dataDir.path}${Platform.pathSeparator}$name');
+      try {
+        if (!await FileSystemEntity.isLink(written.path) && await written.exists()) {
+          await written.delete();
+        }
+      } on FileSystemException {
+        // Best-effort cleanup; preserve original error.
+      }
+    }
     // Best-effort rollback from snapshot if any write/rename/keychain update failed mid-restore.
     if (snapshotDir != null && await snapshotDir.exists()) {
       await for (final entity in snapshotDir.list(followLinks: false)) {
