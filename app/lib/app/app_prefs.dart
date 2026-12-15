@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:brahma_core/brahma_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'apps.dart';
+
+/// User choices for which Brahma apps appear on the home screen, in what
+/// order, and which ones are pinned to the top. Kept on this device only.
+class AppPrefs {
+  const AppPrefs({this.hidden = const {}, this.pinned = const {}, this.order = const []});
+
+  /// Ids of hidden apps: [AppIdentity.id] for built-in apps, or
+  /// [linkedAppKey] for linked apps.
+  final Set<String> hidden;
+
+  /// Ids of built-in apps pinned to the front of the home grid.
+  final Set<String> pinned;
+
+  /// Preferred order of built-in app ids. Any new app not listed yet appears
+  /// at the end in its default order.
+  final List<String> order;
+
+  static String linkedAppKey(LinkedApp app) => 'linked:${app.name.toLowerCase()}';
+
+  bool isHidden(String id) => hidden.contains(id);
+  bool isPinned(String id) => pinned.contains(id);
+  bool get isCustomized => hidden.isNotEmpty || pinned.isNotEmpty || order.isNotEmpty;
+
+  /// Returns [all] in the user's preferred order (pinned first, then custom
+  /// order, then any remaining apps in their default order).
+  List<SuiteApp> orderedSuiteApps(List<SuiteApp> all) {
+    final index = <String, int>{for (var i = 0; i < order.length; i++) order[i]: i};
+    final defaultIndex = <String, int>{for (var i = 0; i < all.length; i++) all[i].identity.id: i};
+    final sorted = [...all];
+    sorted.sort((a, b) {
+      final aPin = pinned.contains(a.identity.id) ? 0 : 1;
+      final bPin = pinned.contains(b.identity.id) ? 0 : 1;
+      if (aPin != bPin) return aPin.compareTo(bPin);
+      final aOrd = index[a.identity.id] ?? (order.length + (defaultIndex[a.identity.id] ?? 0));
+      final bOrd = index[b.identity.id] ?? (order.length + (defaultIndex[b.identity.id] ?? 0));
+      return aOrd.compareTo(bOrd);
+    });
+    return sorted;
+  }
+
+  /// Built-in apps that are currently enabled, in display order.
+  List<SuiteApp> visibleSuiteApps(List<SuiteApp> all) => [
+    for (final app in orderedSuiteApps(all))
+      if (!hidden.contains(app.identity.id)) app,
+  ];
+
+  /// Linked apps that are currently enabled, in their default order.
+  List<LinkedApp> visibleLinkedApps(List<LinkedApp> all) => [
+    for (final app in all)
+      if (!hidden.contains(linkedAppKey(app))) app,
+  ];
+
+  static AppPrefs fromJson(Object? raw) {
+    if (raw is! Map) return const AppPrefs();
+    List<String> list(Object? v) => v is List ? [for (final x in v) '$x'] : const [];
+    return AppPrefs(
+      hidden: list(raw['hidden']).toSet(),
+      pinned: list(raw['pinned']).toSet(),
+      order: list(raw['order']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'hidden': hidden.toList()..sort(),
+    'pinned': pinned.toList()..sort(),
+    'order': order,
+  };
+}
+
+/// Loads and saves [AppPrefs] in Brahma's local encrypted database.
+class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
+  static const _key = 'suite.apps.prefs';
+
+  @override
+  Future<AppPrefs> build() async {
+    final saved = await ref.watch(coreSessionProvider).db.localSetting(_key);
+    if (saved == null || saved.isEmpty) return const AppPrefs();
+    try {
+      return AppPrefs.fromJson(jsonDecode(saved));
+    } on FormatException {
+      return const AppPrefs();
+    }
+  }
+
+  AppPrefs get _current => state.value ?? const AppPrefs();
+
+  Future<void> _save(AppPrefs next) async {
+    state = AsyncData(next);
+    await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
+  }
+
+  Future<void> setEnabled(String id, bool enabled) {
+    final nextHidden = {..._current.hidden};
+    if (enabled) {
+      nextHidden.remove(id);
+    } else {
+      nextHidden.add(id);
+    }
+    return _save(AppPrefs(hidden: nextHidden, pinned: _current.pinned, order: _current.order));
+  }
+
+  Future<void> togglePinned(String id) {
+    final nextPinned = {..._current.pinned};
+    if (!nextPinned.remove(id)) nextPinned.add(id);
+    return _save(AppPrefs(hidden: _current.hidden, pinned: nextPinned, order: _current.order));
+  }
+
+  Future<void> reorder(List<SuiteApp> currentOrdered, int oldIndex, int newIndex) {
+    final ids = [for (final a in currentOrdered) a.identity.id];
+    if (oldIndex < 0 || oldIndex >= ids.length) return Future.value();
+    final target = newIndex.clamp(0, ids.length - 1);
+    final moved = ids.removeAt(oldIndex);
+    ids.insert(target, moved);
+    return _save(AppPrefs(hidden: _current.hidden, pinned: _current.pinned, order: ids));
+  }
+
+  Future<void> resetDefaults() => _save(const AppPrefs());
+}
+
+final appPrefsProvider = AsyncNotifierProvider<AppPrefsNotifier, AppPrefs>(AppPrefsNotifier.new);

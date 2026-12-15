@@ -71,10 +71,12 @@ class Threat {
     'ransomware': ransomware,
   };
 
-  /// Whether it hits [os] (`Platform.operatingSystem`), or, for `browser`,
-  /// Chrome, Edge and Firefox.
+  /// Whether it hits [os] (`Platform.operatingSystem`), `browser` (Chrome,
+  /// Edge, Firefox), `apps` (common desktop/office/PDF/messaging apps), or
+  /// `network` (home routers, NAS, and VPN software).
   bool hits(String os) {
     final v = vendor.trim(), p = product.trim();
+    final vl = v.toLowerCase(), pl = p.toLowerCase();
     final linuxKernel = v == 'Linux' && p == 'Kernel';
     return switch (os) {
       // Android's monthly patch covers its kernel and the phone chips.
@@ -87,14 +89,62 @@ class Threat {
       'windows' =>
         v == 'Microsoft' && (p.contains('Windows') || p.contains('Win32k') || p.contains('Kernel')),
       'linux' => linuxKernel,
+      'macos' =>
+        v == 'Apple' &&
+            (p.contains('macOS') || p.contains('OS X') || p.contains('Safari') || p.contains('WebKit')),
       'browser' =>
         (v == 'Google' && p.contains('Chromium')) ||
             (v == 'Microsoft' && p.contains('Edge')) ||
             (v == 'Mozilla' && p.contains('Firefox')),
+      'apps' =>
+        (v == 'Adobe' && (pl.contains('acrobat') || pl.contains('reader'))) ||
+            (v == 'Microsoft' &&
+                (pl.contains('office') ||
+                    pl.contains('word') ||
+                    pl.contains('excel') ||
+                    pl.contains('outlook') ||
+                    pl.contains('sharepoint'))) ||
+            vl.contains('libreoffice') ||
+            vl.contains('7-zip') ||
+            pl.contains('7-zip') ||
+            vl.contains('winrar') ||
+            pl.contains('winrar') ||
+            vl.contains('videolan') ||
+            pl.contains('vlc') ||
+            v == 'Zoom' ||
+            pl.contains('whatsapp') ||
+            pl.contains('telegram') ||
+            pl.contains('keepass'),
+      'network' =>
+        _networkVendors.contains(vl) ||
+            pl.contains('router') ||
+            pl.contains('vpn') ||
+            pl.contains('nas') ||
+            pl.contains('openssh') ||
+            pl.contains('openvpn') ||
+            pl.contains('wireguard'),
       _ => false,
     };
   }
 }
+
+const _networkVendors = <String>{
+  'netgear',
+  'tp-link',
+  'asus',
+  'd-link',
+  'linksys',
+  'ubiquiti',
+  'mikrotik',
+  'synology',
+  'qnap',
+  'zyxel',
+  'fortinet',
+  'ivanti',
+  'cisco',
+  'palo alto networks',
+  'sonicwall',
+};
 
 /// The catalogue's entries added in the last [threatDays] days, newest
 /// first. The sync server trims the same way.
@@ -206,6 +256,7 @@ List<Finding> threatFindings(
     'android' => 'Android',
     'windows' => 'Windows',
     'linux' => 'Linux',
+    'macos' => 'macOS',
     _ => null,
   };
   final news = now.subtract(const Duration(days: threatNewsDays)).toIso8601String().substring(0, 10);
@@ -220,6 +271,14 @@ List<Finding> threatFindings(
   final browsers = [
     for (final t in threats)
       if (t.hits('browser') && t.added.compareTo(news) >= 0) t,
+  ];
+  final commonApps = [
+    for (final t in threats)
+      if (t.hits('apps') && t.added.compareTo(news) >= 0) t,
+  ];
+  final network = [
+    for (final t in threats)
+      if (t.hits('network') && t.added.compareTo(news) >= 0) t,
   ];
   return [
     if (mine.isNotEmpty)
@@ -239,6 +298,7 @@ List<Finding> threatFindings(
             'Settings > System > Software update, and Settings > Security > Google Play system update. '
                 'If no update comes, the maker has stopped updating this phone.',
           'windows' => 'Settings > Windows Update > Check for updates, then restart.',
+          'macos' => 'System Settings > General > Software Update, then restart.',
           _ => 'Install the system updates (for example sudo pacman -Syu or sudo apt upgrade), then restart.',
         },
       ),
@@ -252,6 +312,26 @@ List<Finding> threatFindings(
           'android' => 'Update Chrome and Android System WebView in the Play Store.',
           _ => 'Restart Chrome, Edge or Firefox: each installs its update on restart.',
         },
+      ),
+    if (commonApps.isNotEmpty)
+      Finding(
+        id: 'threat.apps.${commonApps.first.cve}',
+        status: commonApps.any((t) => t.ransomware) ? Status.warning : Status.info,
+        title: '${_count(commonApps.length, 'common app flaw')} under attack this month',
+        why: _listed(commonApps),
+        steps:
+            'If you use any of the listed apps (for example Office, Adobe Reader, 7-Zip or Zoom), '
+            'install its latest update now.',
+      ),
+    if (network.isNotEmpty)
+      Finding(
+        id: 'threat.network.${network.first.cve}',
+        status: Status.info,
+        title: '${_count(network.length, 'router or VPN flaw')} under attack this month',
+        why: _listed(network),
+        steps:
+            'If you own any of the listed routers, NAS boxes or VPN tools, install its latest firmware '
+            'or app update and turn off remote admin access if you do not need it.',
       ),
   ];
 }

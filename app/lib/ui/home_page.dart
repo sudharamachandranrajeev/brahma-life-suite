@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app.dart';
+import '../app/app_prefs.dart';
 import '../app/apps.dart';
 import '../app/providers.dart';
 import 'hosted_app.dart';
+import 'manage_apps_page.dart';
 import 'settings_page.dart';
 
 /// The life dashboard: a greeting, then one card per app with its figures
@@ -19,15 +21,29 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  final _started = <String>{};
+
   @override
   void initState() {
     super.initState();
-    // Start the sync controller, then each app's own background work.
+    // Start the sync controller; enabled apps start once preferences load.
     ref.read(syncProvider);
+    ref.read(appPrefsProvider.future).then((prefs) {
+      if (!mounted) return;
+      _startEnabled(prefs);
+    });
+  }
+
+  void _startEnabled(AppPrefs prefs) {
     for (final app in ref.read(suiteProvider).apps) {
-      app.onStart?.call(ref);
+      if (!prefs.isHidden(app.identity.id) && _started.add(app.identity.id)) {
+        app.onStart?.call(ref);
+      }
     }
   }
+
+  void _openManage() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
 
   void _open(SuiteApp app) => Navigator.of(context).push(
     PageRouteBuilder<void>(
@@ -46,7 +62,10 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final apps = ref.watch(suiteProvider).apps;
+    final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
+    final allSuite = ref.watch(suiteProvider).apps;
+    final apps = prefs.visibleSuiteApps(allSuite);
+    final linked = prefs.visibleLinkedApps(linkedApps);
     final type = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final width = MediaQuery.sizeOf(context).width;
@@ -62,21 +81,52 @@ class _HomePageState extends ConsumerState<HomePage> {
               children: [
                 const FadeIn(child: _Hero()),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
-                  child: Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
+                  padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+                  child: Row(
+                    children: [
+                      Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _openManage,
+                        icon: const Icon(Icons.tune, size: 18),
+                        label: const Text('Manage apps'),
+                      ),
+                    ],
+                  ),
                 ),
-                ..._grid([for (final app in apps) _AppCard(app, onOpen: _open)], columns, gap),
-                if (linkedApps.isNotEmpty) ...[
+                if (apps.isEmpty)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        children: [
+                          Icon(Icons.apps_outlined, color: muted),
+                          const SizedBox(width: 14),
+                          const Expanded(
+                            child: Text('All built-in apps are hidden. Turn on the ones you want to use.'),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton.tonal(onPressed: _openManage, child: const Text('Choose apps')),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ..._grid(
+                    [
+                      for (final app in apps)
+                        _AppCard(app, pinned: prefs.isPinned(app.identity.id), onOpen: _open),
+                    ],
+                    columns,
+                    gap,
+                  ),
+                if (linked.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
                     child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
                   ),
-                  ..._grid(
-                    [for (final app in linkedApps) _LinkedCard(app)],
-                    columns,
-                    gap,
-                    after: apps.length,
-                  ),
+                  ..._grid([for (final app in linked) _LinkedCard(app)], columns, gap, after: apps.length),
                 ],
               ],
             ),
@@ -251,8 +301,9 @@ class _SentinelChip extends ConsumerWidget {
 /// An app's card: Brahma's neutral frame, tinted with the app's colour, and
 /// the app's figures.
 class _AppCard extends ConsumerStatefulWidget {
-  const _AppCard(this.app, {required this.onOpen});
+  const _AppCard(this.app, {required this.onOpen, this.pinned = false});
   final SuiteApp app;
+  final bool pinned;
   final void Function(SuiteApp app) onOpen;
 
   @override
@@ -272,6 +323,11 @@ class _AppCardState extends ConsumerState<_AppCard> {
     final accent = own.primary;
     final dark = base.brightness == Brightness.dark;
     final radius = BorderRadius.circular(24);
+    final checkIds = [for (final c in app.securityChecks) c.id];
+    final appHits = checkIds.isEmpty
+        ? const <Finding>[]
+        : ref.watch(sentinelProvider).actionableFor(checkIds);
+    final appStatus = appHits.isEmpty ? Status.good : ref.watch(sentinelProvider).statusFor(checkIds);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -326,9 +382,20 @@ class _AppCardState extends ConsumerState<_AppCard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              app.identity.name,
-                              style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    app.identity.name,
+                                    style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (widget.pinned) ...[
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.push_pin, size: 14, color: accent),
+                                ],
+                              ],
                             ),
                             Text(
                               app.tagline,
@@ -339,6 +406,39 @@ class _AppCardState extends ConsumerState<_AppCard> {
                           ],
                         ),
                       ),
+                      if (appHits.isNotEmpty) ...[
+                        Tooltip(
+                          message:
+                              'Sentinel: ${appHits.length} security ${appHits.length == 1 ? 'item' : 'items'} to look at',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => openSentinel(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                color: appStatus.color.withValues(alpha: 0.16),
+                                border: Border.all(color: appStatus.color.withValues(alpha: 0.5)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(sentinelIcon(appStatus), size: 14, color: appStatus.color),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${appHits.length}',
+                                    style: type.labelSmall?.copyWith(
+                                      color: appStatus.color,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Hint(
                         'home.open',
                         child: AnimatedContainer(

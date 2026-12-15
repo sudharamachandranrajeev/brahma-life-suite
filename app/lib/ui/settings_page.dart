@@ -1,6 +1,8 @@
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 
+import 'manage_apps_page.dart';
+
 /// The suite's own settings. Each app keeps its own under its Settings page.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -9,6 +11,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) => const PageScaffold(
     title: 'Settings',
     children: [
+      ManageAppsCard(),
       SyncCard(),
       AppLockCard(),
       HintsCard(),

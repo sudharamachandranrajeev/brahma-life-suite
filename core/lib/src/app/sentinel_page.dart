@@ -52,11 +52,10 @@ class SentinelPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final r = ref.watch(sentinelProvider);
-    final type = Theme.of(context).textTheme;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final checks = ref.watch(sentinelChecksProvider);
     final updates = ref.watch(updateChecksProvider).value ?? true;
-    final threats = ref.watch(threatWatchProvider).value ?? true;
+    final threatsOn = ref.watch(threatWatchProvider).value ?? true;
+    final threatList = ref.watch(threatsProvider).value;
     final synced = ref.watch(syncProvider.select((s) => s.server != null));
     return PageScaffold(
       title: 'Sentinel',
@@ -64,32 +63,9 @@ class SentinelPage extends ConsumerWidget {
         IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh), onPressed: () => recheck(ref)),
       ],
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 20),
-          child: Row(
-            children: [
-              Icon(
-                sentinelIcon(r.status),
-                size: 40,
-                color: r.status == Status.good ? StatusColors.good : r.status.color,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sentinelSummary(r), style: type.headlineSmall),
-                    Text(
-                      'Checks: ${checks.map((c) => c.title).join(', ')}.',
-                      style: type.bodyMedium?.copyWith(color: muted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        _PostureCard(report: r, checks: checks),
         for (final f in r.findings) _FindingCard(f),
+        if (threatsOn && threatList != null && threatList.threats.isNotEmpty) _GlobalThreatsCard(threatList),
         SectionCard(
           title: 'Settings',
           padding: const EdgeInsets.only(bottom: 8),
@@ -109,7 +85,7 @@ class SentinelPage extends ConsumerWidget {
                       ? 'Your sync server fetches CISA\'s list of flaws used in real attacks, twice a day.'
                       : 'Fetches CISA\'s list of flaws used in real attacks from cisa.gov, twice a day.',
                 ),
-                value: threats,
+                value: threatsOn,
                 onChanged: (v) => ref.read(threatWatchProvider.notifier).set(v),
               ),
               ListTile(
@@ -124,6 +100,175 @@ class SentinelPage extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PostureCard extends StatelessWidget {
+  const _PostureCard({required this.report, required this.checks});
+  final SentinelReport report;
+  final List<SecurityCheck> checks;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final clearCount = checks.where((c) => report.actionableFor([c.id]).isEmpty).length;
+    final accent = report.status == Status.good ? StatusColors.good : report.status.color;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      color: Color.alphaBlend(accent.withValues(alpha: 0.08), scheme.surfaceContainerLow),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(sentinelIcon(report.status), size: 40, color: accent),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(sentinelSummary(report), style: type.headlineSmall),
+                      Text(
+                        report.checking
+                            ? 'Running ${checks.length} security checks…'
+                            : '$clearCount of ${checks.length} security checks clear',
+                        style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (checks.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in checks) _CheckPill(check: c, hits: report.actionableFor([c.id])),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckPill extends StatelessWidget {
+  const _CheckPill({required this.check, required this.hits});
+  final SecurityCheck check;
+  final List<Finding> hits;
+
+  @override
+  Widget build(BuildContext context) {
+    final clear = hits.isEmpty;
+    final color = clear ? StatusColors.good : hits.first.status.color;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: Color.alphaBlend(color.withValues(alpha: 0.12), scheme.surface),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(clear ? Icons.check_circle_outline : hits.first.status.icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            clear ? check.title : '${check.title} (${hits.length})',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlobalThreatsCard extends StatelessWidget {
+  const _GlobalThreatsCard(this.list);
+  final ThreatList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final recent = list.threats.take(5).toList();
+    final source = list.fromServer ? 'your sync server' : 'cisa.gov';
+    return SectionCard(
+      title: 'Global active threats',
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tracking ${list.threats.length} recent flaws used in real attacks (via $source). '
+            'Latest listed by CISA:',
+            style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 10),
+          for (final t in recent)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    t.ransomware ? Icons.warning_amber_rounded : Icons.public,
+                    size: 18,
+                    color: t.ransomware ? Status.serious.color : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.name.isEmpty ? '${t.vendor} ${t.product}' : t.name,
+                          style: type.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 2),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${t.cve} · ${t.vendor} ${t.product} · ${t.added}',
+                              style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            if (t.ransomware)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(6),
+                                  color: Status.serious.color.withValues(alpha: 0.15),
+                                ),
+                                child: Text(
+                                  'Ransomware',
+                                  style: type.labelSmall?.copyWith(
+                                    color: Status.serious.color,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
