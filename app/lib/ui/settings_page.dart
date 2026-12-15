@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app/theme_prefs.dart';
 import 'manage_apps_page.dart';
+import 'storage_page.dart';
 
 /// The suite's own settings. Each app keeps its own under its Settings page.
 class SettingsPage extends StatelessWidget {
@@ -14,6 +15,7 @@ class SettingsPage extends StatelessWidget {
     children: [
       ManageAppsCard(),
       AppearanceCard(),
+      StorageCard(),
       SyncCard(),
       AppLockCard(),
       HintsCard(),
