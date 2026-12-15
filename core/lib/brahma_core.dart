@@ -34,6 +34,7 @@ export 'src/security/key_backup.dart';
 export 'src/security/key_vault.dart';
 export 'src/sentinel/core_checks.dart';
 export 'src/sentinel/device_checks.dart';
+export 'src/sentinel/osv.dart';
 export 'src/sentinel/rules.dart';
 export 'src/sentinel/sentinel.dart';
 export 'src/sentinel/threats.dart';
