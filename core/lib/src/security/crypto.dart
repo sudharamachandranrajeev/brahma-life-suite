@@ -63,6 +63,33 @@ class VaultCrypto {
     return PasswordKeys(_hex(await auth.extractBytes()), kek);
   }
 
+  /// Derives a 32-byte encryption key for local encrypted backup archives using
+  /// OWASP's minimum Argon2id profile (19 MiB, 2 passes) off the UI isolate.
+  static Future<List<int>> deriveBackupKey(String passphrase, List<int> salt) async {
+    if (passphrase.length < minPasswordLength) {
+      throw CryptoException('Use a passphrase of at least $minPasswordLength characters');
+    }
+    if (salt.length != 32) {
+      throw CryptoException('Backup salt must be 32 bytes');
+    }
+    final secret = utf8.encode(passphrase);
+    final raw = await Isolate.run(() async {
+      final k = await Argon2id(
+        parallelism: 1,
+        memory: 19456,
+        iterations: 2,
+        hashLength: 32,
+      ).deriveKey(secretKey: SecretKey(secret), nonce: salt);
+      return k.extractBytes();
+    });
+    final derived = await _hkdf.deriveKey(
+      secretKey: SecretKey(raw),
+      nonce: salt,
+      info: utf8.encode('brahma backup v1'),
+    );
+    return derived.extractBytes();
+  }
+
   static List<int> randomBytes(int n) => List<int>.generate(n, (_) => _random.nextInt(256));
 
   /// A new data encryption key.

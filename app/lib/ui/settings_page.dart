@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 
 import '../app/theme_prefs.dart';
+import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'storage_page.dart';
@@ -17,6 +18,7 @@ class SettingsPage extends StatelessWidget {
       ManageAppsCard(),
       AppearanceCard(),
       StorageCard(),
+      BackupCard(),
       SyncCard(),
       AppLockCard(),
       HintsCard(),
