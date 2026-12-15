@@ -67,7 +67,7 @@ Future<void> importPlanDialog(BuildContext context, WidgetRef ref) async {
               label: const Text('Copy AI prompt'),
               onPressed: () async {
                 await Clipboard.setData(const ClipboardData(text: curriculumPrompt));
-                if (context.mounted) showMessage(context, 'Prompt copied. Paste it into an AI chat.');
+                if (context.mounted) notify(context, 'Prompt copied. Paste it into an AI chat.');
               },
             ),
           ],
@@ -156,7 +156,17 @@ Future<void> importPlanDialog(BuildContext context, WidgetRef ref) async {
       if (plans.isEmpty) return problem ?? 'Paste the AI reply first.';
       final parts = plans;
       final r = await ref.mutate((s) async {
-        var total = (courses: 0, topics: 0, skills: 0, cards: 0, notes: 0);
+        var total = (
+          courses: 0,
+          topics: 0,
+          skills: 0,
+          cards: 0,
+          updatedCards: 0,
+          retiredCards: 0,
+          notes: 0,
+          items: 0,
+          retiredItems: 0,
+        );
         // Parts merge by title, so importing them one by one builds one program.
         for (final p in parts) {
           final x = await s.book.importCurriculum(p, today: today());
@@ -165,7 +175,11 @@ Future<void> importPlanDialog(BuildContext context, WidgetRef ref) async {
             topics: total.topics + x.topics,
             skills: total.skills + x.skills,
             cards: total.cards + x.cards,
+            updatedCards: total.updatedCards + x.updatedCards,
+            retiredCards: total.retiredCards + x.retiredCards,
             notes: total.notes + x.notes,
+            items: total.items + x.items,
+            retiredItems: total.retiredItems + x.retiredItems,
           );
         }
         return total;
@@ -173,11 +187,15 @@ Future<void> importPlanDialog(BuildContext context, WidgetRef ref) async {
       done =
           '${parts.first.title}: ${r.courses} courses, ${r.topics} topics, ${r.cards} cards, '
           '${r.skills} skills and ${r.notes} notes added.'
-          '${r.notes > 0 ? ' Topic details are in Notes.' : ''}';
+          '${r.updatedCards > 0 ? ' ${r.updatedCards} changed cards updated, reviews kept.' : ''}'
+          '${retiredNote(r.retiredCards)}'
+          '${r.items > 0 ? ' ${r.items} study items added to topics.' : ''}'
+          '${retiredItemsNote(r.retiredItems)}'
+          '${r.notes > 0 || r.items > 0 ? ' Open a topic for its details, links and notes.' : ''}';
       return null;
     },
   );
-  if (done != null && context.mounted) showMessage(context, done!);
+  if (done != null && context.mounted) notify(context, done!);
 }
 
 /// Asks the AI chosen for Ask AI to write the plan, part after part, and
@@ -232,7 +250,7 @@ class _MakePlanDialogState extends ConsumerState<_MakePlanDialog> {
     if (setup.via == HelpAi.chat) {
       await Clipboard.setData(ClipboardData(text: _prompt));
       if (!mounted) return;
-      showMessage(
+      notify(
         context,
         'Prompt copied with your answers. Paste it into an AI chat, then paste the reply here.',
       );

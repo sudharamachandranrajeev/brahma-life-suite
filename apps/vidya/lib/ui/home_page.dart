@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/achievements.dart';
+import '../domain/next_up.dart';
 import '../domain/stats.dart';
 import '../domain/udyoga_link.dart';
 import 'charts.dart';
@@ -12,7 +13,10 @@ import 'common.dart';
 import 'course_page.dart';
 import 'dialogs.dart';
 import 'focus_page.dart';
+import 'next_up_card.dart';
 import 'notes_page.dart';
+import 'readiness_page.dart';
+import 'ready_by_card.dart';
 import 'review_page.dart';
 import 'zen.dart';
 
@@ -67,7 +71,8 @@ class _Body extends ConsumerWidget {
     final unlocks = [...(ref.watch(unlocksProvider).value ?? const <Unlock>[])]
       ..sort((a, b) => b.day.compareTo(a.day));
     final byKey = {for (final a in achievements) a.key: a};
-    final next = _upNext(s);
+    final target = ref.watch(weekTargetProvider).value ?? 0;
+    final sinceMonday = minutesThisWeek(s.sessions, s.today);
     final week = s.lastWeek;
     const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     final labels = [
@@ -82,7 +87,7 @@ class _Body extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FadeIn(
+                BlurFadeIn(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(4, 8, 4, 20),
                     child: Column(
@@ -101,12 +106,12 @@ class _Body extends ConsumerWidget {
                   ),
                 ),
                 const _OfferedPlans(),
-                FadeIn(
-                  delay: const Duration(milliseconds: 60),
-                  child: _LevelCard(s, streaks: streaks),
-                ),
+                const BlurFadeIn(index: 1, child: NextUpCard()),
+                const BlurFadeIn(index: 2, child: ReadinessCard()),
+                const BlurFadeIn(index: 2, child: ReadyByHomeCard()),
+                BlurFadeIn(index: 3, child: _LevelCard(s, streaks: streaks)),
                 const SizedBox(height: 16),
-                FadeIn(delay: const Duration(milliseconds: 100), child: _Quests(s)),
+                BlurFadeIn(index: 4, child: _Quests(s)),
                 const SizedBox(height: 16),
                 SectionCard(
                   title: 'This week',
@@ -114,34 +119,42 @@ class _Body extends ConsumerWidget {
                     minutesText(week.fold(0, (a, b) => a + b)),
                     style: t.bodyMedium?.copyWith(color: muted(context)),
                   ),
-                  child: BarChart(values: week, labels: labels, unit: ' min', height: 90),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BarChart(values: week, labels: labels, unit: ' min', height: 90),
+                      const SizedBox(height: 12),
+                      if (target > 0) ...[
+                        LinearProgressIndicator(value: (sinceMonday / target).clamp(0, 1).toDouble()),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                weekTargetText(sinceMonday, target),
+                                style: t.bodyMedium?.copyWith(color: muted(context)),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Change weekly target',
+                              icon: const Icon(Icons.tune),
+                              onPressed: () => weekTargetDialog(context, ref, target),
+                            ),
+                          ],
+                        ),
+                      ] else
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.flag_outlined),
+                            label: const Text('Set a weekly time target'),
+                            onPressed: () => weekTargetDialog(context, ref, 0),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 if (s.skills.any((k) => k.category == interviewCategory)) _InterviewReadiness(s),
-                if (next.isNotEmpty)
-                  SectionCard(
-                    title: 'Up next',
-                    child: Column(
-                      children: [
-                        for (final (course, topic) in next)
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            value: false,
-                            title: Text(topic.title),
-                            subtitle: Text('${course.title} · ${minutesText(topic.minutes)}'),
-                            secondary: IconButton(
-                              tooltip: 'Open course',
-                              icon: const Icon(Icons.chevron_right),
-                              onPressed: () =>
-                                  Navigator.of(context)
-                                      .push(MaterialPageRoute(builder: (_) => CoursePage(course.id))),
-                            ),
-                            onChanged: (_) =>
-                                ref.mutate((x) => x.book.setTopicDone(topic, true, today: s.today)),
-                          ),
-                      ],
-                    ),
-                  ),
                 if (s.overdue.isNotEmpty)
                   SectionCard(
                     title: 'Past due',
@@ -185,12 +198,6 @@ class _Body extends ConsumerWidget {
       ],
     );
   }
-
-  /// The next open topic of each course being studied.
-  List<(Course, Topic)> _upNext(Stats s) => [
-    for (final c in s.courses.where((c) => c.status == 'doing'))
-      if (s.topicsOf(c.id).where((t) => t.done == null).firstOrNull case final t?) (c, t),
-  ].take(4).toList();
 }
 
 /// Plans another app sent through sync, re-read after every write and
@@ -225,7 +232,9 @@ class _OfferedPlansState extends ConsumerState<_OfferedPlans> {
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: SectionCard(
-              title: 'A study plan from ${_appName(o.row.source)}',
+              title: isCareerFilePlan(o)
+                  ? 'A study plan from your career file'
+                  : 'A study plan from ${_appName(o.row.source)}',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -249,10 +258,13 @@ class _OfferedPlansState extends ConsumerState<_OfferedPlans> {
                             ),
                           );
                           if (context.mounted) {
-                            showMessage(
+                            notify(
                               context,
                               '${o.plan.title}: ${r.courses} courses, ${r.topics} topics, ${r.cards} cards, '
-                              '${r.skills} skills and ${r.notes} notes added.',
+                              '${r.skills} skills and ${r.notes} notes added.'
+                              '${r.updatedCards > 0 ? ' ${r.updatedCards} changed cards updated, reviews kept.' : ''}'
+                              '${retiredNote(r.retiredCards)}'
+                              '${retiredItemsNote(r.retiredItems)}',
                             );
                           }
                         },
@@ -283,10 +295,12 @@ class _LevelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final stats = [
-      if (streaks) (Icons.local_fire_department_outlined, '${s.streak}', 'day streak'),
-      (Icons.hourglass_bottom, s.hours.toStringAsFixed(s.hours < 10 ? 1 : 0), 'hours'),
-      (Icons.check_circle_outline, '${s.topicsDone}', 'topics'),
+    // Each number rolls to its new value when it changes (still under
+    // reduced motion).
+    final stats = <(IconData, num, int, String)>[
+      if (streaks) (Icons.local_fire_department_outlined, s.streak, 0, 'day streak'),
+      (Icons.hourglass_bottom, s.hours, s.hours < 10 ? 1 : 0, 'hours'),
+      (Icons.check_circle_outline, s.topicsDone, 0, 'topics'),
     ];
     return Card(
       child: Padding(
@@ -325,14 +339,14 @@ class _LevelCard extends StatelessWidget {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      for (final (icon, value, label) in stats)
+                      for (final (icon, value, digits, label) in stats)
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(icon, size: 18, color: muted(context)),
                               const SizedBox(height: 4),
-                              Text(value, style: t.titleLarge?.merge(tabular)),
+                              RollingNumber(value, fractionDigits: digits, style: t.titleLarge),
                               Text(label, style: t.bodySmall?.copyWith(color: muted(context))),
                             ],
                           ),

@@ -1,5 +1,6 @@
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
+import 'package:ui_kit/ui_kit.dart' show KitStatus, reducedMotion, showToast;
 import 'package:url_launcher/url_launcher.dart';
 
 /// "in 3 days", "today", "2 days ago".
@@ -14,13 +15,67 @@ String relativeDay(String date, String today) {
   };
 }
 
+/// A short note at the bottom of the screen: the kit's toast, which slides
+/// up, stays a few seconds and can be swiped away. Its text always contrasts
+/// with its card. A long message keeps its first sentence as the title and
+/// the rest underneath, so nothing is cut off.
+void notify(BuildContext context, String message, {KitStatus status = KitStatus.info}) {
+  final cut = message.length <= 90 ? -1 : message.indexOf(RegExp(r'[.:] '));
+  if (cut < 0) {
+    showToast(context, message, status: status);
+  } else {
+    showToast(
+      context,
+      message.substring(0, cut + 1),
+      description: message.substring(cut + 2),
+      status: status,
+      stay: const Duration(seconds: 6),
+    );
+  }
+}
+
+/// A course's title that flies from its row to the course page's header as
+/// the page opens (a Hero), so the row seems to grow into its page. Each
+/// end gives its Text an explicit style. Under reduced motion it stays put.
+class CourseTitleHero extends StatelessWidget {
+  const CourseTitleHero(this.courseId, {super.key, required this.child});
+  final String courseId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (reducedMotion(context)) return child;
+    return Hero(
+      tag: 'course-title-$courseId',
+      flightShuttleBuilder: _shuttle,
+      // A Material, so the text has no debug underline in flight.
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
+
+  /// The page's title in flight, scaled down to fit the box as it grows.
+  static Widget _shuttle(
+    BuildContext flight,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext from,
+    BuildContext to,
+  ) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: (direction == HeroFlightDirection.push ? to : from).widget is Hero
+        ? ((direction == HeroFlightDirection.push ? to : from).widget as Hero).child
+        : const SizedBox.shrink(),
+  );
+}
+
 String minutesText(int m) => m < 60 ? '$m min' : '${(m / 60).toStringAsFixed(m % 60 == 0 ? 0 : 1)} h';
 
 Future<void> openLink(BuildContext context, String url) async {
   final uri = Uri.tryParse(url);
-  if (uri == null || !uri.hasScheme) return showMessage(context, 'Not a web address: $url');
+  if (uri == null || !uri.hasScheme) return notify(context, 'Not a web address: $url');
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
-  if (!ok && context.mounted) showMessage(context, 'Nothing on this device can open $uri.');
+  if (!ok && context.mounted) notify(context, 'Nothing on this device can open $uri.');
 }
 
 /// A plain text field with a label.
@@ -196,3 +251,15 @@ class DatePick extends StatelessWidget {
     ),
   );
 }
+
+/// The import message's note on cards a re-sent plan no longer has.
+String retiredNote(int n) => n == 0
+    ? ''
+    : ' ${n == 1 ? '1 card is' : '$n cards are'} no longer in the plan: '
+          'set aside with ${n == 1 ? 'its' : 'their'} reviews, not shown for review.';
+
+/// The import message's note on study items a re-sent plan no longer has.
+String retiredItemsNote(int n) => n == 0
+    ? ''
+    : ' ${n == 1 ? '1 study item is' : '$n study items are'} no longer in the plan: '
+          'set aside on ${n == 1 ? 'its' : 'their'} topic page, not counted. Items you had done stay as they are.';

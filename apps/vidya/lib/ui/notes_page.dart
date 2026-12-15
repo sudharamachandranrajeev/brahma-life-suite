@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/study_items.dart';
 import 'common.dart';
+import 'markdown.dart';
 import 'zen.dart';
 
 Future<void> noteEditor(BuildContext context, WidgetRef ref, {Note? note}) =>
@@ -21,6 +23,12 @@ class _NotesPageState extends ConsumerState<NotesPage> {
   var _query = '';
   String? _tag;
 
+  /// Whether notes made from a plan (topic notes tagged "from plan" and
+  /// course study guides) are listed.
+  /// Off by default so the learner's own notes are not buried; they are
+  /// never lost, only hidden.
+  var _fromPlans = false;
+
   @override
   Widget build(BuildContext context) => PageScaffold(
     title: 'Notes',
@@ -34,14 +42,14 @@ class _NotesPageState extends ConsumerState<NotesPage> {
       ref.watch(notesProvider),
       onRetry: () => ref.invalidate(notesProvider),
       builder: (notes) {
+        final planNotes = notes.where(isPlanNote).length;
+        final pool = visibleNotes(notes, fromPlans: _fromPlans);
         final tags = <String>{
-          for (final n in notes) ...n.tags.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty),
+          for (final n in pool)
+            ...n.tags.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty && t != planNoteTag),
         }.toList()..sort();
-        final q = _query.toLowerCase();
-        final shown = notes
-            .where((n) => _tag == null || n.tags.split(',').map((t) => t.trim()).contains(_tag))
-            .where((n) => q.isEmpty || n.title.toLowerCase().contains(q) || n.body.toLowerCase().contains(q))
-            .toList();
+        final tag = tags.contains(_tag) ? _tag : null;
+        final shown = visibleNotes(notes, fromPlans: _fromPlans, tag: tag, query: _query);
         return ListView(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + MediaQuery.paddingOf(context).bottom),
           children: [
@@ -58,28 +66,38 @@ class _NotesPageState extends ConsumerState<NotesPage> {
                       ),
                       onChanged: (v) => setState(() => _query = v),
                     ),
-                    if (tags.isNotEmpty)
+                    if (tags.isNotEmpty || planNotes > 0)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Wrap(
                           spacing: 8,
                           runSpacing: 4,
                           children: [
+                            if (planNotes > 0)
+                              FilterChip(
+                                avatar: const Icon(Icons.auto_stories_outlined, size: 18),
+                                label: Text('From plans ($planNotes)'),
+                                selected: _fromPlans,
+                                onSelected: (on) => setState(() => _fromPlans = on),
+                              ),
                             for (final t in tags)
                               FilterChip(
                                 label: Text(t),
-                                selected: _tag == t,
+                                selected: tag == t,
                                 onSelected: (on) => setState(() => _tag = on ? t : null),
                               ),
                           ],
                         ),
                       ),
                     const SizedBox(height: 8),
-                    if (notes.isEmpty)
-                      const EmptyState(
+                    if (notes.isEmpty || (pool.isEmpty && _query.isEmpty && tag == null))
+                      EmptyState(
                         icon: Icons.edit_note,
-                        title: 'No notes yet',
-                        message: 'Writing what you learned in your own words is how it stays.',
+                        title: notes.isEmpty ? 'No notes yet' : 'No notes of your own yet',
+                        message: notes.isEmpty
+                            ? 'Writing what you learned in your own words is how it stays.'
+                            : 'Writing what you learned in your own words is how it stays. Notes made from your '
+                                  'plans are under From plans.',
                       )
                     else if (shown.isEmpty)
                       const EmptyState(icon: Icons.search_off, title: 'Nothing matches'),
@@ -127,6 +145,10 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
   late final _body = TextEditingController(text: widget.note?.body ?? '');
   late final _tags = TextEditingController(text: widget.note?.tags ?? '');
 
+  /// A saved note with words in it opens for reading, its body rendered
+  /// as Markdown; Edit turns it into the form.
+  late var _reading = widget.note != null && widget.note!.body.trim().isNotEmpty;
+
   @override
   void dispose() {
     _title.dispose();
@@ -136,7 +158,7 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
   }
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) return showMessage(context, 'Give the note a title.');
+    if (_title.text.trim().isEmpty) return notify(context, 'Give the note a title.');
     await ref.mutate(
       (s) => s.book.saveNote(
         _title.text.trim(),
@@ -165,7 +187,10 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
                 if (context.mounted) Navigator.pop(context);
               },
             ),
-          TextButton(onPressed: _save, child: const Text('Save')),
+          if (_reading)
+            TextButton(onPressed: () => setState(() => _reading = false), child: const Text('Edit'))
+          else
+            TextButton(onPressed: _save, child: const Text('Save')),
         ],
       ),
       body: ListView(
@@ -174,17 +199,46 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 800),
-              child: Column(
-                children: [
-                  Field(_title, 'Title', autofocus: widget.note == null),
-                  Field(_tags, 'Tags', hint: 'Comma-separated'),
-                  Field(_body, 'Note', lines: 12),
-                ],
-              ),
+              child: _reading
+                  ? _NoteReader(widget.note!)
+                  : Column(
+                      children: [
+                        Field(_title, 'Title', autofocus: widget.note == null),
+                        Field(_tags, 'Tags', hint: 'Comma-separated'),
+                        Field(_body, 'Note', lines: 12),
+                      ],
+                    ),
             ),
           ),
         ],
       ),
     ),
   );
+}
+
+/// A saved note to read: its title, tags and body as Markdown.
+class _NoteReader extends StatelessWidget {
+  const _NoteReader(this.note);
+  final Note note;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final tags = [
+      for (final x in note.tags.split(','))
+        if (x.trim().isNotEmpty) x.trim(),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(note.title, style: t.headlineSmall),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('#${tags.join(' #')}', style: t.labelMedium),
+        ],
+        const SizedBox(height: 12),
+        MarkdownText(note.body),
+      ],
+    );
+  }
 }
