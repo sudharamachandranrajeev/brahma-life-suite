@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0-beta.4 (2026-12-15)
 
 - **Profile interview** (Profile > Profile interview, and the next question on Today): Udyoga asks about your work one question at a time, five at a sitting, and saves your progress. It starts with your past (each job on your profile, most recent first: duties, wins, numbers, people, tools, problems solved, feedback, learning and why you moved on; then qualifications, training, projects and go-lives, gaps and career changes), then your current work (a typical week, the five Agenda for Change areas such as communication and planning, lines from your Sachiva work log, and a short question each month). Questions still open from **Confirm your profile** come first. Answers you already gave there join the interview and count as answered in its progress; change one there and it changes here too. Answering one here answers it there too, but an AI suggestion only once you confirm it.
 - Answer by typing, by **Speak** (on this device, with the speech models that **Answer aloud** on the Interview page downloads), or by picking a start from your CV, your work log or the examples, then editing it. **This includes an estimate** marks the answer "You estimated". **Work out a number** turns what happens on a quiet day, week or month into a low yearly figure you can explain, such as "about 1,900 a year", with the working shown.

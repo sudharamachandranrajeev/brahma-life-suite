@@ -1,7 +1,7 @@
 name: udyoga
 description: "Udyoga - career and job search: matched openings, tailored CVs, applications, contacts, career paths, learning and interview practice (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.12.0-beta.3+24
+version: 0.12.0-beta.4+25
 
 environment:
   sdk: ^3.13.5
