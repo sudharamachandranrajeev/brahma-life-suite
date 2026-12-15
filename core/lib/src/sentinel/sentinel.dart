@@ -148,6 +148,7 @@ final sentinelProvider = Provider<SentinelReport>((ref) {
         checkShown.add(f);
       }
     }
+    checkShown.sort((a, b) => _order.indexOf(a.status).compareTo(_order.indexOf(b.status)));
     byCheck[check.id] = checkShown;
   }
   shown.sort((a, b) => _order.indexOf(a.status).compareTo(_order.indexOf(b.status)));

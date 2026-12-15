@@ -62,6 +62,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<AppPrefs>>(appPrefsProvider, (_, next) {
+      if (next.hasValue) _startEnabled(next.value!);
+    });
     final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
     final allSuite = ref.watch(suiteProvider).apps;
     final apps = prefs.visibleSuiteApps(allSuite);

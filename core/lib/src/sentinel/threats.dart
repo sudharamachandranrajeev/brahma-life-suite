@@ -119,7 +119,7 @@ class Threat {
         _networkVendors.contains(vl) ||
             pl.contains('router') ||
             pl.contains('vpn') ||
-            pl.contains('nas') ||
+            _nasWord.hasMatch(pl) ||
             pl.contains('openssh') ||
             pl.contains('openvpn') ||
             pl.contains('wireguard'),
@@ -127,6 +127,8 @@ class Threat {
     };
   }
 }
+
+final _nasWord = RegExp(r'\bnas\b');
 
 const _networkVendors = <String>{
   'netgear',

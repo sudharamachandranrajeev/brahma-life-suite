@@ -88,36 +88,39 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
     }
   }
 
-  AppPrefs get _current => state.value ?? const AppPrefs();
+  Future<AppPrefs> _current() async => state.value ?? await future;
 
   Future<void> _save(AppPrefs next) async {
     state = AsyncData(next);
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
   }
 
-  Future<void> setEnabled(String id, bool enabled) {
-    final nextHidden = {..._current.hidden};
+  Future<void> setEnabled(String id, bool enabled) async {
+    final cur = await _current();
+    final nextHidden = {...cur.hidden};
     if (enabled) {
       nextHidden.remove(id);
     } else {
       nextHidden.add(id);
     }
-    return _save(AppPrefs(hidden: nextHidden, pinned: _current.pinned, order: _current.order));
+    await _save(AppPrefs(hidden: nextHidden, pinned: cur.pinned, order: cur.order));
   }
 
-  Future<void> togglePinned(String id) {
-    final nextPinned = {..._current.pinned};
+  Future<void> togglePinned(String id) async {
+    final cur = await _current();
+    final nextPinned = {...cur.pinned};
     if (!nextPinned.remove(id)) nextPinned.add(id);
-    return _save(AppPrefs(hidden: _current.hidden, pinned: nextPinned, order: _current.order));
+    await _save(AppPrefs(hidden: cur.hidden, pinned: nextPinned, order: cur.order));
   }
 
-  Future<void> reorder(List<SuiteApp> currentOrdered, int oldIndex, int newIndex) {
+  Future<void> reorder(List<SuiteApp> currentOrdered, int oldIndex, int newIndex) async {
+    final cur = await _current();
     final ids = [for (final a in currentOrdered) a.identity.id];
-    if (oldIndex < 0 || oldIndex >= ids.length) return Future.value();
+    if (oldIndex < 0 || oldIndex >= ids.length) return;
     final target = newIndex.clamp(0, ids.length - 1);
     final moved = ids.removeAt(oldIndex);
     ids.insert(target, moved);
-    return _save(AppPrefs(hidden: _current.hidden, pinned: _current.pinned, order: ids));
+    await _save(AppPrefs(hidden: cur.hidden, pinned: cur.pinned, order: ids));
   }
 
   Future<void> resetDefaults() => _save(const AppPrefs());
