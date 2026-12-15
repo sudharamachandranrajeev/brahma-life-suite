@@ -15,9 +15,11 @@ import '../domain/insights.dart';
 import '../domain/json.dart';
 import '../domain/linkedin.dart' show LinkedInTool;
 import '../domain/pipeline.dart';
+import '../domain/question_inventory.dart' show QuestionGroup;
 import '../domain/recipes.dart';
 import '../domain/research_mode.dart';
-import 'sections_ui.dart' show proposeSectionFrom;
+import 'sections_ui.dart' show ApplicationSections, proposeSectionFrom;
+import 'answers_page.dart' show questionGroupsProvider;
 import 'common.dart';
 import 'employer_notes_ui.dart';
 import 'form_fill_ui.dart';
@@ -43,9 +45,17 @@ Future<void> openSite(
   ),
 );
 
-/// The most pages open at once. Each costs memory: a web view each on a
-/// phone, a window each on a computer.
+/// The most pages open at once. Each costs memory: a web view each (a
+/// window each on Linux).
 const maxTabs = 6;
+
+/// Local setting: whether the side panel beside the page is open on this
+/// device ('open' or 'closed'; open when not set).
+const sitePanelKey = 'udyoga.site.panel';
+
+/// The narrowest window that has the side panel beside the page; narrower
+/// ones show it below.
+const sidePanelBesideFrom = 900.0;
 
 /// Local setting: the page an application's form was last on, so the next
 /// visit opens there.
@@ -61,6 +71,9 @@ class _Tab {
   String? applicationId;
   Widget? embedded;
   var opened = false;
+
+  /// Rebuilds the page when the address bar's state changes.
+  VoidCallback? onState;
 
   /// Applications whose confirmation page this tab has already handled:
   /// each is noted and offered once per tab.
@@ -87,7 +100,7 @@ class SitePage extends ConsumerStatefulWidget {
 class _SitePageState extends ConsumerState<SitePage> {
   final _tabs = <_Tab>[];
   var _active = 0;
-  var _showSite = true;
+  var _panel = true;
   var _noBrowser = false;
   Timer? _looker;
   var _looking = false;
@@ -101,16 +114,31 @@ class _SitePageState extends ConsumerState<SitePage> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _openTab(widget.url, widget.title, applicationId: widget.applicationId, resume: true),
     );
+    ref.read(sessionProvider).db.localSetting(sitePanelKey).then((v) {
+      if (mounted && v == 'closed') setState(() => _panel = false);
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
     _looker?.cancel();
     for (final t in _tabs) {
-      t.browser.onClosed = null;
+      _forget(t);
       t.browser.close();
     }
     super.dispose();
+  }
+
+  /// Stops listening to [t]'s browser.
+  void _forget(_Tab t) {
+    t.browser.onClosed = null;
+    if (t.onState case final f?) t.browser.state?.removeListener(f);
+    t.onState = null;
+  }
+
+  Future<void> _togglePanel() async {
+    setState(() => _panel = !_panel);
+    await ref.read(sessionProvider).db.setLocalSetting(sitePanelKey, _panel ? 'open' : 'closed');
   }
 
   Future<void> _openTab(String url, String title, {String? applicationId, bool resume = false}) async {
@@ -136,6 +164,10 @@ class _SitePageState extends ConsumerState<SitePage> {
     b.onClosed = () {
       if (mounted && _tabs.contains(tab)) _closeTab(tab);
     };
+    tab.onState = () {
+      if (mounted && _tabs.contains(tab)) setState(() {});
+    };
+    b.state?.addListener(tab.onState!);
     if (!mounted) return;
     setState(() {
       _tabs.add(tab);
@@ -164,6 +196,7 @@ class _SitePageState extends ConsumerState<SitePage> {
       // No web view on this device (Linux needs WebKitGTK 4.1): the system
       // browser still works, without page copies.
       if (!mounted) return;
+      _forget(tab);
       setState(() {
         _tabs.remove(tab);
         _active = _tabs.isEmpty ? 0 : _tabs.length - 1;
@@ -176,23 +209,23 @@ class _SitePageState extends ConsumerState<SitePage> {
     }
   }
 
+  /// Closes [t] and frees its web view: off the screen first, so nothing
+  /// draws a view that is gone.
   Future<void> _closeTab(_Tab t) async {
-    t.browser.onClosed = null;
+    _forget(t);
+    if (mounted) {
+      setState(() {
+        final i = _tabs.indexOf(t);
+        _tabs.remove(t);
+        if (_active >= i && _active > 0) _active--;
+      });
+    }
     await t.browser.close();
-    if (!mounted) return;
-    setState(() {
-      final i = _tabs.indexOf(t);
-      _tabs.remove(t);
-      if (_active >= i && _active > 0) _active--;
-    });
     if (_tabs.isEmpty && mounted) Navigator.of(context).maybePop();
   }
 
   Future<void> _switchTo(int i) async {
-    setState(() {
-      _active = i;
-      _showSite = true;
-    });
+    setState(() => _active = i);
     await _tabs[i].browser.focus();
   }
 
@@ -576,6 +609,47 @@ class _SitePageState extends ConsumerState<SitePage> {
     Navigator.of(context).pop();
   }
 
+  /// "Report a problem": what went wrong, queued for the developer with
+  /// technical facts only (not the address, the page or the person's
+  /// details).
+  Future<void> _reportProblem() async {
+    const choices = [
+      'The page does not load or look right',
+      'Fill from my answers missed or mixed up boxes',
+      'The confirmation page was not noticed',
+      'Something else',
+    ];
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Report a problem with this page'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Udyoga notes what went wrong for a fix, without the address, the page or your details.',
+            ),
+          ),
+          for (final (i, c) in choices.indexed)
+            SimpleDialogOption(
+              key: ValueKey('report.$i'),
+              onPressed: () => Navigator.pop(context, c),
+              child: Text(c),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await ref.mutate((s) => s.book.reportProblem('browser', 'Site page: $picked', null));
+    if (mounted) showMessage(context, 'Noted for a fix. Thank you.');
+  }
+
+  /// The address the web view itself is on, else the one Udyoga last saw.
+  String _address(_Tab t) {
+    final native = t.browser.state?.value.url ?? '';
+    return native.isEmpty ? t.url : native;
+  }
+
   Widget _tabStrip() {
     final scheme = Theme.of(context).colorScheme;
     // The tabs scroll; the buttons beside them stay in view.
@@ -626,13 +700,273 @@ class _SitePageState extends ConsumerState<SitePage> {
     );
   }
 
+  /// Back, forward and reload (when the page is inside Udyoga), the page's
+  /// real address to read and copy, and a loading bar.
+  Widget _addressBar(_Tab t) {
+    final scheme = Theme.of(context).colorScheme;
+    final s = t.browser.state?.value;
+    final url = _address(t);
+    final secure = url.startsWith('https://');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 8, 4),
+          child: Row(
+            children: [
+              if (s != null) ...[
+                IconButton(
+                  key: const ValueKey('site.back'),
+                  tooltip: 'Back a page',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: s.canGoBack ? t.browser.back : null,
+                ),
+                IconButton(
+                  key: const ValueKey('site.forward'),
+                  tooltip: 'Forward a page',
+                  icon: const Icon(Icons.arrow_forward),
+                  onPressed: s.canGoForward ? t.browser.forward : null,
+                ),
+                IconButton(
+                  key: const ValueKey('site.reload'),
+                  tooltip: 'Reload this page',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: t.opened ? t.browser.reload : null,
+                ),
+              ] else
+                const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.only(left: 14, right: 2),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      Tooltip(
+                        message: secure ? 'A secure (https) address' : 'Not a secure (https) address',
+                        child: Icon(
+                          secure ? Icons.lock_outline : Icons.public,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Tooltip(
+                          message: 'The address of this page (read only)',
+                          child: Text(
+                            url,
+                            key: const ValueKey('site.address'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('site.copyAddress'),
+                        tooltip: 'Copy the address',
+                        icon: const Icon(Icons.copy, size: 18),
+                        onPressed: url.isEmpty ? null : () => copyText(context, url, what: 'Address copied.'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 3,
+          child: (s?.loading ?? false) ? const LinearProgressIndicator(key: ValueKey('site.loading')) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _tool(String key, IconData icon, String label, String tip, VoidCallback? onPressed) => Tooltip(
+    message: tip,
+    child: TextButton.icon(
+      key: ValueKey(key),
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      label: Text(label),
+    ),
+  );
+
+  /// The labelled tools for the page, and the less used ones under More.
+  Widget _toolbar(_Tab? t, {required bool opened, required bool social, required String company}) {
+    final browser = t?.browser;
+    final ready = opened && browser != null;
+    final recipes = ref.watch(recipesProvider).value?.ofMode(RecipeMode.assistFill).isNotEmpty ?? false;
+    return SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  if (_applying)
+                    _tool(
+                      'site.keep',
+                      Icons.inventory_2_outlined,
+                      'Keep a copy',
+                      'Keep a copy of this page',
+                      ready ? _keepCopy : null,
+                    )
+                  else if (!social)
+                    _tool(
+                      'site.save',
+                      Icons.bookmark_add_outlined,
+                      'Save job',
+                      'Save this job',
+                      ready ? _saveJob : null,
+                    ),
+                  if (social)
+                    _tool(
+                      'site.read',
+                      Icons.document_scanner_outlined,
+                      'Read this page',
+                      'Read this page',
+                      ready ? () => _readSocial(t!) : null,
+                    )
+                  else ...[
+                    _tool(
+                      'site.fill',
+                      Icons.auto_fix_high,
+                      'Fill from my answers',
+                      'Fill from my answers',
+                      ready
+                          ? () => fillFromAnswers(context, ref, browser, applicationId: t!.applicationId)
+                          : null,
+                    ),
+                    _tool(
+                      'site.section',
+                      Icons.playlist_add_check,
+                      'Make a section',
+                      'Make a section from this page',
+                      ready ? _proposeSection : null,
+                    ),
+                  ],
+                  _tool(
+                    'site.answers',
+                    _panel ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+                    'Answers',
+                    _panel ? 'Hide your answers' : 'Show your answers beside the page',
+                    _togglePanel,
+                  ),
+                  _tool(
+                    'site.open',
+                    Icons.open_in_browser,
+                    'Open in my browser',
+                    'Open in my browser',
+                    t == null ? null : () => openLink(context, _address(t)),
+                  ),
+                  _tool(
+                    'site.report',
+                    Icons.flag_outlined,
+                    'Report a problem',
+                    'Report a problem with this page',
+                    _reportProblem,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          PopupMenuButton<String>(
+            key: const ValueKey('site.more'),
+            tooltip: 'More tools',
+            enabled: ready,
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) => switch (v) {
+              'read' => readOpenPage(context, ref, browser!),
+              'text' => fillOnPage(context, ref, browser!),
+              'brief' => addPageToBrief(
+                context,
+                ref,
+                browser!,
+                employer: company,
+                applicationId: t?.applicationId,
+              ),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              if (!social)
+                const PopupMenuItem(
+                  value: 'read',
+                  key: ValueKey('site.read'),
+                  child: ListTile(
+                    leading: Icon(Icons.document_scanner_outlined),
+                    title: Text('Read this page'),
+                  ),
+                ),
+              if (recipes)
+                const PopupMenuItem(
+                  value: 'text',
+                  child: ListTile(leading: Icon(Icons.edit_note), title: Text('Fill a text box')),
+                ),
+              const PopupMenuItem(
+                value: 'brief',
+                key: ValueKey('site.brief'),
+                child: ListTile(
+                  leading: Icon(Icons.fact_check_outlined),
+                  title: Text('Add to employer brief'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The pages: each inside Udyoga where the device can, else a note.
+  Widget _pageArea() {
+    if (_noBrowser) {
+      return const _PageNote(
+        title: 'Opened in your browser',
+        text:
+            'This device has no in-app browser, so the page opened in your own browser. Your answers are '
+            'here to copy.',
+      );
+    }
+    if (_tabs.isEmpty) return const Center(child: CircularProgressIndicator());
+    return IndexedStack(
+      index: _active.clamp(0, _tabs.length - 1),
+      sizing: StackFit.expand,
+      children: [
+        for (final t in _tabs)
+          KeyedSubtree(
+            key: ObjectKey(t),
+            child:
+                t.embedded ??
+                (t.opened
+                    // Linux: the page has a window of its own.
+                    ? const _PageNote(
+                        title: 'This page opens in its own window',
+                        text:
+                            'The tabs above switch between windows, and every window shares one sign-in. '
+                            'Google sign-in does not work inside apps: use the site\'s own e-mail sign-in, or '
+                            'Open in my browser.',
+                      )
+                    : const Center(child: CircularProgressIndicator())),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = _tab;
     final opened = t?.opened ?? false;
     final social = t != null && isSocialSite(t.url);
     final research = researchActiveOn(t?.url ?? '', on: ref.watch(researchModeProvider).value ?? false);
-    final answers = _applying ? _Answers(applicationId: t!.applicationId!, onSent: _sent) : null;
     final company = t?.applicationId == null
         ? ''
         : (ref.watch(applicationsProvider).value ?? const <JobApplication>[])
@@ -640,62 +974,6 @@ class _SitePageState extends ConsumerState<SitePage> {
                   .firstOrNull
                   ?.company ??
               '';
-    final actions = [
-      if (_applying)
-        IconButton(
-          icon: const Icon(Icons.inventory_2_outlined),
-          tooltip: 'Keep a copy of this page',
-          onPressed: opened ? _keepCopy : null,
-        )
-      else if (!social)
-        IconButton(
-          icon: const Icon(Icons.bookmark_add_outlined),
-          tooltip: 'Save this job',
-          onPressed: opened ? _saveJob : null,
-        ),
-      IconButton(
-        key: const ValueKey('site.read'),
-        icon: const Icon(Icons.document_scanner_outlined),
-        tooltip: 'Read this page',
-        onPressed: opened ? () => social ? _readSocial(t) : readOpenPage(context, ref, t!.browser) : null,
-      ),
-      if (!social)
-        IconButton(
-          key: const ValueKey('site.fill'),
-          icon: const Icon(Icons.auto_fix_high),
-          tooltip: 'Fill from my answers',
-          onPressed: opened
-              ? () => fillFromAnswers(context, ref, t!.browser, applicationId: t.applicationId)
-              : null,
-        ),
-      if (ref.watch(recipesProvider).value?.ofMode(RecipeMode.assistFill).isNotEmpty ?? false)
-        IconButton(
-          icon: const Icon(Icons.edit_note),
-          tooltip: 'Fill a text box',
-          onPressed: opened ? () => fillOnPage(context, ref, t!.browser) : null,
-        ),
-      IconButton(
-        key: const ValueKey('site.brief'),
-        icon: const Icon(Icons.fact_check_outlined),
-        tooltip: 'Add to employer brief',
-        onPressed: opened
-            ? () =>
-                  addPageToBrief(context, ref, t!.browser, employer: company, applicationId: t.applicationId)
-            : null,
-      ),
-      if (!social)
-        IconButton(
-          key: const ValueKey('site.section'),
-          icon: const Icon(Icons.playlist_add_check),
-          tooltip: 'Make a section from this page',
-          onPressed: opened ? _proposeSection : null,
-        ),
-      IconButton(
-        icon: const Icon(Icons.open_in_browser),
-        tooltip: 'Open in my browser',
-        onPressed: t == null ? null : () => openLink(context, t.url),
-      ),
-    ];
     final researchNote = research
         ? StatusLabel(
             Status.info,
@@ -703,104 +981,305 @@ class _SitePageState extends ConsumerState<SitePage> {
             'Udyoga only reads what is on your screen. Text in pictures is not read here, only their descriptions.',
           )
         : null;
-
-    // Android: the sites in the page, the answers a tab away.
-    if (_tabs.any((t) => t.embedded != null)) {
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(t?.title ?? widget.title, overflow: TextOverflow.ellipsis),
-          actions: actions,
-          bottom: answers == null
-              ? null
-              : PreferredSize(
-                  preferredSize: const Size.fromHeight(48),
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: true, label: Text('Site'), icon: Icon(Icons.public)),
-                        ButtonSegment(
-                          value: false,
-                          label: Text('Your answers'),
-                          icon: Icon(Icons.assignment),
-                        ),
-                      ],
-                      selected: {_showSite},
-                      onSelectionChanged: (v) => setState(() => _showSite = v.first),
-                    ),
-                  ),
-                ),
-        ),
-        body: Column(
-          children: [
-            _tabStrip(),
-            ?researchNote,
-            Expanded(
-              child: IndexedStack(
-                index: _showSite || answers == null ? _active : _tabs.length,
-                children: [for (final t in _tabs) t.embedded ?? const SizedBox.shrink(), ?answers],
+    final panel = _SidePanel(
+      applicationId: t?.applicationId,
+      onSent: _sent,
+      onLink: t == null ? null : () => _link(t),
+      onHide: _togglePanel,
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(t?.title ?? widget.title, overflow: TextOverflow.ellipsis)),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final beside = box.maxWidth >= sidePanelBesideFrom;
+          final page = _pageArea();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!_noBrowser) _tabStrip(),
+              if (t != null && !_noBrowser) _addressBar(t),
+              _toolbar(t, opened: opened, social: social, company: company),
+              const Divider(height: 1),
+              ?researchNote,
+              Expanded(
+                child: beside
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: page),
+                          if (_panel) ...[
+                            const VerticalDivider(width: 1),
+                            SizedBox(width: 380, child: panel),
+                          ],
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: page),
+                          if (_panel) ...[
+                            const Divider(height: 1),
+                            SizedBox(height: box.maxHeight * 0.4, child: panel),
+                          ],
+                        ],
+                      ),
               ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Computers: each page in its own window, the answers here.
-    return PageScaffold(
-      title: t?.title ?? widget.title,
-      actions: actions,
-      children: [
-        if (!_noBrowser) _tabStrip(),
-        ?researchNote,
-        SectionCard(
-          title: _noBrowser ? 'Opened in your browser' : 'Each page opens in its own window',
-          child: Text(
-            [
-              if (_applying)
-                'Sign in and open the form there. Press Fill from my answers (the wand) to fill what Udyoga knows, '
-                    'check every box, and press submit on the site yourself. Udyoga notices the confirmation page.'
-              else if (social)
-                'Sign in there, and do all the scrolling and clicking yourself. Press Read this page to keep what '
-                    'is on screen.'
-              else
-                'Search there. When a job you like is on screen, save it to Udyoga with the bookmark button.',
-              'The tabs above switch between windows; each window shares one sign-in. Google sign-in does not '
-                  'work inside apps: use the site\'s own e-mail sign-in, or Open in my browser. Captchas stay for '
-                  'you to do. On Linux the in-app browser is the least reliable.',
-            ].join(' '),
-          ),
-        ),
-        ?answers,
-      ],
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-/// The answer pack for an application, section by section.
-class _Answers extends ConsumerWidget {
-  const _Answers({required this.applicationId, required this.onSent});
-  final String applicationId;
+/// A short note where a page would be.
+class _PageNote extends StatelessWidget {
+  const _PageNote({required this.title, required this.text});
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(16),
+    child: SectionCard(title: title, child: Text(text)),
+  );
+}
+
+/// Beside the page (below it on a narrow window): the job, where the
+/// application stands, the application's sections, answers to copy and the
+/// answer pack.
+class _SidePanel extends ConsumerWidget {
+  const _SidePanel({
+    required this.applicationId,
+    required this.onSent,
+    required this.onLink,
+    required this.onHide,
+  });
+  final String? applicationId;
+  final Future<void> Function(List<PackSection>) onSent;
+  final VoidCallback? onLink;
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final id = applicationId;
+    final a = id == null
+        ? null
+        : (ref.watch(applicationsProvider).value ?? const <JobApplication>[])
+              .where((a) => a.id == id)
+              .firstOrNull;
+    return Material(
+      key: const ValueKey('site.panel'),
+      color: scheme.surfaceContainerLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    id == null ? 'Your answers' : 'Your application',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('panel.hide'),
+                  tooltip: 'Hide the side panel',
+                  icon: const Icon(Icons.close),
+                  onPressed: onHide,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (id == null)
+                    SectionCard(
+                      title: 'Not linked to an application',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Link this page to an application to see its status, sections and your details here. '
+                            'Udyoga then notices the confirmation page when you submit.',
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey('panel.link'),
+                            onPressed: onLink,
+                            icon: const Icon(Icons.link),
+                            label: const Text('Link to an application'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (a == null)
+                    const SkeletonCards(count: 1)
+                  else ...[
+                    _JobCard(a, onSent: onSent),
+                    ApplicationSections(a.id),
+                  ],
+                  const _CopyAnswers(),
+                  if (a != null) _Answers(a),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The job being applied for, its closing date, and the application's
+/// status, which can be changed here.
+class _JobCard extends ConsumerWidget {
+  const _JobCard(this.a, {required this.onSent});
+  final JobApplication a;
   final Future<void> Function(List<PackSection>) onSent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = ref.watch(profileProvider).value;
-    final a = (ref.watch(applicationsProvider).value ?? const <JobApplication>[])
-        .where((a) => a.id == applicationId)
-        .firstOrNull;
-    if (p == null || a == null) return const SkeletonCards(count: 2);
-    final cv = applicationCv(ref.watch(resumesProvider).value ?? const <Resume>[], a);
-    final statement = cv == null ? '' : TailorNotes(decodeObject(cv.tailoring)).coverLetter;
-    final referees = (ref.watch(leadsProvider).value ?? const <Lead>[])
-        .where((l) => l.kind == 'referee')
-        .toList();
-    final pack = answerPack(p, statement: statement, referees: referees);
-    final sent = Stage.of(a.stage).index >= Stage.applied.index;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
-      shrinkWrap: true,
-      physics: const ClampingScrollPhysics(),
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final job = a.jobId == null
+        ? null
+        : (ref.watch(jobsProvider).value ?? const <Job>[]).where((j) => j.id == a.jobId).firstOrNull;
+    final closing = job?.closing;
+    final now = today();
+    final stage = Stage.of(a.stage);
+    final pack = _packOf(ref, a);
+    final sent = stage.index >= Stage.applied.index;
+    return SectionCard(
+      title: 'The job',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(a.title, key: const ValueKey('panel.title'), style: Theme.of(context).textTheme.titleMedium),
+          if (a.company.isNotEmpty) Text(a.company, style: TextStyle(color: muted)),
+          if (closing != null) ...[
+            const SizedBox(height: 6),
+            StatusLabel(
+              closing.compareTo(addDays(now, 7)) <= 0 ? Status.serious : Status.info,
+              'Closes ${niceDate(closing)} (${relativeDay(closing, now)})',
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('Status'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Tooltip(
+                  message: 'Change where this application stands',
+                  child: DropdownButton<Stage>(
+                    key: const ValueKey('panel.stage'),
+                    isExpanded: true,
+                    value: stage,
+                    items: [for (final s in Stage.values) DropdownMenuItem(value: s, child: Text(s.label))],
+                    onChanged: (s) async {
+                      if (s == null || s == stage) return;
+                      await ref.mutate((x) => x.book.moveTo(a.id, s, date: today()));
+                      if (context.mounted) showMessage(context, 'Moved to ${s.label}.');
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            key: const ValueKey('panel.sent'),
+            onPressed: sent || pack == null ? null : () => onSent(pack),
+            icon: const Icon(Icons.send),
+            label: Text(
+              sent ? 'Sent ${a.applied == null ? '' : niceDate(a.applied!)}' : 'I have submitted it',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Sign in on the site, fill the form (Fill from my answers helps) and press submit there yourself. '
+            'Udyoga notices the confirmation page.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The approved answers from the question inventory, each ready to copy.
+class _CopyAnswers extends ConsumerWidget {
+  const _CopyAnswers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final ready = [
+      for (final g in ref.watch(questionGroupsProvider).value ?? const <QuestionGroup>[])
+        if (g.answers.where((a) => a.status == 'approved' && a.master).firstOrNull ??
+                g.answers.where((a) => a.status == 'approved').firstOrNull
+            case final answer?)
+          (group: g, answer: answer),
+    ];
+    return SectionCard(
+      title: 'Answers to copy',
+      child: ready.isEmpty
+          ? Text(
+              'No approved answers yet. The questions forms ask are kept under Answers; approve an answer '
+              'there and it shows here, ready to copy.',
+              style: TextStyle(color: muted),
+            )
+          : Column(
+              children: [
+                for (final r in ready)
+                  ListTile(
+                    key: ValueKey('panel.answer.${r.group.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(r.group.first.question, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(r.answer.body, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    trailing: IconButton(
+                      key: ValueKey('panel.copy.${r.group.id}'),
+                      tooltip: 'Copy this answer',
+                      icon: const Icon(Icons.copy),
+                      onPressed: () =>
+                          copyText(context, r.answer.body, what: 'Answer copied. Paste it into the form.'),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The answer pack for [a], or null while the profile loads.
+List<PackSection>? _packOf(WidgetRef ref, JobApplication a) {
+  final p = ref.watch(profileProvider).value;
+  if (p == null) return null;
+  final cv = applicationCv(ref.watch(resumesProvider).value ?? const <Resume>[], a);
+  final statement = cv == null ? '' : TailorNotes(decodeObject(cv.tailoring)).coverLetter;
+  final referees = (ref.watch(leadsProvider).value ?? const <Lead>[])
+      .where((l) => l.kind == 'referee')
+      .toList();
+  return answerPack(p, statement: statement, referees: referees);
+}
+
+/// The answer pack for an application, section by section, to copy.
+class _Answers extends ConsumerWidget {
+  const _Answers(this.a);
+  final JobApplication a;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pack = _packOf(ref, a);
+    if (pack == null) return const SkeletonCards(count: 2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final s in pack)
           SectionCard(
@@ -819,16 +1298,6 @@ class _Answers extends ConsumerWidget {
                 ? SelectableText(s.text)
                 : Text(s.missing, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FilledButton.icon(
-            onPressed: sent ? null : () => onSent(pack),
-            icon: const Icon(Icons.send),
-            label: Text(
-              sent ? 'Sent ${a.applied == null ? '' : niceDate(a.applied!)}' : 'I have submitted it',
-            ),
-          ),
-        ),
       ],
     );
   }

@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -138,15 +138,34 @@ class AppHarness {
   }
 }
 
-/// A site "open" in its own window, showing [current].
+/// A site open inside Udyoga (as on Windows), showing [current]; with
+/// [embed] off, open in a window of its own (as on Linux).
 class FakeSiteBrowser implements SiteBrowser {
   final opened = <String>[];
   ({String url, String title, String text})? current;
+  var embed = true;
+
+  /// What the address bar shows; set by [open], changed by tests.
+  final siteState = ValueNotifier(const SiteState());
+  var backs = 0, forwards = 0, reloads = 0;
+
+  @override
+  ValueListenable<SiteState>? get state => embed ? siteState : null;
+
+  @override
+  Future<void> back() async => backs++;
+
+  @override
+  Future<void> forward() async => forwards++;
+
+  @override
+  Future<void> reload() async => reloads++;
 
   @override
   Future<Widget?> open(String url, {required String title}) async {
     opened.add(url);
-    return null;
+    siteState.value = siteState.value.copyWith(url: url, title: title);
+    return embed ? const SizedBox.expand(key: ValueKey('fake.page')) : null;
   }
 
   @override

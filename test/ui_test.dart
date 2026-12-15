@@ -180,9 +180,13 @@ void main() {
     await app.tapText('Clinical Informatics Nurse');
     await app.tapText('Apply for this job');
     expect(tester.takeException(), isNull);
-    // The dialog asks whether it was sent; either answer opens an application.
-    final sent = find.textContaining('sent', findRichText: true);
-    expect(sent, findsWidgets);
+    // The application starts as Preparing. This job has no web address, so
+    // no site opens: the application page has the answers to copy.
+    late List<JobApplication> apps;
+    await tester.runAsync(() async => apps = await app.book.db.select(app.book.db.jobApplications).get());
+    expect(apps.where((a) => a.title == 'Clinical Informatics Nurse').single.stage, 'preparing');
+    expect(app.browser.opened, isEmpty);
+    expect(find.textContaining('This job has no web address'), findsOneWidget);
     await app.close();
   });
 

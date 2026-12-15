@@ -38,7 +38,9 @@ void main() {
     await h.open(seed: (b) => b.saveProfile(sampleProfile));
     await h.run();
     await openPage(h, tester);
-    await h.tap(find.byTooltip('Read this page'));
+    // Less used tools are under More.
+    await h.tap(find.byKey(const ValueKey('site.more')));
+    await h.tapText('Read this page');
     expect(find.text('Found on this page'), findsOneWidget);
     expect(find.text('Job: Records Clerk'), findsOneWidget);
     expect(find.text('Person: Sam Placeholder'), findsOneWidget);
@@ -87,7 +89,8 @@ void main() {
     await h.run();
     await openPage(h, tester);
     await h.settle();
-    await h.tap(find.byTooltip('Fill a text box'));
+    await h.tap(find.byKey(const ValueKey('site.more')));
+    await h.tapText('Fill a text box');
     await tester.enterText(find.byType(TextField).last, 'Hello Sam, a short note.');
     await h.tapText('Preview');
     expect(find.text('Dry run: nothing is filled yet'), findsOneWidget);
