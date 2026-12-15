@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../dates.dart';
 import '../ui/widgets.dart' show Status;
+import 'history.dart';
 import 'rules.dart';
 import 'sentinel.dart';
 import 'threats.dart';
@@ -69,6 +70,7 @@ Map<String, Object?> buildSentinelReportData({
   required List<SecurityCheck> checks,
   SentinelRules? rules,
   ThreatList? threats,
+  List<SentinelHistoryEntry> history = const [],
   DateTime? generatedAt,
 }) {
   final ts = (generatedAt ?? DateTime.now()).toUtc();
@@ -106,6 +108,7 @@ Map<String, Object?> buildSentinelReportData({
             'added': t.added,
           },
       ],
+    if (history.isNotEmpty) 'history': [for (final h in history.take(30)) h.toJson()],
   };
 }
 
@@ -116,6 +119,7 @@ String formatSentinelJson({
   required List<SecurityCheck> checks,
   SentinelRules? rules,
   ThreatList? threats,
+  List<SentinelHistoryEntry> history = const [],
   DateTime? generatedAt,
 }) {
   final data = buildSentinelReportData(
@@ -124,6 +128,7 @@ String formatSentinelJson({
     checks: checks,
     rules: rules,
     threats: threats,
+    history: history,
     generatedAt: generatedAt,
   );
   return '${const JsonEncoder.withIndent('  ').convert(data)}\n';
@@ -136,6 +141,7 @@ String formatSentinelMarkdown({
   required List<SecurityCheck> checks,
   SentinelRules? rules,
   ThreatList? threats,
+  List<SentinelHistoryEntry> history = const [],
   DateTime? generatedAt,
 }) {
   final ts = (generatedAt ?? DateTime.now()).toUtc();
@@ -191,6 +197,18 @@ String formatSentinelMarkdown({
       b.writeln(
         '- **${t.cve}** — ${redactReportText(t.vendor)} ${redactReportText(t.product)}$rw (added ${t.added})',
       );
+    }
+    b.writeln();
+  }
+
+  if (history.isNotEmpty) {
+    b
+      ..writeln('## Posture History (Recent ${history.take(15).length})')
+      ..writeln();
+    for (final h in history.take(15)) {
+      final summary = h.actionableCount == 0 ? 'All clear' : '${h.actionableCount} to look at';
+      final resolvedNote = h.resolvedIds.isEmpty ? '' : ' — resolved: ${h.resolvedIds.join(', ')}';
+      b.writeln('- **${h.date}** (${_statusLabel(h.status)}): $summary (${h.checksRun} checks)$resolvedNote');
     }
     b.writeln();
   }

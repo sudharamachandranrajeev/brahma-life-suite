@@ -6,6 +6,7 @@ import '../db/synced_database.dart' show appDataDirectory;
 import '../help/ask_ai_ui.dart';
 import '../sentinel/core_checks.dart';
 import '../sentinel/digest.dart';
+import '../sentinel/history.dart';
 import '../sentinel/osv.dart';
 import '../sentinel/report_export.dart';
 import '../sentinel/rules.dart';
@@ -52,17 +53,44 @@ class SentinelTile extends ConsumerWidget {
 }
 
 /// Everything Sentinel found, most severe first, each with its fix.
-class SentinelPage extends ConsumerWidget {
+class SentinelPage extends ConsumerStatefulWidget {
   const SentinelPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SentinelPage> createState() => _SentinelPageState();
+}
+
+class _SentinelPageState extends ConsumerState<SentinelPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recordIfReady());
+  }
+
+  Future<void> _recordIfReady() async {
+    if (!mounted) return;
+    final report = ref.read(sentinelProvider);
+    if (report.checking) return;
+    final checksRun = ref.read(sentinelChecksProvider).length;
+    try {
+      await ref.read(sentinelHistoryProvider.notifier).record(report, checksRun: checksRun);
+    } on Object {
+      // Non-fatal: history recording is best-effort (and skipped in minimal widget tests).
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<SentinelReport>(sentinelProvider, (prev, next) {
+      if (!next.checking) _recordIfReady();
+    });
     final r = ref.watch(sentinelProvider);
     final checks = ref.watch(sentinelChecksProvider);
     final updates = ref.watch(updateChecksProvider).value ?? true;
     final threatsOn = ref.watch(threatWatchProvider).value ?? true;
     final osvOn = ref.watch(osvWatchProvider).value ?? true;
     final digest = ref.watch(sentinelDigestProvider).value ?? const SentinelDigestPrefs();
+    final history = ref.watch(sentinelHistoryProvider).value ?? const <SentinelHistoryEntry>[];
     final threatList = ref.watch(threatsProvider).value;
     final rulesAsync = ref.watch(sentinelRulesProvider);
     final rules = rulesAsync.hasError ? null : rulesAsync.value;
@@ -81,6 +109,7 @@ class SentinelPage extends ConsumerWidget {
               checks: checks,
               rules: rules,
               threats: threatsOn ? threatList : null,
+              history: history,
             ),
           ),
         ),
@@ -90,6 +119,7 @@ class SentinelPage extends ConsumerWidget {
         _PostureCard(report: r, checks: checks, rules: rules),
         for (final f in r.findings) _FindingCard(f),
         if (threatsOn && threatList != null && threatList.threats.isNotEmpty) _GlobalThreatsCard(threatList),
+        _HistoryCard(history: history),
         SectionCard(
           title: 'Settings',
           padding: const EdgeInsets.only(bottom: 8),
@@ -397,6 +427,7 @@ class _ExportReportDialog extends StatefulWidget {
     required this.checks,
     required this.rules,
     required this.threats,
+    this.history = const [],
   });
 
   final String appName;
@@ -404,6 +435,7 @@ class _ExportReportDialog extends StatefulWidget {
   final List<SecurityCheck> checks;
   final SentinelRules? rules;
   final ThreatList? threats;
+  final List<SentinelHistoryEntry> history;
 
   @override
   State<_ExportReportDialog> createState() => _ExportReportDialogState();
@@ -421,6 +453,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
           checks: widget.checks,
           rules: widget.rules,
           threats: widget.threats,
+          history: widget.history,
           generatedAt: _generatedAt,
         )
       : formatSentinelJson(
@@ -429,6 +462,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
           checks: widget.checks,
           rules: widget.rules,
           threats: widget.threats,
+          history: widget.history,
           generatedAt: _generatedAt,
         );
 
@@ -621,6 +655,91 @@ class SentinelDigestBanner extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _HistoryCard extends ConsumerWidget {
+  const _HistoryCard({required this.history});
+
+  final List<SentinelHistoryEntry> history;
+
+  Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear posture history?'),
+        content: const Text(
+          'Removes saved Sentinel posture snapshots on this device. Active security checks are unaffected.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Clear')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await guarded(context, () => ref.read(sentinelHistoryProvider.notifier).clear());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    return SectionCard(
+      title: 'Posture history',
+      child: history.isEmpty
+          ? Text(
+              'Sentinel keeps a privacy-safe local timeline of your security posture (dates, counts, '
+              'and resolved finding IDs — never personal data).',
+              style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final entry in history.take(10))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          sentinelIcon(entry.status),
+                          size: 18,
+                          color: entry.status == Status.good ? scheme.primary : entry.status.color,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${entry.date} · ${entry.actionableCount == 0 ? 'All clear' : '${entry.actionableCount} to look at'}',
+                                style: type.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              Text(
+                                entry.resolvedIds.isEmpty
+                                    ? '${entry.checksRun} checks monitored'
+                                    : '${entry.checksRun} checks · Resolved: ${entry.resolvedIds.join(', ')}',
+                                style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: () => _confirmClear(context, ref),
+                    child: const Text('Clear history'),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
