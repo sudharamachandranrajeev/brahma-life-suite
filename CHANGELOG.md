@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-15)
 
 - From your work: Vidya reads Sachiva's work log and suggests topics for gaps and frequent work, matching courses or a new "From my work" course. Add, Not now or Never; nothing changes without a tap. Work-log entries count as framework evidence. Database schema 13.
 - Camera setup check: lists every camera on the device and opens the one you choose (kept on this device). When a camera gives no picture, the check stops and shows the reason the system gave.
