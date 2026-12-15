@@ -38,11 +38,37 @@ String formatBytes(int bytes) {
   return unit == 0 ? '${value.round()} B' : '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
-const _protectedExtensions = ['.sqlite', '.sqlite-wal', '.sqlite-shm', '.db', '.key'];
+const _protectedExtensions = [
+  '.sqlite',
+  '.sqlite-wal',
+  '.sqlite-shm',
+  '.sqlite-journal',
+  '.db',
+  '.db-wal',
+  '.db-shm',
+  '.db-journal',
+  '.key',
+  '.keybackup',
+  '.keybackup.part',
+];
 
 bool _isProtectedFile(String path) {
   final lower = path.toLowerCase();
   return _protectedExtensions.any(lower.endsWith);
+}
+
+Future<bool> _dirsOverlap(Directory a, Directory b) async {
+  try {
+    final ca = (await a.resolveSymbolicLinks()).toLowerCase();
+    final cb = (await b.resolveSymbolicLinks()).toLowerCase();
+    final sep = Platform.pathSeparator;
+    final aPrefix = ca.endsWith(sep) ? ca : '$ca$sep';
+    final bPrefix = cb.endsWith(sep) ? cb : '$cb$sep';
+    return ca == cb || ca.startsWith(bPrefix) || cb.startsWith(aPrefix);
+  } on FileSystemException {
+    // If either path cannot be resolved safely, refuse cleanup.
+    return true;
+  }
 }
 
 /// Measures encrypted databases in [dataDir] and disposable cache files in [cacheDir].
@@ -54,23 +80,27 @@ Future<StorageSummary> inspectStorage({
 }) async {
   final dbSizes = <String, int>{};
   if (await dataDir.exists()) {
-    await for (final entity in dataDir.list(followLinks: false)) {
-      if (entity is! File) continue;
-      final base = entity.uri.pathSegments.last;
-      String? id;
-      if (base.endsWith('.sqlite')) {
-        id = base.substring(0, base.length - '.sqlite'.length);
-      } else if (base.endsWith('.sqlite-wal')) {
-        id = base.substring(0, base.length - '.sqlite-wal'.length);
-      } else if (base.endsWith('.sqlite-shm')) {
-        id = base.substring(0, base.length - '.sqlite-shm'.length);
+    try {
+      await for (final entity in dataDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final base = entity.uri.pathSegments.last;
+        String? id;
+        if (base.endsWith('.sqlite')) {
+          id = base.substring(0, base.length - '.sqlite'.length);
+        } else if (base.endsWith('.sqlite-wal')) {
+          id = base.substring(0, base.length - '.sqlite-wal'.length);
+        } else if (base.endsWith('.sqlite-shm')) {
+          id = base.substring(0, base.length - '.sqlite-shm'.length);
+        }
+        if (id == null || id.isEmpty) continue;
+        try {
+          dbSizes[id] = (dbSizes[id] ?? 0) + await entity.length();
+        } on FileSystemException {
+          // Ignore transient file access races.
+        }
       }
-      if (id == null || id.isEmpty) continue;
-      try {
-        dbSizes[id] = (dbSizes[id] ?? 0) + await entity.length();
-      } on FileSystemException {
-        // Ignore transient file access races.
-      }
+    } on FileSystemException {
+      // Ignore unreadable directory.
     }
   }
 
@@ -81,15 +111,19 @@ Future<StorageSummary> inspectStorage({
 
   var cacheBytes = 0;
   var cacheFileCount = 0;
-  if (await cacheDir.exists()) {
-    await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
-      if (entity is! File || _isProtectedFile(entity.path)) continue;
-      try {
-        cacheBytes += await entity.length();
-        cacheFileCount++;
-      } on FileSystemException {
-        // Ignore unreadable/locked files.
+  if (await cacheDir.exists() && !await _dirsOverlap(cacheDir, dataDir)) {
+    try {
+      await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
+        if (entity is! File || _isProtectedFile(entity.path)) continue;
+        try {
+          cacheBytes += await entity.length();
+          cacheFileCount++;
+        } on FileSystemException {
+          // Ignore unreadable/locked files.
+        }
       }
+    } on FileSystemException {
+      // Ignore unreadable directory.
     }
   }
 
@@ -97,26 +131,37 @@ Future<StorageSummary> inspectStorage({
 }
 
 /// Deletes disposable temporary files inside [cacheDir], never following
-/// symlinks and never touching `.sqlite`, `.db`, or `.key` files.
-Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(Directory cacheDir) async {
+/// symlinks, never touching protected database/key files, and refusing to run
+/// if canonical [cacheDir] overlaps [dataDir].
+Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(
+  Directory cacheDir, {
+  required Directory dataDir,
+}) async {
   if (!await cacheDir.exists()) return (filesDeleted: 0, bytesFreed: 0);
+  if (await dataDir.exists() && await _dirsOverlap(cacheDir, dataDir)) {
+    return (filesDeleted: 0, bytesFreed: 0);
+  }
   var filesDeleted = 0;
   var bytesFreed = 0;
   final dirs = <Directory>[];
-  await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
-    if (entity is File) {
-      if (_isProtectedFile(entity.path)) continue;
-      try {
-        final size = await entity.length();
-        await entity.delete();
-        filesDeleted++;
-        bytesFreed += size;
-      } on FileSystemException {
-        // Skip files currently locked by the OS.
+  try {
+    await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
+      if (entity is File) {
+        if (_isProtectedFile(entity.path)) continue;
+        try {
+          final size = await entity.length();
+          await entity.delete();
+          filesDeleted++;
+          bytesFreed += size;
+        } on FileSystemException {
+          // Skip files currently locked by the OS.
+        }
+      } else if (entity is Directory) {
+        dirs.add(entity);
       }
-    } else if (entity is Directory) {
-      dirs.add(entity);
     }
+  } on FileSystemException {
+    // Stop cleanly if a subdirectory disappears or denies access.
   }
   // Remove empty subdirectories deepest-first.
   dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
@@ -136,7 +181,7 @@ Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(Directory cache
 /// are fetched on the next check.
 Future<void> clearCachedFeeds(SyncedDatabase db) async {
   for (final key in const ['sentinel.threats.list', 'sentinel.osv.cache', 'suite.linked.releases']) {
-    await db.setLocalSetting(key, '');
+    await db.setLocalSetting(key, 'null');
   }
 }
 

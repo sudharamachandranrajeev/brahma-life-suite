@@ -20,15 +20,19 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   Future<void> _cleanCache() async {
     setState(() => _busy = true);
     try {
+      final dataDir = await appDataDirectory();
       final cacheDir = await appCacheDirectory();
-      final result = await clearCacheDirectory(cacheDir);
-      ref.invalidate(storageSummaryProvider);
+      final result = await clearCacheDirectory(cacheDir, dataDir: dataDir);
       if (!mounted) return;
+      ref.invalidate(storageSummaryProvider);
       final msg = result.filesDeleted == 0
           ? 'Temporary cache is already clean.'
           : 'Freed ${formatBytes(result.bytesFreed)} (${result.filesDeleted} temporary '
                 '${result.filesDeleted == 1 ? 'file' : 'files'} removed).';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -38,13 +42,16 @@ class _StoragePageState extends ConsumerState<StoragePage> {
     setState(() => _busy = true);
     try {
       await clearCachedFeeds(ref.read(coreSessionProvider).db);
+      if (!mounted) return;
       ref.invalidate(threatsProvider);
       ref.invalidate(osvReportProvider);
       ref.invalidate(linkedReleasesProvider);
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cleared cached feeds. Fresh data will load on next check.')),
       );
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -73,7 +80,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
           error: (e, _) => Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Could not read storage usage: $e'),
+              child: Text('Could not read storage usage: ${describeError(e)}'),
             ),
           ),
           data: (s) => Column(

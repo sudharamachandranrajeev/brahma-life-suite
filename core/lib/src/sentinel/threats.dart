@@ -234,7 +234,15 @@ final threatsProvider = FutureProvider<ThreatList?>((ref) async {
   if (!await ref.watch(threatWatchProvider.future)) return null;
   const key = 'sentinel.threats.list';
   final db = ref.watch(coreSessionProvider).db;
-  final kept = ThreatList.fromJson(jsonDecode(await db.localSetting(key) ?? 'null'));
+  ThreatList? kept;
+  final saved = await db.localSetting(key);
+  if (saved != null && saved.isNotEmpty) {
+    try {
+      kept = ThreatList.fromJson(jsonDecode(saved));
+    } on FormatException {
+      kept = null;
+    }
+  }
   if (kept != null && DateTime.now().difference(kept.fetched) < threatsFresh) return kept;
   try {
     final fresh = await ref.read(threatFeedProvider.future);
