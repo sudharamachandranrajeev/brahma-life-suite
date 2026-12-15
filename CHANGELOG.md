@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.4.1 (2026-12-15)
+
+- Android release builds now enable Java core library desugaring for reminder notifications, and Linux release smoke tests include WebKitGTK 4.1, GStreamer and libmpv runtime libraries (0.4.0 was not published because Android and Linux smoke checks failed).
+
 ## 0.4.0 (2026-12-14)
 
 - **Choose your apps**: tap **Manage apps** on the home screen (or **Settings → Choose your apps**) to turn any built-in or linked app on or off, pin favourites to the top, and drag to reorder. Hiding an app pauses its background checks while keeping its encrypted data safe on your device.

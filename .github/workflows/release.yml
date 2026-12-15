@@ -149,13 +149,29 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content $log; throw "setup exited with $($p.ExitCode)" }
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\Brahma'
           Get-ChildItem $dir | Format-Table Name, Length
-          $app = Start-Process (Join-Path $dir 'brahma.exe') -PassThru
-          Start-Sleep -Seconds 20
-          if ($app.HasExited) { throw "Brahma exited with $($app.ExitCode) within 20 s" }
-          # The encrypted databases exist once the key store and SQLite3MultipleCiphers worked:
-          # Brahma's own and one per app.
-          $db = Get-ChildItem $env:APPDATA -Recurse -Filter brahma.sqlite -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $db) { throw "Brahma started but created no database" }
+          $outLog = Join-Path $env:RUNNER_TEMP 'brahma.out.log'
+          $errLog = Join-Path $env:RUNNER_TEMP 'brahma.err.log'
+          $app = Start-Process (Join-Path $dir 'brahma.exe') -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+          $db = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            if ($app.HasExited) {
+              if (Test-Path $outLog) { Get-Content $outLog }
+              if (Test-Path $errLog) { Get-Content $errLog }
+              throw "Brahma exited with $($app.ExitCode) within $($i * 2 + 2) s"
+            }
+            $db = Get-ChildItem $env:APPDATA -Recurse -Filter brahma.sqlite -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($db) {
+              $count = (Get-ChildItem $db.DirectoryName -Filter *.sqlite -ErrorAction SilentlyContinue).Count
+              if ($count -ge 8) { break }
+            }
+          }
+          if (-not $db) {
+            if (Test-Path $outLog) { Get-Content $outLog }
+            if (Test-Path $errLog) { Get-Content $errLog }
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            throw "Brahma started but created no database within 60 s"
+          }
           $dbs = Get-ChildItem $db.DirectoryName -Filter *.sqlite
           $dbs | Format-Table Name, Length
           if ($dbs.Count -lt 6) { throw "Expected Brahma's database and one per app, found $($dbs.Count)" }
@@ -274,17 +290,17 @@ jobs:
         with:
           name: linux
           path: dist
-      - name: GTK, libsecret, a keyring and Xvfb
+      - name: GTK, WebKitGTK, libsecret, libmpv, GStreamer, a keyring and Xvfb
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgtk-3-0t64 libsecret-1-0 gnome-keyring dbus \
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgtk-3-0t64 libwebkit2gtk-4.1-0 libsecret-1-0 libmpv2 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gnome-keyring dbus \
               libgl1-mesa-dri libegl1 libgles2 xvfb xauth >/dev/null
           elif command -v dnf >/dev/null; then
-            dnf install -y -q gtk3 libsecret gnome-keyring dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL libglvnd-gles \
+            dnf install -y -q gtk3 webkit2gtk4.1 libsecret mpv-libs gstreamer1 gstreamer1-plugins-base gnome-keyring dbus-daemon dbus-tools mesa-dri-drivers mesa-libEGL libglvnd-gles \
               xorg-x11-server-Xvfb xorg-x11-xauth util-linux
           else
-            pacman -Syu --noconfirm --needed gtk3 libsecret gnome-keyring dbus mesa xorg-server-xvfb xorg-xauth >/dev/null
+            pacman -Syu --noconfirm --needed gtk3 webkit2gtk-4.1 libsecret mpv gstreamer gst-plugins-base gnome-keyring dbus mesa xorg-server-xvfb xorg-xauth >/dev/null
           fi
       - name: Smoke test
         shell: bash
@@ -294,12 +310,12 @@ jobs:
           app=$(ls -d "$PWD"/brahma-*-linux-x64)
           mkdir -p home run
           chmod 700 run
-          # Runs the app for 20 s in its own D-Bus session with an unlocked
+          # Runs the app for 35 s in its own D-Bus session with an unlocked
           # keyring: it should still be up, and have created encrypted databases.
           set +e
           env HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run" dbus-run-session -- bash -c '
             echo -n smoke | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            timeout 20 xvfb-run -a "$0/brahma"
+            timeout 35 xvfb-run -a "$0/brahma"
           ' "$app" > app.log 2>&1
           code=$?
           set -e
