@@ -41,7 +41,7 @@ Good luck!''');
       expect(c.topics.map((t) => (t.title, t.minutes)), [('Greetings', 30), ('Numbers', 600)]);
       expect(c.topics[1].resources, ['Book — https://x', 'Site']);
       expect(c.hours, 11); // from topic minutes when not given
-      expect(p.cards.single, (deck: 'Basics', course: 'Basics', front: 'Hola', back: 'Hello'));
+      expect(p.cards.single, (id: '', deck: 'Basics', course: 'Basics', front: 'Hola', back: 'Hello'));
     });
 
     test('cloze cards need no back; duplicate course titles keep the first', () {
@@ -88,7 +88,7 @@ Good luck!''');
         says('not valid JSON'),
       );
       expect(() => parseCurriculum('{"format": "vidya-decks", "cards": []}'), says('card file'));
-      expect(() => parseCurriculum(plan({'version': 2})), says('newer Vidya'));
+      expect(() => parseCurriculum(plan({'version': curriculumVersion + 1})), says('newer Vidya'));
       expect(() => parseCurriculum('{"program": {"goal": "x"}, "courses": [{"title": "c"}]}'), says('title'));
       expect(() => parseCurriculum(plan({'courses': []})), says('no courses'));
       expect(
@@ -108,7 +108,40 @@ Good luck!''');
         curriculumPrompt.indexOf('RULES:'),
       );
       final p = parseCurriculum(example);
-      expect(p.courses.single.topics.single.resources.single, 'Resource name — https://…');
+      final topic = p.courses.single.topics.single;
+      expect(topic.criteria, ['c1']);
+      expect(p.criteria.single.essential, isTrue);
+      expect(topic.items.map((i) => i.type), [
+        'video',
+        'practice task',
+        'scenario',
+        'quiz',
+        'interview drill',
+        'interview drill',
+        'capstone',
+      ]);
+      // A5: the stress test's table, with its high-risk row.
+      expect(jsonDecode(topic.items[2].content), containsPair('columns', hasLength(4)));
+      expect(jsonDecode(topic.items[2].content)['rows'][0], containsPair('risk', 'high'));
+      // A3: the challenging drill's panel and level, and the capstone on both drills.
+      expect(jsonDecode(topic.items[5].content), containsPair('persona', 'challenging'));
+      expect(jsonDecode(topic.items[5].content), containsPair('ladder', 2));
+      expect(jsonDecode(topic.items[6].content), {
+        'drills': ['d1', 'd2'],
+        'average': 4.0,
+        'minimum': 3,
+        'passesInRow': 2,
+        'minutes': 45,
+      });
+      expect(topic.items.first.url, 'https://…');
+      expect(topic.items[1].content, contains('doneWhen'));
+      expect(curriculumPrompt, contains('"version": $curriculumVersion'));
+      // Format 3: the journey example reads, with its research stage.
+      final j = p.journey!;
+      expect((j.employer, j.sector), ("Employer's name", 'nhs'));
+      final research = j.stage('research')!;
+      expect(research.teach.single.source!.url, 'https://…');
+      expect(research.produce.single.kind, 'list');
     });
 
     test('parts pasted one after another read separately; missing parts are named', () {

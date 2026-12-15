@@ -1,7 +1,7 @@
 name: udyoga
 description: "Udyoga - career and job search: matched openings, tailored CVs, applications, contacts, career paths, learning and interview practice (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.6.0+14
+version: 0.11.0+21
 
 environment:
   sdk: ^3.13.5
@@ -13,6 +13,21 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/brahma-life-suite.git
       path: core
+  # Shared motion and components (the kit), recoloured azure through a
+  # KitPalette. pubspec_overrides.yaml points it at a local checkout too.
+  ui_kit:
+    git:
+      url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
+      path: packages/ui_kit
+      ref: v0.5.1
+  # The mock interviewer: voice, camera set-up cues, question plans and
+  # verified-quote scoring. It brings the native speech and vision
+  # libraries (sherpa_onnx, record, audioplayers, camera, LiteRT).
+  interview_engine:
+    git:
+      url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
+      path: packages/interview_engine
+      ref: v0.5.1
   archive: ^4.0.0
   drift: ^2.35.2
   file_picker: ^13.1.0
@@ -31,20 +46,38 @@ dependencies:
   desktop_webview_window: 0.3.2
   webview_flutter: ^4.14.1
   shadcn_ui: ^0.59.0
-  flutter_animate: ^4.5.2
-  smooth_sheets: ^1.3.1
   toastification: ^3.2.2
   enough_mail: ^3.0.0
-
+  workmanager: ^0.10.10
+  html: ^0.15.7
+  google_mlkit_text_recognition: ^1.0.3
+  # The device checks in tool/ call sherpa_onnx directly; the app itself
+  # gets it through interview_engine.
+  sherpa_onnx: ^2.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   drift_dev: ^2.35.1
   build_runner: ^2.16.2
+  # tool/gen_sponsor_rules.dart reads the rules YAML.
+  yaml: ^3.1.3
 
 flutter:
   uses-material-design: true
+  # The full ONS SOC 2020 coding index (Open Government Licence v3.0), made
+  # by tool/gen_soc_index.dart and loaded once on first use.
+  assets:
+    - assets/soc/soc2020_index.tsv.gz
+    # UK sponsorship rules per SOC code, made by tool/gen_sponsor_rules.dart
+    # from tool/data/uk_sponsor_rules.yaml.
+    - assets/rules/uk_sponsor_rules.json
+    # Census ethnic group counts for the opt-in area profile (England and
+    # Wales, Scotland, Northern Ireland; Open Government Licence v3.0), made
+    # by tool/gen_area_census.dart.
+    - assets/area/ew.tsv.gz
+    - assets/area/sc.tsv.gz
+    - assets/area/ni.tsv.gz
   # Inter for reading (built for screens, sharp at small sizes); Plus Jakarta
   # Sans for headings. Both SIL OFL 1.1, bundled so no font is fetched.
   fonts:

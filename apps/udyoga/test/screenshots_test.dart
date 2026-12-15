@@ -227,6 +227,14 @@ void main() {
     ),
   );
 
+  // The Coach with Sachiva's work log: today's entries above the check-in,
+  // the Sachiva story as a draft, CV lines and milestones.
+  testWidgets(
+    'work log screenshots',
+    skip: out == null,
+    (tester) => pageShots(tester, 'worklog', seedWorkLog, [(390, 3000), (1400, 2400)], ['Coach']),
+  );
+
   // The people pages and Today with replies waiting and someone to keep in
   // touch with.
   testWidgets(
@@ -276,7 +284,8 @@ void main() {
               'did': 'did:plc:jordan',
               'handle': 'jordan.example.com',
               'displayName': 'Jordan Example',
-              'description': 'Health informatics in Yorkshire. EPR, clinical safety and the odd ward round.',
+              'description':
+                  'Health informatics in Exampleshire. EPR, clinical safety and the odd ward round.',
             },
             {
               'did': 'did:plc:priya',

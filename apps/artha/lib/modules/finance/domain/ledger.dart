@@ -263,6 +263,58 @@ class Ledger {
     return id;
   }
 
+  /// Saves many new entries in one transaction: one account lookup, one
+  /// batch for the rows, then each is stamped for sync. For imports, where
+  /// saving one by one costs a round trip per statement.
+  Future<List<String>> saveEntries(List<EntryInput> entries) async {
+    if (entries.isEmpty) return const [];
+    final ids = [for (final e in entries) e.id ?? newId()];
+    await db.transaction(() async {
+      final refs = await accountRefs({for (final e in entries) ...e.postings.map((p) => p.accountId)});
+      for (final e in entries) {
+        validateEntry(e, refs);
+      }
+      await db.batch((b) {
+        for (var i = 0; i < entries.length; i++) {
+          final e = entries[i];
+          b.insert(
+            db.entries,
+            EntriesCompanion.insert(
+              id: ids[i],
+              date: e.date,
+              currency: e.currency,
+              payee: Value(e.payee),
+              memo: Value(e.memo),
+              status: Value(e.status),
+              importRef: Value(e.importRef),
+              tags: Value(jsonEncode(e.tags)),
+              reviewed: e.reviewed == null ? const Value.absent() : Value(e.reviewed!),
+              deleted: const Value(false),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+          b.deleteWhere(db.postings, (p) => p.entryId.equals(ids[i]));
+          b.insertAll(db.postings, [
+            for (var j = 0; j < e.postings.length; j++)
+              PostingsCompanion.insert(
+                id: '${ids[i]}:$j',
+                entryId: ids[i],
+                accountId: e.postings[j].accountId,
+                amount: e.postings[j].amount,
+                value: e.postings[j].value,
+                memo: Value(e.postings[j].memo),
+                position: j,
+              ),
+          ]);
+        }
+      });
+      for (final id in ids) {
+        await store.touch(db.entries, id);
+      }
+    });
+    return ids;
+  }
+
   /// Replaces an entry's postings. Postings ids are derived from the entry id
   /// so replays from sync are idempotent.
   Future<void> writePostings(String entryId, List<PostingInput> postings) async {
@@ -574,6 +626,28 @@ class Ledger {
     )..where((x) => x.id.equals(id))).write(EntriesCompanion(payee: Value(payee), memo: Value(memo)));
     await store.touch(db.entries, id);
   }
+
+  /// Puts entries back exactly as they were in [snapshot] (for undo): date,
+  /// text, lines and review state. A deleted entry comes back.
+  Future<void> restoreEntries(List<(Entry, List<Posting>)> snapshot) => db.transaction(() async {
+    for (final (e, postings) in snapshot) {
+      final lines = [...postings]..sort((a, b) => a.position.compareTo(b.position));
+      await saveEntry(
+        EntryInput(
+          id: e.id,
+          date: e.date,
+          currency: e.currency,
+          payee: e.payee,
+          memo: e.memo,
+          status: e.status,
+          tags: (jsonDecode(e.tags) as List).cast<String>(),
+          importRef: e.importRef,
+          reviewed: e.reviewed,
+          postings: [for (final p in lines) PostingInput(p.accountId, p.amount, p.value, memo: p.memo)],
+        ),
+      );
+    }
+  });
 
   /// Takes entries out of the review queue, or puts them back.
   Future<void> setReviewed(Iterable<String> ids, {bool reviewed = true}) => db.transaction(() async {

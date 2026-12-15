@@ -40,12 +40,47 @@ const ukBanks = [
 enum _Col { date, description, out, inn, amount, balance }
 
 const _labels = <_Col, List<String>>{
-  _Col.out: ['paid out', 'money out', 'payments out', 'withdrawals', 'withdrawn', 'debits', 'debit', 'out'],
-  _Col.inn: ['paid in', 'money in', 'payments in', 'deposits', 'credits', 'credit', 'in'],
-  _Col.balance: ['balance'],
+  _Col.out: [
+    'paid out',
+    'money out',
+    'payments out',
+    'withdrawal amt',
+    'withdrawal amount',
+    'debit amount',
+    'withdrawals',
+    'withdrawal',
+    'withdrawn',
+    'debits',
+    'debit',
+    'out',
+  ],
+  _Col.inn: [
+    'paid in',
+    'money in',
+    'payments in',
+    'deposit amt',
+    'deposit amount',
+    'credit amount',
+    'deposits',
+    'deposit',
+    'credits',
+    'credit',
+    'in',
+  ],
+  _Col.balance: ['closing balance', 'balance'],
   _Col.amount: ['amount'],
-  _Col.description: ['description', 'details', 'transaction', 'particulars', 'payee', 'merchant'],
-  _Col.date: ['date'],
+  _Col.description: [
+    'description',
+    'transaction details',
+    'details',
+    'narration',
+    'transaction',
+    'particulars',
+    'remarks',
+    'payee',
+    'merchant',
+  ],
+  _Col.date: ['txn date', 'tran date', 'transaction date', 'date'],
 };
 
 // Words that sit in heading rows beside the labels, such as Lloyds' "Card
@@ -60,6 +95,19 @@ const _headingFiller = {
   'reference',
   'ref',
   'type',
+  // Indian layouts: "Chq./Ref.No.", "Value Dt", "Amount (in Rs.)".
+  'chq',
+  'chq ref no',
+  'cheque',
+  'no',
+  'value',
+  'value dt',
+  'dt',
+  'amt',
+  'in',
+  'rs',
+  'inr',
+  'value date',
 };
 
 class _Column {
@@ -71,23 +119,56 @@ class _Column {
 }
 
 final _money = RegExp(
-  r'^\(?([-+]?)£?\$?€?(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\)?(CR|DR|OD|-)?$',
+  r'^\(?([-+]?)(?:£|\$|€|₹|RS\.?|INR|GBP|USD|EUR)?([-+]?)(\d[\d,.]*)\)?(CR|DR|OD|-)?$',
   caseSensitive: false,
 );
 // HSBC marks overdrawn balances with a lone D.
 final _marker = RegExp(r'^(CR|DR|OD|D)$', caseSensitive: false);
 
-/// A money token: its value in pence and whether it is marked as a debit
-/// ("-", "DR", "OD", brackets) or credit ("CR").
+/// A money token: its value in minor units and whether it is marked as a
+/// debit ("-", "DR", "OD", brackets) or credit ("CR"). Reads UK/US
+/// "1,234.56", Indian lakh grouping "1,23,456.78", European "1.234,56", with
+/// £ $ € ₹ Rs INR in front. The decimals must match [scale] exactly.
 ({int value, bool? credit})? _amount(String s, int scale) {
-  final m = _money.firstMatch(s.replaceAll('£ ', '£'));
-  if (m == null || scale != 2) return null;
-  final value = int.parse(m.group(2)!.replaceAll(',', '')) * 100 + int.parse(m.group(3)!);
+  final m = _money.firstMatch(cleanAmount(s).replaceAll(' ', ''));
+  if (m == null || scale < 1) return null;
+  final value = _grouped(m.group(3)!, scale);
+  if (value == null) return null;
   final mark = (m.group(4) ?? '').toUpperCase();
+  final minus = m.group(1) == '-' || m.group(2) == '-';
   bool? credit;
-  if (m.group(1) == '-' || mark == '-' || mark == 'DR' || mark == 'OD' || s.startsWith('(')) credit = false;
-  if (mark == 'CR' || m.group(1) == '+') credit = true;
+  if (minus || mark == '-' || mark == 'DR' || mark == 'OD' || s.trimLeft().startsWith('(')) credit = false;
+  if (mark == 'CR' || m.group(1) == '+' || m.group(2) == '+') credit = true;
   return (value: value, credit: credit);
+}
+
+/// [_amount] for tests.
+({int value, bool? credit})? pdfAmount(String s, int scale) => _amount(s, scale);
+
+/// "1,234.56" / "1,23,456.78" / "1.234,56" / "1234.56" in minor units, or
+/// null when the grouping is not a real one (so a date or a code is never
+/// read as money).
+int? _grouped(String n, int scale) {
+  if (n.length <= scale + 1) return null;
+  final sep = n[n.length - scale - 1];
+  if (sep != '.' && sep != ',') return null;
+  final frac = n.substring(n.length - scale);
+  final whole = n.substring(0, n.length - scale - 1);
+  if (!RegExp(r'^\d+$').hasMatch(frac)) return null;
+  final group = sep == '.' ? ',' : '.';
+  if (whole.contains(sep)) return null;
+  final parts = whole.split(group);
+  final ok =
+      parts.length == 1 ||
+      // 1,234,567: threes after the first.
+      (parts.first.length <= 3 && parts.skip(1).every((p) => p.length == 3)) ||
+      // 1,23,45,678 (Indian, comma groups only): threes last, twos before.
+      (group == ',' &&
+          parts.first.length <= 2 &&
+          parts.last.length == 3 &&
+          parts.skip(1).take(parts.length - 2).every((p) => p.length == 2));
+  if (!ok || parts.any((p) => p.isEmpty || !RegExp(r'^\d+$').hasMatch(p))) return null;
+  return int.parse(parts.join()) * pow10(scale).toInt() + int.parse(frac);
 }
 
 String _norm(String s) =>
@@ -100,13 +181,16 @@ int? _monthOf(String s) {
 }
 
 /// A date at the start of [words]: "01 Oct 2026", "1 Oct 26", "1 Oct",
-/// "01Oct26", "01/10/2026". Returns how many words it used.
-({int day, int month, int? year, int used})? _dateAt(List<String> words) {
+/// "01Oct26", "13-Oct-2026", "01/10/2026". Returns how many words it used.
+({int day, int month, int? year, int used})? _dateAt(List<String> words, {bool monthFirst = false}) {
   if (words.isEmpty) return null;
   final w0 = words[0];
   var m = RegExp(r'^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$').firstMatch(w0);
-  if (m != null) return (day: int.parse(m[1]!), month: int.parse(m[2]!), year: _fullYear(m[3]!), used: 1);
-  m = RegExp(r'^(\d{1,2})([A-Za-z]{3,9})(\d{2,4})?$').firstMatch(w0);
+  if (m != null) {
+    final a = int.parse(m[1]!), b = int.parse(m[2]!);
+    return (day: monthFirst ? b : a, month: monthFirst ? a : b, year: _fullYear(m[3]!), used: 1);
+  }
+  m = RegExp(r'^(\d{1,2})[-/.]?([A-Za-z]{3,9})\.?(?:[-/.]?(\d{2,4}))?$').firstMatch(w0);
   if (m != null && _monthOf(m[2]!) != null) {
     return (
       day: int.parse(m[1]!),
@@ -131,6 +215,27 @@ int? _monthOf(String s) {
     }
   }
   return null;
+}
+
+/// Whether numeric dates in this statement are month-first (03/14/2026).
+/// Decided from every numeric date in the text, period lines included, so
+/// one day above 12 settles it. With none, a statement in pounds, rupees or
+/// euros is day-first (as banks there print); anything else is asked.
+bool _monthFirst(List<PdfLine> lines, DateOrder? order) {
+  if (order != null) return order == DateOrder.mdy;
+  var dayFirst = false, monthFirst = false;
+  String? sample;
+  final all = lines.map((l) => l.text).join('\n');
+  for (final m in RegExp(r'\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b').allMatches(all)) {
+    final a = int.parse(m[1]!), b = int.parse(m[2]!);
+    if (a > 12 && b <= 12) dayFirst = true;
+    if (b > 12 && a <= 12) monthFirst = true;
+    if (a <= 12 && b <= 12 && a != b) sample ??= m[0];
+  }
+  if (dayFirst || monthFirst) return monthFirst && !dayFirst;
+  if (sample == null) return false;
+  if (RegExp(r'£|₹|€|\bGBP\b|\bINR\b|\bEUR\b|\bRs\.?\s?\d', caseSensitive: false).hasMatch(all)) return false;
+  throw AmbiguousDatesException(sample);
 }
 
 int _fullYear(String y) => y.length == 2 ? 2000 + int.parse(y) : int.parse(y);
@@ -195,7 +300,13 @@ _Summary _summarise(List<PdfLine> lines, Set<PdfLine> rows, int scale) {
       break;
     }
   }
-  s.isCard = lower.contains('credit limit') || lower.contains('minimum payment');
+  s.isCard =
+      lower.contains('credit limit') ||
+      lower.contains('minimum payment') ||
+      lower.contains('minimum amount due') ||
+      lower.contains('total amount due') ||
+      lower.contains('payment due date') ||
+      RegExp(r'credit card (no|number)').hasMatch(lower);
   final sort =
       RegExp(
         r'sort\s*code[:\s]*(\d{2})\s*[- ]\s*(\d{2})\s*[- ]\s*(\d{2})',
@@ -294,10 +405,18 @@ List<_Column>? _header(PdfLine line) {
         var ok = true;
         for (var j = 0; j < parts.length; j++) {
           if (norms[i + j] != parts[j]) ok = false;
+          // A label's words sit in one heading cell: "of transaction | Date
+          // entered" is two cells, not "transaction date".
+          if (j > 0 && words[i + j].left - words[i + j - 1].right > words[i + j].height) ok = false;
         }
         if (!ok) continue;
-        // A bare "in"/"out" counts only as a heading of its own.
-        if (parts.length == 1 && (label == 'in' || label == 'out') && words.length > 8) continue;
+        // A bare "in"/"out" counts only as a heading of its own, never inside
+        // "Amount (in Rs.)".
+        if (parts.length == 1 &&
+            (label == 'in' || label == 'out') &&
+            (words.length > 8 || words[i].text.startsWith('(') || (i > 0 && norms[i - 1] == 'amount'))) {
+          continue;
+        }
         for (var j = 0; j < parts.length; j++) {
           used.add(i + j);
         }
@@ -334,8 +453,9 @@ class _Row {
 
 /// Parses a PDF statement's lines. Throws [StatementFormatException] when no
 /// transaction table can be found.
-ParsedStatement parsePdfStatement(List<PdfLine> lines, {int scale = 2}) {
+ParsedStatement parsePdfStatement(List<PdfLine> lines, {int scale = 2, DateOrder? order}) {
   if (scale != 2) throw StatementFormatException('PDF statements are read in currencies with pence or cents');
+  final monthFirst = _monthFirst(lines, order);
   // Lines under a table heading on the same page.
   final tableRows = <PdfLine>{};
   int? headerPage;
@@ -420,9 +540,9 @@ ParsedStatement parsePdfStatement(List<PdfLine> lines, {int scale = 2}) {
       for (final w in words)
         if (w.left >= dateStart && w.left < dateLimit) w.text,
     ];
-    final date = _dateAt(dateWords);
+    final date = _dateAt(dateWords, monthFirst: monthFirst);
     // A second date (when the bank entered it) is not description text.
-    final second = date == null ? null : _dateAt(dateWords.sublist(date.used));
+    final second = date == null ? null : _dateAt(dateWords.sublist(date.used), monthFirst: monthFirst);
     final skip = date == null ? 0 : date.used + (second?.used ?? 0);
     final amounts = <_Col, ({int value, bool? credit})>{};
     final text = <String>[];
@@ -576,6 +696,36 @@ ParsedStatement parsePdfStatement(List<PdfLine> lines, {int scale = 2}) {
   if (unsignedAt.isNotEmpty) {
     problems.add('${unsignedAt.length} amount(s) have no sign and no balance to settle it');
   }
+  // A scan must have every row between two printed figures: a misread on a
+  // row before the first printed balance would otherwise move the opening
+  // balance worked out from it, and still "agree".
+  if (lines.any((l) => l.scanned)) {
+    if (opening == null) {
+      problems.add(
+        'No opening balance could be read from this scan, so its first rows cannot be checked. '
+        'Use the bank\'s PDF, CSV or OFX download instead.',
+      );
+    } else if (closing == null) {
+      problems.add(
+        'No closing balance could be read from this scan, so rows it missed at the end would go unnoticed. '
+        'Use the bank\'s PDF, CSV or OFX download instead.',
+      );
+    }
+  }
+  // Rows no printed figure pins down. Opening plus rows against the closing,
+  // or both totals, pin every row; otherwise consecutive printed balances
+  // pin the rows between them, the printed opening pins the rows up to the
+  // first balance (a worked-back one "agrees" whatever they say), and
+  // nothing pins the rows after the last balance.
+  final firstBalance = out.indexWhere((l) => l.balance != null);
+  final lastBalance = out.lastIndexWhere((l) => l.balance != null);
+  final allPinned = (opening != null && closing != null) || (s.totalIn != null && s.totalOut != null);
+  final uncheckedHead = allPinned || firstBalance < 0 || opening != null ? 0 : firstBalance + 1;
+  final uncheckedRows = allPinned
+      ? 0
+      : firstBalance < 0
+      ? out.length
+      : uncheckedHead + (out.length - 1 - lastBalance);
   final derivedOpening = opening ?? _openingFromBalances(out);
   final start = s.periodStart != null && s.periodStart!.compareTo(out.first.date) <= 0
       ? s.periodStart!
@@ -605,6 +755,8 @@ ParsedStatement parsePdfStatement(List<PdfLine> lines, {int scale = 2}) {
       if (derivedOpening != null) (date: openingDate, balance: derivedOpening),
       if (closingBalance != null) (date: closingDate, balance: closingBalance),
     ],
+    uncheckedRows: uncheckedRows,
+    uncheckedHead: uncheckedHead,
   );
 }
 
@@ -690,6 +842,7 @@ ParsedStatement mergeStatements(List<ParsedStatement> statements) {
   final sorted = [...statements]..sort((a, b) => a.lines.first.date.compareTo(b.lines.first.date));
   final checks = <String>[], problems = <String>[], warnings = <String>[];
   final cur = sorted.first.currency ?? 'GBP';
+  var unchecked = 0;
   for (var i = 0; i < sorted.length; i++) {
     final s = sorted[i];
     final label =
@@ -701,27 +854,42 @@ ParsedStatement mergeStatements(List<ParsedStatement> statements) {
       problems.add('$label: $p');
     }
     warnings.addAll(s.warnings);
-    if (i == 0) continue;
-    final prev = sorted[i - 1];
-    if (prev.closingDate!.compareTo(s.openingDate!) > 0) {
-      problems.add(
-        'The statements to ${niceDate(prev.closingDate!)} and from ${niceDate(addDays(s.openingDate!, 1))} overlap',
-      );
-    } else if (prev.closingDate != s.openingDate) {
-      warnings.add(
-        'No statement for ${niceDate(addDays(prev.closingDate!, 1))} to ${niceDate(s.openingDate!)}; '
-        'the account will not tally there until it is imported',
-      );
-    } else if (prev.closingBalance != null && s.openingBalance != null) {
-      prev.closingBalance == s.openingBalance
-          ? checks.add(
-              'Statement for $label opens where the one before closed (${money(s.openingBalance!, cur)})',
-            )
-          : warnings.add(
-              'The statement for $label opens at ${money(s.openingBalance!, cur)}, '
-              'but the one before closed at ${money(prev.closingBalance!, cur)}',
-            );
+    // A statement with nothing to check stays unchecked inside the merge:
+    // another statement's checks say nothing about its rows.
+    var pinnedByPrevious = false;
+    if (i > 0) {
+      final prev = sorted[i - 1];
+      if (prev.closingDate!.compareTo(s.openingDate!) > 0) {
+        problems.add(
+          'The statements to ${niceDate(prev.closingDate!)} and from ${niceDate(addDays(s.openingDate!, 1))} overlap',
+        );
+      } else if (prev.closingDate != s.openingDate) {
+        warnings.add(
+          'No statement for ${niceDate(addDays(prev.closingDate!, 1))} to ${niceDate(s.openingDate!)}; '
+          'the account will not tally there until it is imported',
+        );
+      } else if (prev.closingBalance != null && s.openingBalance != null) {
+        if (prev.closingBalance == s.openingBalance) {
+          checks.add(
+            'Statement for $label opens where the one before closed (${money(s.openingBalance!, cur)})',
+          );
+          // The opening it worked back now meets a printed figure.
+          pinnedByPrevious = prev.problems.isEmpty;
+        } else {
+          warnings.add(
+            'The statement for $label opens at ${money(s.openingBalance!, cur)}, '
+            'but the one before closed at ${money(prev.closingBalance!, cur)}',
+          );
+        }
+      }
     }
+    // A statement with no checks of its own (any format) is unchecked
+    // whole: another statement's checks say nothing about its rows.
+    unchecked += s.checks.isEmpty && s.problems.isEmpty
+        ? s.lines.length
+        : pinnedByPrevious
+        ? s.uncheckedRows - s.uncheckedHead
+        : s.uncheckedRows;
   }
   return ParsedStatement(
     lines: [for (final s in sorted) ...s.lines],
@@ -738,5 +906,6 @@ ParsedStatement mergeStatements(List<ParsedStatement> statements) {
     checks: checks,
     problems: problems,
     checkpoints: [for (final s in sorted) ...s.checkpoints],
+    uncheckedRows: unchecked,
   );
 }

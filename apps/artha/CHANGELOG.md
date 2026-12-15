@@ -1,5 +1,162 @@
 # Changelog
 
+## 0.2.0-beta.23
+
+- **Security**: "Share to Artha" is now handled by Artha's own Android code. Shared files are read
+  into memory only, and a sending app can no longer use a crafted file name to overwrite Artha's
+  files (the "Dirty Stream" flaw in the sharing plugin, which is removed). Found in review before
+  release; no released version had it.
+- **Security**: a scan must print an opening and a closing balance to import, so a misread first
+  row cannot shift a worked-out opening balance and still pass. Giant PDF pages are read at a
+  capped size, scans over 40 pages are refused, and tesseract runs from the system install first.
+- Any PDF: rows no printed balance or total checks (before the first balance when no opening is
+  printed, or after the last one when no closing is) are now named as unchecked, and you confirm
+  them before importing. Several statements imported together count
+  as checked only when each one is.
+- Receipts: a deleted transaction's receipt file is kept 30 days, so Undo or a newer edit from
+  another device brings it back intact. Receipt records from sync can only name files inside the
+  receipts folder.
+- **Scanned statements and photos**: import a scanned PDF, or photos of a paper statement's pages.
+  Artha reads them on the device (Windows' built-in text recognition, ML Kit on Android,
+  tesseract on Linux) and imports a scan only when its printed balances add up. Rows it was unsure
+  of are listed to check against the paper. The Linux installer now offers tesseract.
+- Scans: a figure that text recognition splits at its commas ("1" "4," "785.28") is joined back
+  and listed to check. New round-trip proof: random multi-page PDF statements read back exactly,
+  and their scans are exact whenever they pass the balance check.
+- **Drop statements on the window** (Windows, Linux) to import them, or **share them to Artha**
+  from another app on Android (a banking app, Files, an e-mail attachment). Several PDFs at once
+  import as one period, as with the picker.
+- **Receipts on transactions**: open a transaction and choose **Attach receipt** to add a photo
+  or PDF. The file stays on that device, encrypted like the books, and never syncs. Your other
+  devices list it with "Saved on <device name>" so you know where to look. Removing a receipt or
+  its transaction deletes the file.
+
+## 0.2.0-beta.22
+
+- The Transactions list and each account's page scroll smoothly with thousands of entries: they
+  now build only the days on screen. Keys typed in the search box no longer act as review shortcuts.
+- The trial balance (Reports, and the AI books check) is about 4 times faster with big books.
+- Reviewing is quicker and safer. Swipe an entry right to mark it reviewed, or left to choose
+  its category. On a keyboard, **C** sets the category of the current entry. Marking reviewed,
+  setting a category and deleting a transaction now show **Undo**; **Ctrl+Z** works too.
+- **From Paperless** on the import screen pulls a statement straight from your own Paperless-ngx
+  server. Connect once with the server address and an API token (Paperless → My Profile), pick
+  the tag your statements carry, then choose a statement from the list, newest first. The token
+  stays in the device's keychain, and Artha insists on HTTPS outside your own machine and
+  Tailscale.
+- When a statement checks out against its own balances and needs no decisions, the **Import**
+  button now sits at the top of the review, so long statements need no scrolling. On desktop,
+  **Ctrl+Enter** imports.
+- Faster with big books. With 50,000 entries the home screen's figures load in about 1 second
+  instead of 4, and investments, Insights and balances are 3 to 10 times faster. The database
+  gains covering indexes when the app updates; no data changes, and sync carries on from where
+  it was.
+- The 90-day forecast now counts irregular income (freelance work, tips, refunds). It uses your
+  lowest recent month, less what your regular income explains, so it never counts on more than
+  your worst month brought in.
+- CSV and spreadsheet statements with German, French, Spanish, Italian or Dutch column names
+  (Datum, Betrag, Saldo, Verwendungszweck, Montant, Importe and others) are now recognised.
+  Files with headings Artha does not know are read from their content, decimal commas included.
+- New round-trip test: made-up ledgers are written in every format, read back, and must match to
+  the penny and in order. Overlapping files in mixed formats add nothing twice.
+- PDF statements from Indian banks and card issuers are now read: Narration, Withdrawal Amt.,
+  Deposit Amt., Closing Balance and Value Dt columns, lakh amounts (1,25,000.00), and card
+  statements that say "Credit Card No." or "Minimum Amount Due".
+- PDF dates such as 03/04/2026 are no longer assumed to be day-first. Artha reads every date on
+  the statement; if none settles it and the statement is not in pounds, rupees or euros, it asks.
+- New import formats: Excel (.xlsx), LibreOffice (.ods), ISO 20022 XML (camt.053/052/054),
+  MT940/MT942, bank "Excel" downloads that are really web pages, and OFX or QIF inside a zip.
+  camt and MT940 statements are checked against their own opening and closing balances.
+- Statement import is stricter. It now stops and tells you, instead of guessing:
+  - when the dates could be day-first or month-first (is 03/04 3 April or 4 March?). You pick once.
+  - when a running balance does not add up, naming the first row that breaks.
+  - when a row has a date or amount Artha cannot read, or the file mixes currencies.
+  - when the statement's closing balance does not match your books after the import. You can
+    tick to import anyway.
+- Fixed: a bank reusing a reference number (such as cheque "000000") no longer drops a
+  different payment as a duplicate.
+- Fixed: minus signs written as dashes (−, –), "Dr."/"Cr" and DR/CR columns now set the sign.
+- OFX and QIF files with several accounts: you pick which one goes into the account. Investment
+  sections are left out.
+- CSV: the separator is chosen from most of the lines; spaces around quoted fields are fine.
+- PDF: Indian lakh grouping (1,23,456.78), ₹/Rs/INR and European amounts (1.234,56) are read.
+- Files in UTF-16 (Excel "Unicode text") and Windows-1252 are read correctly.
+- Two-digit years such as '45 are read as 2045, not 1945.
+- Faster imports: a 10,000-row statement now saves in about a second (was over five), and matching
+  it against an already-imported file takes a fraction of a second (was seven). Files are read in
+  the background, so the screen never freezes.
+- Android: the file picker no longer greys out OFX and QIF files.
+- OFX and QIF files pick the right account from their account number, as PDFs already did.
+- An Excel or zip file gets a clear message instead of a confusing error.
+
+## 0.2.0-beta.21
+
+- Google subscriptions now go through Antigravity (`agy`) instead of Gemini CLI: Google no longer
+  lets personal accounts sign in to Gemini CLI. It runs in plan mode with only an empty folder as
+  its workspace. If you had picked Google (Gemini CLI), Artha switches it to Antigravity.
+
+## 0.2.0-beta.20
+
+- AI activity (Settings → AI help): a list of when AI was asked, by which provider, how many
+  suggestions came back and how many you applied. It keeps counts only, never what was sent,
+  stays on this device, and keeps the last 200. **Clear** empties it.
+
+## 0.2.0-beta.19
+
+- AI help can now use more providers. With your own API key: Claude, OpenAI, Google Gemini,
+  OpenRouter or any OpenAI-format service (DeepSeek, Groq, Mistral, LM Studio...), with a
+  **Load models** list. With a subscription, on Windows and Linux: Claude Pro or Max through
+  Claude Code, ChatGPT Plus or Pro through Codex, and Google through Gemini CLI. Every provider
+  except the local model shows what will be sent and waits for **Send**.
+
+## 0.2.0-beta.18
+
+- AI help (optional, Settings → AI help): choose no AI, a local Ollama model, or Claude with your
+  own key, per device. Claude shows exactly what will be sent and waits for Send. AI only
+  suggests; you apply and can undo.
+- Check my books: exact checks for broken entries, the trial balance, statement mismatches
+  (graded by size, age and kind) and missing exchange rates, with leads for each gap: an entry the
+  size of the gap, a payment recorded twice, or one dated just after the statement. AI can explain
+  the findings and point to entries.
+- Month-end list: review queue empty, a statement balance in the last 35 days for each bank and
+  card account, books add up.
+- Suggest with AI (To review): category suggestions to tick and apply, with Undo.
+- Suggest rules with AI (Rules): proposed rules are kept only when your past filing backs them.
+- Add from words (Transactions): a sentence fills the new-transaction form; nothing saves until Save.
+- Ask AI (Import → Columns): AI says which CSV column holds what for unusual files; the normal
+  reader and review still check every row.
+- Samriddhi link: when both apps sync through the same server, Artha shares a monthly money
+  summary with Samriddhi and shows "Investments, from Samriddhi" on Insights. Synced data
+  upgrades once on first start (schema 4).
+
+## 0.2.0-beta.17
+
+- Windows: builds again with the newest Visual Studio compiler. 0.2.0-beta.16 was never
+  published because its Windows build failed; everything listed under it ships here.
+
+## 0.2.0-beta.16
+
+- Spending check (Insights): fixed-cost ratio, new or dearer subscriptions, lifestyle
+  inflation (spending growth against income growth), your categories against the ONS
+  household averages (Family Spending FYE 2025, Table A1), fixed costs against a year ago, and
+  "Cut this" cards with the yearly saving. Every figure shows its formula, inputs, data dates
+  and healthy range with its source; rules of thumb are marked "convention".
+- Emergency cushion (dashboard): months of essential spending your cash covers against your
+  target (3, 6, 9 or 12 months; default 6), what is still needed, and a note from the live Bank
+  Rate and inflation figures.
+- This week (dashboard): spend this week and month, spend per day left against your budgets,
+  top payees, bills in the next 7 days and one next step.
+- Data freshness: each account shows how old its latest entry is, and the dashboard nudges you
+  to import a statement after 35 days (change it there). Pensions and property only show the
+  age.
+- Forecast: a "Day by day" calendar of your projected balance, with bill days and the lowest
+  day marked.
+- Fixed: the ISA allowance counted opening balances, ISA-to-ISA transfers and interest as
+  money paid in. It now counts only new money paid in this tax year, and warns if you really
+  go over.
+- Fixed: the cash ISA limit is not falling to £12,000 (Budget 2026 dropped it). The tip now
+  explains the savings tax rise to 24/44/49% from 6 April 2027.
+
 ## 0.2.0-beta.15
 
 - Phones get new navigation: a floating dock that scrolls through every screen (the "More"

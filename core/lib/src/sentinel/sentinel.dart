@@ -70,8 +70,16 @@ final sentinelChecksProvider = Provider<List<SecurityCheck>>((ref) => coreChecks
 
 /// What the checks found, most severe first, without snoozed findings.
 class SentinelReport {
-  const SentinelReport(this.findings, {required this.checking, required this.snoozed});
+  const SentinelReport(
+    this.findings, {
+    required this.checking,
+    required this.snoozed,
+    this.byCheck = const {},
+  });
   final List<Finding> findings;
+
+  /// Active (non-snoozed) findings grouped by [SecurityCheck.id].
+  final Map<String, List<Finding>> byCheck;
 
   /// Some checks have not finished yet.
   final bool checking;
@@ -87,6 +95,21 @@ class SentinelReport {
 
   /// The most severe status of [toFix], or [Status.good] when there is none.
   Status get status => toFix.firstOrNull?.status ?? Status.good;
+
+  /// Active actionable findings for the given [checkIds].
+  List<Finding> actionableFor(Iterable<String> checkIds) => [
+    for (final id in checkIds)
+      for (final f in byCheck[id] ?? const <Finding>[])
+        if (f.status != Status.info) f,
+  ];
+
+  /// Most severe actionable status for [checkIds], or [Status.good] when clear.
+  Status statusFor(Iterable<String> checkIds) {
+    final hits = actionableFor(checkIds);
+    if (hits.isEmpty) return Status.good;
+    hits.sort((a, b) => _order.indexOf(a.status).compareTo(_order.indexOf(b.status)));
+    return hits.first.status;
+  }
 }
 
 const _order = [Status.critical, Status.serious, Status.warning, Status.info];
@@ -94,13 +117,15 @@ const _order = [Status.critical, Status.serious, Status.warning, Status.info];
 final sentinelProvider = Provider<SentinelReport>((ref) {
   final snoozes = ref.watch(snoozesProvider).value ?? const {};
   var checking = false, snoozed = 0;
-  final found = <Finding>[];
+  final shown = <Finding>[];
+  final byCheck = <String, List<Finding>>{};
   for (final check in ref.watch(sentinelChecksProvider)) {
     final v = ref.watch(check.findings);
+    final raw = <Finding>[];
     if (v.hasValue) {
-      found.addAll(v.value!);
+      raw.addAll(v.value!);
     } else if (v.hasError) {
-      found.add(
+      raw.add(
         Finding(
           id: '${check.id}.failed',
           status: Status.info,
@@ -114,17 +139,20 @@ final sentinelProvider = Provider<SentinelReport>((ref) {
     } else {
       checking = true;
     }
-  }
-  final shown = <Finding>[];
-  for (final f in found) {
-    if (snoozes.containsKey(f.id)) {
-      snoozed++;
-    } else {
-      shown.add(f);
+    final checkShown = <Finding>[];
+    for (final f in raw) {
+      if (snoozes.containsKey(f.id)) {
+        snoozed++;
+      } else {
+        shown.add(f);
+        checkShown.add(f);
+      }
     }
+    checkShown.sort((a, b) => _order.indexOf(a.status).compareTo(_order.indexOf(b.status)));
+    byCheck[check.id] = checkShown;
   }
   shown.sort((a, b) => _order.indexOf(a.status).compareTo(_order.indexOf(b.status)));
-  return SentinelReport(shown, checking: checking, snoozed: snoozed);
+  return SentinelReport(shown, checking: checking, snoozed: snoozed, byCheck: byCheck);
 });
 
 /// Runs every check again.

@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../db/database.dart';
 import '../domain/pipeline.dart';
+import '../domain/travel.dart';
+import 'browser_page.dart';
 
 final _gbp = NumberFormat.currency(locale: 'en_GB', symbol: '£', decimalDigits: 0);
 
@@ -27,15 +29,34 @@ String propertyFacts(Property p) => [
 
 String km(double v) => v < 10 ? '${v.toStringAsFixed(1)} km' : '${v.round()} km';
 
+/// [km] kilometres as "1.2 mi".
+String miles(double km) {
+  final mi = km / 1.609344;
+  return mi < 10 ? '${mi.toStringAsFixed(1)} mi' : '${mi.round()} mi';
+}
+
 /// "2026-10-24T11:00" as "24 Oct 2026, 11:00".
 String niceDateTime(String at) =>
     at.length > 10 ? '${niceDate(at.substring(0, 10))}, ${at.substring(11, 16)}' : niceDate(at);
 
 /// Now as local yyyy-MM-ddTHH:mm.
+/// When a home is free: a date ("3 Jan 2027") or the advert's own words
+/// ("now", "1st March"), which some sites give instead of a date.
+String availableLabel(String from) {
+  final d = RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(from) ? DateTime.tryParse(from.substring(0, 10)) : null;
+  return d == null ? from : niceDate(from.substring(0, 10));
+}
+
 String nowLocal() => DateTime.now().toIso8601String().substring(0, 16);
 
-/// Opens [uri] in the platform's app for it (dialler, messages, browser).
+/// Opens [uri]: web pages in the app's own browser ([openInApp]), never the
+/// system one; phone numbers, e-mail, files and calendar entries in the
+/// device's app for them.
 Future<bool> openUri(BuildContext context, Uri uri) async {
+  if (uri.scheme == 'https' || uri.scheme == 'http') {
+    await openInApp(context, uri);
+    return hasWebView;
+  }
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
   if (!ok && context.mounted) showMessage(context, 'Nothing on this device can open $uri.');
   return ok;
@@ -264,3 +285,9 @@ class _NumberInputState extends State<NumberInput> {
     ),
   );
 }
+
+IconData travelIcon(TravelMode m) => switch (m) {
+  TravelMode.car => Icons.directions_car_outlined,
+  TravelMode.bike => Icons.directions_bike_outlined,
+  TravelMode.foot => Icons.directions_walk_outlined,
+};

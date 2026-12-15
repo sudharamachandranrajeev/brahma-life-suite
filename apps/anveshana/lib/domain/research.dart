@@ -97,8 +97,10 @@ class Sale {
     required this.address,
     this.type = '',
     this.newBuild = false,
+    this.street = '',
+    this.town = '',
   });
-  final String date, address, type;
+  final String date, address, type, street, town;
   final int price;
   final bool newBuild;
 
@@ -108,6 +110,8 @@ class Sale {
     'address': address,
     'type': type,
     'newBuild': newBuild,
+    'street': street,
+    'town': town,
   };
 
   factory Sale.fromJson(Map<String, Object?> j) => Sale(
@@ -116,7 +120,23 @@ class Sale {
     address: '${j['address']}',
     type: '${j['type'] ?? ''}',
     newBuild: j['newBuild'] == true,
+    street: '${j['street'] ?? ''}',
+    town: '${j['town'] ?? ''}',
   );
+}
+
+/// A live flood alert or warning from the Environment Agency (England).
+class FloodWarning {
+  const FloodWarning({required this.area, required this.severity, required this.level});
+  final String area, severity;
+
+  /// 1 severe warning, 2 warning, 3 alert.
+  final int level;
+
+  Map<String, Object?> toJson() => {'area': area, 'severity': severity, 'level': level};
+
+  factory FloodWarning.fromJson(Map<String, Object?> j) =>
+      FloodWarning(area: '${j['area']}', severity: '${j['severity']}', level: (j['level'] as num).toInt());
 }
 
 /// What one area report holds. Saved as JSON with the area.
@@ -128,6 +148,7 @@ class AreaReport {
     this.crimeMonth,
     this.crimes = const {},
     this.sales = const [],
+    this.floods,
     this.notes = const [],
   });
 
@@ -141,6 +162,10 @@ class AreaReport {
   final Map<String, int> crimes;
   final List<Sale> sales;
 
+  /// Flood alerts in force within 5 km right now; null when not checked
+  /// (outside England, or the service did not answer).
+  final List<FloodWarning>? floods;
+
   /// What could not be fetched, and why.
   final List<String> notes;
 
@@ -153,6 +178,7 @@ class AreaReport {
     'crimeMonth': crimeMonth,
     'crimes': crimes,
     'sales': [for (final s in sales) s.toJson()],
+    'floods': floods == null ? null : [for (final f in floods!) f.toJson()],
     'notes': notes,
   };
 
@@ -163,6 +189,9 @@ class AreaReport {
     crimeMonth: j['crimeMonth'] as String?,
     crimes: {for (final e in ((j['crimes'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toInt()},
     sales: [for (final s in (j['sales'] as List?) ?? const []) Sale.fromJson((s as Map).cast())],
+    floods: j['floods'] is List
+        ? [for (final f in j['floods'] as List) FloodWarning.fromJson((f as Map).cast())]
+        : null,
     notes: [for (final n in (j['notes'] as List?) ?? const []) '$n'],
   );
 }
@@ -231,6 +260,133 @@ class Research {
     );
   }
 
+  /// Place names, or postcodes when [postcode], that start with [q], for
+  /// suggestions as the user types ("Leeds, West Yorkshire").
+  /// [name] goes into the search; [label] adds the county to tell places of
+  /// the same name apart.
+  Future<List<({String name, String label})>> placesLike(String q, {bool postcode = false}) async {
+    final body = await _get(
+      postcode
+          ? Uri(
+              scheme: 'https',
+              host: 'api.postcodes.io',
+              pathSegments: ['postcodes', q.trim(), 'autocomplete'],
+            )
+          : Uri.https('api.postcodes.io', '/places', {'q': q.trim(), 'limit': '20'}),
+    );
+    final result = (body as Map?)?['result'];
+    if (result is! List) return const [];
+    if (postcode) return [for (final p in result) (name: '$p', label: '$p')];
+    final seen = <String>{};
+    return [
+      for (final p in result)
+        if (p is Map && '${p['name_1'] ?? ''}'.toLowerCase().startsWith(q.trim().toLowerCase()))
+          if ([
+                p['name_1'],
+                p['county_unitary'] ?? p['region'],
+              ].whereType<String>().where((s) => s.isNotEmpty).join(', ')
+              case final label when seen.add(label))
+            (name: '${p['name_1']}', label: label),
+    ];
+  }
+
+  /// Where a full postcode, a postcode district ("LS6") or a place name
+  /// ("Pontefract") is, or null when postcodes.io does not know it.
+  Future<({double lat, double lon, String label})?> whereIs(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return null;
+    Uri api(String path, [Map<String, String>? params]) =>
+        Uri(scheme: 'https', host: 'api.postcodes.io', path: path, queryParameters: params);
+    final (uri, labelKey) = RegExp(r'^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$').hasMatch(q)
+        ? (api('/postcodes/$q'), 'postcode')
+        : RegExp(r'^[A-Za-z]{1,2}[0-9][A-Za-z0-9]?$').hasMatch(q)
+        ? (api('/outcodes/$q'), 'outcode')
+        : (api('/places', {'q': q, 'limit': '1'}), 'name_1');
+    final r = switch (await _get(uri)) {
+      {'result': {'latitude': num _, 'longitude': num _} && final Map one} => one,
+      {'result': [{'latitude': num _, 'longitude': num _} && final Map first, ...]} => first,
+      _ => null,
+    };
+    if (r == null) return labelKey == 'name_1' ? _placeFromOsm(q) : null;
+    return (
+      lat: (r['latitude'] as num).toDouble(),
+      lon: (r['longitude'] as num).toDouble(),
+      label: '${r[labelKey] ?? q}',
+    );
+  }
+
+  /// Where each of [places] is, for map pins: full postcodes ("LS6 1AA") in
+  /// one bulk lookup, postcode districts ("LS6", the district's middle) one
+  /// by one, at most [maxDistricts]. Places postcodes.io does not know, or
+  /// that fail to load, are left out.
+  Future<Map<String, ({double lat, double lon})>> pointsFor(
+    Iterable<String> places, {
+    int maxDistricts = 20,
+  }) async {
+    final out = <String, ({double lat, double lon})>{};
+    final full = places.where(_isPostcode).toSet().toList();
+    for (var i = 0; i < full.length; i += 100) {
+      try {
+        final res = await _http
+            .post(
+              Uri.https('api.postcodes.io', '/postcodes'),
+              headers: {'content-type': 'application/json', 'accept': 'application/json'},
+              body: jsonEncode({'postcodes': full.sublist(i, i + 100 > full.length ? full.length : i + 100)}),
+            )
+            .timeout(const Duration(seconds: 30));
+        if (res.statusCode != 200) continue;
+        for (final r in ((jsonDecode(res.body) as Map)['result'] as List?) ?? const []) {
+          if (r case {
+            'query': final String q,
+            'result': {'latitude': final num lat, 'longitude': final num lon},
+          }) {
+            out[q] = (lat: lat.toDouble(), lon: lon.toDouble());
+          }
+        }
+      } on Object {
+        continue;
+      }
+    }
+    for (final d in places.where((p) => !_isPostcode(p)).toSet().take(maxDistricts)) {
+      try {
+        final w = await whereIs(d);
+        if (w != null) out[d] = (lat: w.lat, lon: w.lon);
+      } on Object {
+        continue;
+      }
+    }
+    return out;
+  }
+
+  static bool _isPostcode(String s) => RegExp(r'^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$').hasMatch(s);
+
+  /// postcodes.io's place names leave out Northern Ireland; OpenStreetMap's
+  /// Nominatim knows every UK place. Asked once per search, as its policy wants.
+  Future<({double lat, double lon, String label})?> _placeFromOsm(String q) async {
+    final res = await _http
+        .get(
+          Uri.https('nominatim.openstreetmap.org', '/search', {
+            'q': q,
+            'countrycodes': 'gb',
+            'format': 'jsonv2',
+            'limit': '1',
+          }),
+          headers: {
+            'accept': 'application/json',
+            'user-agent': 'Anveshana/0.9 (personal property search app)',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (res.statusCode != 200) return null;
+    final first = switch (jsonDecode(res.body)) {
+      [final Map one, ...] => one,
+      _ => null,
+    };
+    final lat = double.tryParse('${first?['lat']}'), lon = double.tryParse('${first?['lon']}');
+    if (lat == null || lon == null) return null;
+    return (lat: lat, lon: lon, label: '${first!['name'] ?? q}');
+  }
+
   /// The latest published month of the UK HPI for [region]; the index runs
   /// about two months behind, so it steps back until a month has data.
   Future<PriceIndex?> priceIndex(String region) async {
@@ -241,8 +397,9 @@ class Research {
       final body = await _get(
         Uri.https('landregistry.data.gov.uk', '/data/ukhpi/region/$slug/month/$ym.json'),
       );
-      final t = ((body as Map?)?['result'] as Map?)?['primaryTopic'] as Map?;
-      if (t != null && t['averagePrice'] is num) {
+      // A month with no data answers "elda:missingEndpoint", a string.
+      final t = (((body as Map?)?['result'] as Map?)?['primaryTopic']);
+      if (t is Map && t['averagePrice'] is num) {
         return PriceIndex(
           region: region,
           month: ym,
@@ -275,13 +432,43 @@ class Research {
     return (month: month, counts: counts);
   }
 
-  /// Recent sales in a postcode from Price Paid, newest first.
-  Future<List<Sale>> sales(String postcode) async {
+  /// Flood alerts and warnings in force within [km] of a point (England; the
+  /// Environment Agency, free, no key). Warnings no longer in force are left out.
+  Future<List<FloodWarning>> floods(double lat, double lon, {int km = 5}) async {
     final body = await _get(
-      Uri.https('landregistry.data.gov.uk', '/data/ppi/transaction-record.json', {
-        'propertyAddress.postcode': postcode.toUpperCase(),
-        '_pageSize': '50',
+      Uri.https('environment.data.gov.uk', '/flood-monitoring/id/floods', {
+        'lat': '$lat',
+        'long': '$lon',
+        'dist': '$km',
       }),
+    );
+    return [
+      for (final i in (((body as Map?)?['items'] as List?) ?? const []).cast<Map>())
+        if (num.tryParse('${i['severityLevel']}') case final l? when l >= 1 && l <= 3)
+          FloodWarning(
+            area: '${(i['floodArea'] as Map?)?['county'] ?? ''} ${i['description'] ?? ''}'.trim(),
+            severity: '${i['severity'] ?? ''}',
+            level: l.toInt(),
+          ),
+    ]..sort((a, b) => a.level.compareTo(b.level));
+  }
+
+  /// Recent sales in a postcode from Price Paid, newest first.
+  Future<List<Sale>> sales(String postcode) =>
+      _sales({'propertyAddress.postcode': postcode.toUpperCase(), '_pageSize': '50'});
+
+  /// Sales on one street from Price Paid, newest first: a postcode holds
+  /// only about fifteen homes, too few to compare a price with.
+  Future<List<Sale>> salesOnStreet(String street, String town) => _sales({
+    'propertyAddress.street': street.toUpperCase(),
+    'propertyAddress.town': town.toUpperCase(),
+    '_pageSize': '100',
+    '_sort': '-transactionDate',
+  });
+
+  Future<List<Sale>> _sales(Map<String, String> query) async {
+    final body = await _get(
+      Uri.https('landregistry.data.gov.uk', '/data/ppi/transaction-record.json', query),
     );
     final items = (((body as Map?)?['result'] as Map?)?['items'] as List?) ?? const [];
     String label(Object? o) => switch (o) {
@@ -300,6 +487,8 @@ class Research {
           ].join(', '),
           type: label(i['propertyType']),
           newBuild: i['newBuild'] == true,
+          street: '${(i['propertyAddress'] as Map?)?['street'] ?? ''}',
+          town: '${(i['propertyAddress'] as Map?)?['town'] ?? ''}',
         ),
     ]..sort((a, b) => b.date.compareTo(a.date));
     return out;
@@ -332,6 +521,9 @@ class Research {
     final sold = p.nation == Nation.england || p.nation == Nation.wales
         ? await attempt('Sold prices', () => sales(p.postcode))
         : null;
+    final alerts = p.nation == Nation.england
+        ? await attempt('Flood warnings', () => floods(p.lat, p.lon))
+        : null;
     if (p.nation == Nation.scotland) notes.add('Crime: Police Scotland does not publish street-level data');
     if (p.nation == Nation.northernIreland || p.nation == Nation.scotland) {
       notes.add('Sold prices: Price Paid covers England and Wales only. See the links for $national.');
@@ -343,6 +535,7 @@ class Research {
       crimeMonth: crimes?.month,
       crimes: crimes?.counts ?? const {},
       sales: sold ?? const [],
+      floods: alerts,
       notes: notes,
     );
   }

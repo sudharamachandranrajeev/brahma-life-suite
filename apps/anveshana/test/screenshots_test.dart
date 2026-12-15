@@ -14,6 +14,8 @@ import 'package:anveshana/domain/book.dart';
 import 'package:anveshana/domain/lettings.dart';
 import 'package:brahma_core/brahma_core.dart' show addDays, addMonths, today;
 
+import 'package:anveshana/ui/homes_map.dart';
+
 import 'app_harness.dart';
 
 /// Renders the main screens with the real fonts to PNG files, for checking
@@ -38,6 +40,9 @@ void main() {
     // A few list-tile trailing texts ask for the platform's Roboto, which the
     // test engine lacks (it draws boxes); stand Inter in for it.
     await family('Roboto', inter);
+    await family('PlusJakartaSans', [
+      for (final w in ['Medium', 'SemiBold', 'Bold', 'ExtraBold']) 'assets/fonts/PlusJakartaSans-$w.ttf',
+    ]);
     final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '';
     final icons = File('$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
     if (icons.existsSync()) await family('MaterialIcons', [icons.path]);
@@ -141,6 +146,74 @@ void main() {
         ..writeAsBytesSync(bytes!.buffer.asUint8List());
     }
 
+    // The Molten look on the main screens, a home, Settings and a dialog.
+    {
+      final app = AppHarness(tester);
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      await app.open(
+        seed: (book) async {
+          await seed(book);
+          await book.setPref(PrefKeys.look, 'molten');
+        },
+      );
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: ProviderScope(
+            overrides: [...anveshanaOverrides(app.session), inlineMapsProvider.overrideWithValue(false)],
+            retry: (_, _) => null,
+            child: const AnveshanaApp(),
+          ),
+        ),
+      );
+      await app.settle();
+      await shot('molten-dashboard');
+      await app.dock('Shortlist');
+      await shot('molten-hunt');
+      await app.tapText('27 Fictional Gardens');
+      await shot('molten-home');
+      await app.reveal(find.text('Rating'));
+      await tester.ensureVisible(find.text('Rating'));
+      await app.settle();
+      await shot('molten-home-stage');
+      await app.tap(find.byTooltip('Remove'));
+      await shot('molten-dialog');
+      await app.close();
+    }
+
+    // The Udyoga look, light and dark: the main screens and a home.
+    for (final dark in [false, true]) {
+      tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
+      final app = AppHarness(tester);
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      await app.open(
+        seed: (book) async {
+          await seed(book);
+          await book.setPref(PrefKeys.look, 'udyoga');
+        },
+      );
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: ProviderScope(
+            overrides: [...anveshanaOverrides(app.session), inlineMapsProvider.overrideWithValue(false)],
+            retry: (_, _) => null,
+            child: const AnveshanaApp(),
+          ),
+        ),
+      );
+      await app.settle();
+      final mode = dark ? 'dark' : 'light';
+      await shot('udyoga-dashboard-$mode');
+      await app.dock('Shortlist');
+      await shot('udyoga-hunt-$mode');
+      await app.tapText('27 Fictional Gardens');
+      await shot('udyoga-home-$mode');
+      await app.close();
+    }
+
     for (final dark in [true, false]) {
       tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
       final app = AppHarness(tester);
@@ -151,7 +224,7 @@ void main() {
         RepaintBoundary(
           key: key,
           child: ProviderScope(
-            overrides: anveshanaOverrides(app.session),
+            overrides: [...anveshanaOverrides(app.session), inlineMapsProvider.overrideWithValue(false)],
             retry: (_, _) => null,
             child: const AnveshanaApp(),
           ),
@@ -159,6 +232,8 @@ void main() {
       );
       await app.settle();
       final mode = dark ? 'dark' : 'light';
+      await shot('dashboard-$mode');
+      await app.dock('Shortlist');
       await shot('hunt-$mode');
       for (final page in ['Invest', 'Lettings']) {
         await app.dock(page);
@@ -167,7 +242,7 @@ void main() {
       await tester.flingFrom(const Offset(40, 400), const Offset(300, 0), 1000);
       await app.settle();
       await shot('panel-$mode');
-      await app.tap(find.text('Hunt').last);
+      await app.tap(find.text('Shortlist').last);
       await app.tap(find.text('27 Fictional Gardens').last);
       await shot('home-$mode');
       await app.close();
@@ -183,13 +258,15 @@ void main() {
       RepaintBoundary(
         key: key,
         child: ProviderScope(
-          overrides: anveshanaOverrides(app.session),
+          overrides: [...anveshanaOverrides(app.session), inlineMapsProvider.overrideWithValue(false)],
           retry: (_, _) => null,
           child: const AnveshanaApp(),
         ),
       ),
     );
     await app.settle();
+    await shot('dashboard-desktop-light');
+    await app.go('Shortlist');
     await shot('hunt-desktop-light');
     await app.go('Lettings');
     await shot('lettings-desktop-light');

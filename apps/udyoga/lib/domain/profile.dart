@@ -1,5 +1,6 @@
 import 'json.dart';
 import 'schema.dart';
+import 'work_rights.dart';
 
 /// A job held, from the CV.
 class Experience {
@@ -68,6 +69,65 @@ class Education {
   });
 }
 
+/// A home area to search around: a town, how far out (miles; null: the
+/// job site's own default) and the towns within a train commute, which
+/// count as local too.
+class HomeArea {
+  const HomeArea({required this.place, this.radiusMiles, this.commuteTowns = const [], this.country = ''});
+  final String place;
+  final int? radiusMiles;
+  final List<String> commuteTowns;
+
+  /// ISO alpha-2; '' is the candidate's own country.
+  final String country;
+
+  /// The place and its commute towns.
+  List<String> get towns => [place, ...commuteTowns];
+
+  factory HomeArea.fromJson(Json j) => HomeArea(
+    place: str(j['place']).isNotEmpty ? str(j['place']) : str(j['name']),
+    radiusMiles: switch (intOf(j['radiusMiles'])) {
+      final v? when v > 0 => v,
+      _ => null,
+    },
+    commuteTowns: strs(j['commuteTowns'] ?? j['commute']),
+    country: str(j['country']).toUpperCase(),
+  );
+
+  Json toJson() => {
+    'place': place,
+    'radiusMiles': radiusMiles,
+    'commuteTowns': commuteTowns,
+    if (country.isNotEmpty) 'country': country,
+  };
+
+  /// "Exampletown | 20 | Sampleby, Testford": the place, then optionally the miles
+  /// and the commute towns. Null for a blank line.
+  static HomeArea? parse(String line) {
+    final parts = line.split('|').map((x) => x.trim()).toList();
+    if (parts.first.isEmpty) return null;
+    return HomeArea(
+      place: parts.first,
+      radiusMiles: parts.length > 1
+          ? switch (intOf(parts[1])) {
+              final v? when v > 0 => v,
+              _ => null,
+            }
+          : null,
+      commuteTowns: parts.length > 2
+          ? parts[2].split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList()
+          : const [],
+    );
+  }
+
+  /// The line [parse] reads back.
+  String get line => [
+    place,
+    if (radiusMiles != null || commuteTowns.isNotEmpty) radiusMiles?.toString() ?? '',
+    if (commuteTowns.isNotEmpty) commuteTowns.join(', '),
+  ].join(' | ');
+}
+
 /// What the candidate is looking for.
 class Targets {
   const Targets({
@@ -79,6 +139,9 @@ class Targets {
     this.salaryMin,
     this.salaryCurrency = '',
     this.notes = '',
+    this.exclusions = const [],
+    this.areas = const [],
+    this.radiusMiles,
   });
 
   /// Job titles to aim for.
@@ -101,7 +164,33 @@ class Targets {
   /// Right to work, notice period, relocation, hours, anything else.
   final String notes;
 
+  /// Words or phrases that rule a job out: a job whose title or employer
+  /// says one (as a whole word) is never shown or scored. A hard rule.
+  final List<String> exclusions;
+
+  /// Home areas with a radius and commute towns. Empty: each of
+  /// [locations] is an area with the default [radiusMiles].
+  final List<HomeArea> areas;
+
+  /// How far around a place to search when its area does not say.
+  final int? radiusMiles;
+
   bool get remote => workModes.contains('remote');
+
+  /// The areas to search, one per place.
+  List<HomeArea> get homeAreas => areas.isNotEmpty
+      ? [
+          for (final a in areas)
+            a.radiusMiles == null && radiusMiles != null
+                ? HomeArea(
+                    place: a.place,
+                    radiusMiles: radiusMiles,
+                    commuteTowns: a.commuteTowns,
+                    country: a.country,
+                  )
+                : a,
+        ]
+      : [for (final l in locations) HomeArea(place: l, radiusMiles: radiusMiles)];
 
   factory Targets.fromJson(Json j) => Targets(
     roles: strs(j['roles']),
@@ -115,6 +204,12 @@ class Targets {
     },
     salaryCurrency: str(j['salaryCurrency']),
     notes: str(j['notes']),
+    exclusions: strs(j['exclusions']),
+    areas: objs(j['areas']).map(HomeArea.fromJson).where((a) => a.place.isNotEmpty).toList(),
+    radiusMiles: switch (intOf(j['radiusMiles'])) {
+      final v? when v > 0 => v,
+      _ => null,
+    },
   );
 
   Json toJson() => {
@@ -126,6 +221,9 @@ class Targets {
     'salaryMin': salaryMin,
     'salaryCurrency': salaryCurrency,
     'notes': notes,
+    'exclusions': exclusions,
+    if (areas.isNotEmpty) 'areas': [for (final a in areas) a.toJson()],
+    if (radiusMiles != null) 'radiusMiles': radiusMiles,
   };
 
   Targets copyWith({
@@ -138,6 +236,9 @@ class Targets {
     bool clearSalary = false,
     String? salaryCurrency,
     String? notes,
+    List<String>? exclusions,
+    List<HomeArea>? areas,
+    int? radiusMiles,
   }) => Targets(
     roles: roles ?? this.roles,
     keywords: keywords ?? this.keywords,
@@ -147,6 +248,9 @@ class Targets {
     salaryMin: clearSalary ? null : salaryMin ?? this.salaryMin,
     salaryCurrency: salaryCurrency ?? this.salaryCurrency,
     notes: notes ?? this.notes,
+    exclusions: exclusions ?? this.exclusions,
+    areas: areas ?? this.areas,
+    radiusMiles: radiusMiles ?? this.radiusMiles,
   );
 }
 
@@ -196,6 +300,8 @@ class CandidateProfile {
     this.notes = const [],
     this.stories = const [],
     this.confirmed = const [],
+    this.rights = const WorkRights(),
+    this.narrative = '',
   });
 
   final String name, headline, email, phone, location;
@@ -227,6 +333,15 @@ class CandidateProfile {
   /// Facts the candidate confirmed by answering a profile question. Loaded
   /// with the profile, never saved in it.
   final List<String> confirmed;
+
+  /// Passports, rights to work and languages with levels. Loaded with the
+  /// profile from their own pref, never saved in it (see WorkRights).
+  final WorkRights rights;
+
+  /// The candidate's own career narrative: the opening paragraph of the
+  /// general CV. Loaded with the profile from its own synced pref, never
+  /// saved in it (PrefKeys.narrative).
+  final String narrative;
 
   bool get isEmpty => name.isEmpty && currentRole.isEmpty && experience.isEmpty && cvText.isEmpty;
 
@@ -297,6 +412,8 @@ class CandidateProfile {
     if (notes.isNotEmpty) j['ownNotes'] = notes;
     if (stories.isNotEmpty) j['workStories'] = stories;
     if (confirmed.isNotEmpty) j['confirmedByCandidate'] = confirmed;
+    if (!rights.isEmpty) j['workRights'] = rights.toJson();
+    if (narrative.isNotEmpty) j['careerNarrative'] = narrative;
     return j;
   }
 
@@ -325,6 +442,8 @@ class CandidateProfile {
     List<String>? notes,
     List<String>? stories,
     List<String>? confirmed,
+    WorkRights? rights,
+    String? narrative,
   }) => CandidateProfile(
     name: name ?? this.name,
     headline: headline ?? this.headline,
@@ -350,6 +469,8 @@ class CandidateProfile {
     notes: notes ?? this.notes,
     stories: stories ?? this.stories,
     confirmed: confirmed ?? this.confirmed,
+    rights: rights ?? this.rights,
+    narrative: narrative ?? this.narrative,
   );
 
   /// The shape the AI fills in when reading a CV.

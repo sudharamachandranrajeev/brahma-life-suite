@@ -212,6 +212,16 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _fitByMeta = const VerificationMeta('fitBy');
+  @override
+  late final GeneratedColumn<String> fitBy = GeneratedColumn<String>(
+    'fit_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('local'),
+  );
   static const VerificationMeta _assessmentMeta = const VerificationMeta('assessment');
   @override
   late final GeneratedColumn<String> assessment = GeneratedColumn<String>(
@@ -231,6 +241,54 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _plansMeta = const VerificationMeta('plans');
+  @override
+  late final GeneratedColumn<String> plans = GeneratedColumn<String>(
+    'plans',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _expiredMeta = const VerificationMeta('expired');
+  @override
+  late final GeneratedColumn<String> expired = GeneratedColumn<String>(
+    'expired',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expiredWhyMeta = const VerificationMeta('expiredWhy');
+  @override
+  late final GeneratedColumn<String> expiredWhy = GeneratedColumn<String>(
+    'expired_why',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _viewedMeta = const VerificationMeta('viewed');
+  @override
+  late final GeneratedColumn<String> viewed = GeneratedColumn<String>(
+    'viewed',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _restoredMeta = const VerificationMeta('restored');
+  @override
+  late final GeneratedColumn<String> restored = GeneratedColumn<String>(
+    'restored',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -255,8 +313,14 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     found,
     status,
     fit,
+    fitBy,
     assessment,
     notes,
+    plans,
+    expired,
+    expiredWhy,
+    viewed,
+    restored,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -342,11 +406,32 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
     if (data.containsKey('fit')) {
       context.handle(_fitMeta, fit.isAcceptableOrUnknown(data['fit']!, _fitMeta));
     }
+    if (data.containsKey('fit_by')) {
+      context.handle(_fitByMeta, fitBy.isAcceptableOrUnknown(data['fit_by']!, _fitByMeta));
+    }
     if (data.containsKey('assessment')) {
       context.handle(_assessmentMeta, assessment.isAcceptableOrUnknown(data['assessment']!, _assessmentMeta));
     }
     if (data.containsKey('notes')) {
       context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('plans')) {
+      context.handle(_plansMeta, plans.isAcceptableOrUnknown(data['plans']!, _plansMeta));
+    }
+    if (data.containsKey('expired')) {
+      context.handle(_expiredMeta, expired.isAcceptableOrUnknown(data['expired']!, _expiredMeta));
+    }
+    if (data.containsKey('expired_why')) {
+      context.handle(
+        _expiredWhyMeta,
+        expiredWhy.isAcceptableOrUnknown(data['expired_why']!, _expiredWhyMeta),
+      );
+    }
+    if (data.containsKey('viewed')) {
+      context.handle(_viewedMeta, viewed.isAcceptableOrUnknown(data['viewed']!, _viewedMeta));
+    }
+    if (data.containsKey('restored')) {
+      context.handle(_restoredMeta, restored.isAcceptableOrUnknown(data['restored']!, _restoredMeta));
     }
     return context;
   }
@@ -384,11 +469,20 @@ class $JobListingsTable extends JobListings with TableInfo<$JobListingsTable, Jo
       found: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}found'])!,
       status: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}status'])!,
       fit: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}fit']),
+      fitBy: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}fit_by'])!,
       assessment: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}assessment'],
       )!,
       notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      plans: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}plans'])!,
+      expired: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}expired']),
+      expiredWhy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expired_why'],
+      )!,
+      viewed: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}viewed'])!,
+      restored: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}restored']),
     );
   }
 
@@ -434,9 +528,32 @@ class Job extends DataClass implements Insertable<Job> {
   /// 0 to 100: the AI's when it has assessed the job, else the local match.
   final int? fit;
 
+  /// Who set [fit]: local (the offline match, redone whenever the profile
+  /// changes) | triage (the AI's quick score) | ai (a full assessment).
+  final String fitBy;
+
   /// The AI's assessment (FitAssessment), '' until asked.
   final String assessment;
   final String notes;
+
+  /// The search plans that found it, as a JSON list of plan ids ('' for
+  /// none yet). See domain/search_plans.dart.
+  final String plans;
+
+  /// The day the advert was judged closed (yyyy-MM-dd); null while live.
+  /// An expired job moves to the archive and is never deleted for it.
+  final String? expired;
+
+  /// Why it expired: closed | dropped | gone | age | duplicate | manual
+  /// (domain/expiry.dart).
+  final String expiredWhy;
+
+  /// The days the job page was opened, as a JSON list ('' for never).
+  final String viewed;
+
+  /// The day the person brought it back from the archive; a closing date or
+  /// age limit does not archive it again after that.
+  final String? restored;
   const Job({
     required this.id,
     required this.hlc,
@@ -459,8 +576,14 @@ class Job extends DataClass implements Insertable<Job> {
     required this.found,
     required this.status,
     this.fit,
+    required this.fitBy,
     required this.assessment,
     required this.notes,
+    required this.plans,
+    this.expired,
+    required this.expiredWhy,
+    required this.viewed,
+    this.restored,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -496,8 +619,18 @@ class Job extends DataClass implements Insertable<Job> {
     if (!nullToAbsent || fit != null) {
       map['fit'] = Variable<int>(fit);
     }
+    map['fit_by'] = Variable<String>(fitBy);
     map['assessment'] = Variable<String>(assessment);
     map['notes'] = Variable<String>(notes);
+    map['plans'] = Variable<String>(plans);
+    if (!nullToAbsent || expired != null) {
+      map['expired'] = Variable<String>(expired);
+    }
+    map['expired_why'] = Variable<String>(expiredWhy);
+    map['viewed'] = Variable<String>(viewed);
+    if (!nullToAbsent || restored != null) {
+      map['restored'] = Variable<String>(restored);
+    }
     return map;
   }
 
@@ -524,8 +657,14 @@ class Job extends DataClass implements Insertable<Job> {
       found: Value(found),
       status: Value(status),
       fit: fit == null && nullToAbsent ? const Value.absent() : Value(fit),
+      fitBy: Value(fitBy),
       assessment: Value(assessment),
       notes: Value(notes),
+      plans: Value(plans),
+      expired: expired == null && nullToAbsent ? const Value.absent() : Value(expired),
+      expiredWhy: Value(expiredWhy),
+      viewed: Value(viewed),
+      restored: restored == null && nullToAbsent ? const Value.absent() : Value(restored),
     );
   }
 
@@ -553,8 +692,14 @@ class Job extends DataClass implements Insertable<Job> {
       found: serializer.fromJson<String>(json['found']),
       status: serializer.fromJson<String>(json['status']),
       fit: serializer.fromJson<int?>(json['fit']),
+      fitBy: serializer.fromJson<String>(json['fitBy']),
       assessment: serializer.fromJson<String>(json['assessment']),
       notes: serializer.fromJson<String>(json['notes']),
+      plans: serializer.fromJson<String>(json['plans']),
+      expired: serializer.fromJson<String?>(json['expired']),
+      expiredWhy: serializer.fromJson<String>(json['expiredWhy']),
+      viewed: serializer.fromJson<String>(json['viewed']),
+      restored: serializer.fromJson<String?>(json['restored']),
     );
   }
   @override
@@ -582,8 +727,14 @@ class Job extends DataClass implements Insertable<Job> {
       'found': serializer.toJson<String>(found),
       'status': serializer.toJson<String>(status),
       'fit': serializer.toJson<int?>(fit),
+      'fitBy': serializer.toJson<String>(fitBy),
       'assessment': serializer.toJson<String>(assessment),
       'notes': serializer.toJson<String>(notes),
+      'plans': serializer.toJson<String>(plans),
+      'expired': serializer.toJson<String?>(expired),
+      'expiredWhy': serializer.toJson<String>(expiredWhy),
+      'viewed': serializer.toJson<String>(viewed),
+      'restored': serializer.toJson<String?>(restored),
     };
   }
 
@@ -609,8 +760,14 @@ class Job extends DataClass implements Insertable<Job> {
     String? found,
     String? status,
     Value<int?> fit = const Value.absent(),
+    String? fitBy,
     String? assessment,
     String? notes,
+    String? plans,
+    Value<String?> expired = const Value.absent(),
+    String? expiredWhy,
+    String? viewed,
+    Value<String?> restored = const Value.absent(),
   }) => Job(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -633,8 +790,14 @@ class Job extends DataClass implements Insertable<Job> {
     found: found ?? this.found,
     status: status ?? this.status,
     fit: fit.present ? fit.value : this.fit,
+    fitBy: fitBy ?? this.fitBy,
     assessment: assessment ?? this.assessment,
     notes: notes ?? this.notes,
+    plans: plans ?? this.plans,
+    expired: expired.present ? expired.value : this.expired,
+    expiredWhy: expiredWhy ?? this.expiredWhy,
+    viewed: viewed ?? this.viewed,
+    restored: restored.present ? restored.value : this.restored,
   );
   Job copyWithCompanion(JobListingsCompanion data) {
     return Job(
@@ -659,8 +822,14 @@ class Job extends DataClass implements Insertable<Job> {
       found: data.found.present ? data.found.value : this.found,
       status: data.status.present ? data.status.value : this.status,
       fit: data.fit.present ? data.fit.value : this.fit,
+      fitBy: data.fitBy.present ? data.fitBy.value : this.fitBy,
       assessment: data.assessment.present ? data.assessment.value : this.assessment,
       notes: data.notes.present ? data.notes.value : this.notes,
+      plans: data.plans.present ? data.plans.value : this.plans,
+      expired: data.expired.present ? data.expired.value : this.expired,
+      expiredWhy: data.expiredWhy.present ? data.expiredWhy.value : this.expiredWhy,
+      viewed: data.viewed.present ? data.viewed.value : this.viewed,
+      restored: data.restored.present ? data.restored.value : this.restored,
     );
   }
 
@@ -688,8 +857,14 @@ class Job extends DataClass implements Insertable<Job> {
           ..write('found: $found, ')
           ..write('status: $status, ')
           ..write('fit: $fit, ')
+          ..write('fitBy: $fitBy, ')
           ..write('assessment: $assessment, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('plans: $plans, ')
+          ..write('expired: $expired, ')
+          ..write('expiredWhy: $expiredWhy, ')
+          ..write('viewed: $viewed, ')
+          ..write('restored: $restored')
           ..write(')'))
         .toString();
   }
@@ -717,8 +892,14 @@ class Job extends DataClass implements Insertable<Job> {
     found,
     status,
     fit,
+    fitBy,
     assessment,
     notes,
+    plans,
+    expired,
+    expiredWhy,
+    viewed,
+    restored,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -745,8 +926,14 @@ class Job extends DataClass implements Insertable<Job> {
           other.found == this.found &&
           other.status == this.status &&
           other.fit == this.fit &&
+          other.fitBy == this.fitBy &&
           other.assessment == this.assessment &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.plans == this.plans &&
+          other.expired == this.expired &&
+          other.expiredWhy == this.expiredWhy &&
+          other.viewed == this.viewed &&
+          other.restored == this.restored);
 }
 
 class JobListingsCompanion extends UpdateCompanion<Job> {
@@ -771,8 +958,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
   final Value<String> found;
   final Value<String> status;
   final Value<int?> fit;
+  final Value<String> fitBy;
   final Value<String> assessment;
   final Value<String> notes;
+  final Value<String> plans;
+  final Value<String?> expired;
+  final Value<String> expiredWhy;
+  final Value<String> viewed;
+  final Value<String?> restored;
   final Value<int> rowid;
   const JobListingsCompanion({
     this.id = const Value.absent(),
@@ -796,8 +989,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     this.found = const Value.absent(),
     this.status = const Value.absent(),
     this.fit = const Value.absent(),
+    this.fitBy = const Value.absent(),
     this.assessment = const Value.absent(),
     this.notes = const Value.absent(),
+    this.plans = const Value.absent(),
+    this.expired = const Value.absent(),
+    this.expiredWhy = const Value.absent(),
+    this.viewed = const Value.absent(),
+    this.restored = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   JobListingsCompanion.insert({
@@ -822,8 +1021,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     required String found,
     this.status = const Value.absent(),
     this.fit = const Value.absent(),
+    this.fitBy = const Value.absent(),
     this.assessment = const Value.absent(),
     this.notes = const Value.absent(),
+    this.plans = const Value.absent(),
+    this.expired = const Value.absent(),
+    this.expiredWhy = const Value.absent(),
+    this.viewed = const Value.absent(),
+    this.restored = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -850,8 +1055,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     Expression<String>? found,
     Expression<String>? status,
     Expression<int>? fit,
+    Expression<String>? fitBy,
     Expression<String>? assessment,
     Expression<String>? notes,
+    Expression<String>? plans,
+    Expression<String>? expired,
+    Expression<String>? expiredWhy,
+    Expression<String>? viewed,
+    Expression<String>? restored,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -876,8 +1087,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
       if (found != null) 'found': found,
       if (status != null) 'status': status,
       if (fit != null) 'fit': fit,
+      if (fitBy != null) 'fit_by': fitBy,
       if (assessment != null) 'assessment': assessment,
       if (notes != null) 'notes': notes,
+      if (plans != null) 'plans': plans,
+      if (expired != null) 'expired': expired,
+      if (expiredWhy != null) 'expired_why': expiredWhy,
+      if (viewed != null) 'viewed': viewed,
+      if (restored != null) 'restored': restored,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -904,8 +1121,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     Value<String>? found,
     Value<String>? status,
     Value<int?>? fit,
+    Value<String>? fitBy,
     Value<String>? assessment,
     Value<String>? notes,
+    Value<String>? plans,
+    Value<String?>? expired,
+    Value<String>? expiredWhy,
+    Value<String>? viewed,
+    Value<String?>? restored,
     Value<int>? rowid,
   }) {
     return JobListingsCompanion(
@@ -930,8 +1153,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
       found: found ?? this.found,
       status: status ?? this.status,
       fit: fit ?? this.fit,
+      fitBy: fitBy ?? this.fitBy,
       assessment: assessment ?? this.assessment,
       notes: notes ?? this.notes,
+      plans: plans ?? this.plans,
+      expired: expired ?? this.expired,
+      expiredWhy: expiredWhy ?? this.expiredWhy,
+      viewed: viewed ?? this.viewed,
+      restored: restored ?? this.restored,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1002,11 +1231,29 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
     if (fit.present) {
       map['fit'] = Variable<int>(fit.value);
     }
+    if (fitBy.present) {
+      map['fit_by'] = Variable<String>(fitBy.value);
+    }
     if (assessment.present) {
       map['assessment'] = Variable<String>(assessment.value);
     }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
+    }
+    if (plans.present) {
+      map['plans'] = Variable<String>(plans.value);
+    }
+    if (expired.present) {
+      map['expired'] = Variable<String>(expired.value);
+    }
+    if (expiredWhy.present) {
+      map['expired_why'] = Variable<String>(expiredWhy.value);
+    }
+    if (viewed.present) {
+      map['viewed'] = Variable<String>(viewed.value);
+    }
+    if (restored.present) {
+      map['restored'] = Variable<String>(restored.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -1038,8 +1285,14 @@ class JobListingsCompanion extends UpdateCompanion<Job> {
           ..write('found: $found, ')
           ..write('status: $status, ')
           ..write('fit: $fit, ')
+          ..write('fitBy: $fitBy, ')
           ..write('assessment: $assessment, ')
           ..write('notes: $notes, ')
+          ..write('plans: $plans, ')
+          ..write('expired: $expired, ')
+          ..write('expiredWhy: $expiredWhy, ')
+          ..write('viewed: $viewed, ')
+          ..write('restored: $restored, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5951,8 +6204,59 @@ class $CareerPracticeTable extends CareerPractice with TableInfo<$CareerPractice
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _profileIdMeta = const VerificationMeta('profileId');
   @override
-  List<GeneratedColumn> get $columns => [id, hlc, deleted, jobId, role, mode, started, questions, score];
+  late final GeneratedColumn<String> profileId = GeneratedColumn<String>(
+    'profile_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _debriefMeta = const VerificationMeta('debrief');
+  @override
+  late final GeneratedColumn<String> debrief = GeneratedColumn<String>(
+    'debrief',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nervesBeforeMeta = const VerificationMeta('nervesBefore');
+  @override
+  late final GeneratedColumn<int> nervesBefore = GeneratedColumn<int>(
+    'nerves_before',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nervesAfterMeta = const VerificationMeta('nervesAfter');
+  @override
+  late final GeneratedColumn<int> nervesAfter = GeneratedColumn<int>(
+    'nerves_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    jobId,
+    role,
+    mode,
+    started,
+    questions,
+    score,
+    profileId,
+    debrief,
+    nervesBefore,
+    nervesAfter,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -5999,6 +6303,24 @@ class $CareerPracticeTable extends CareerPractice with TableInfo<$CareerPractice
     if (data.containsKey('score')) {
       context.handle(_scoreMeta, score.isAcceptableOrUnknown(data['score']!, _scoreMeta));
     }
+    if (data.containsKey('profile_id')) {
+      context.handle(_profileIdMeta, profileId.isAcceptableOrUnknown(data['profile_id']!, _profileIdMeta));
+    }
+    if (data.containsKey('debrief')) {
+      context.handle(_debriefMeta, debrief.isAcceptableOrUnknown(data['debrief']!, _debriefMeta));
+    }
+    if (data.containsKey('nerves_before')) {
+      context.handle(
+        _nervesBeforeMeta,
+        nervesBefore.isAcceptableOrUnknown(data['nerves_before']!, _nervesBeforeMeta),
+      );
+    }
+    if (data.containsKey('nerves_after')) {
+      context.handle(
+        _nervesAfterMeta,
+        nervesAfter.isAcceptableOrUnknown(data['nerves_after']!, _nervesAfterMeta),
+      );
+    }
     return context;
   }
 
@@ -6017,6 +6339,16 @@ class $CareerPracticeTable extends CareerPractice with TableInfo<$CareerPractice
       started: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}started'])!,
       questions: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}questions'])!,
       score: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}score']),
+      profileId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}profile_id']),
+      debrief: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}debrief'])!,
+      nervesBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}nerves_before'],
+      ),
+      nervesAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}nerves_after'],
+      ),
     );
   }
 
@@ -6042,6 +6374,20 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
 
   /// Mean of the scored answers, 0 to 10.
   final double? score;
+
+  /// The role profile (career_role_profiles) the round's questions came
+  /// from, if any.
+  final String? profileId;
+
+  /// The panel scoring of the round (interview plan I3) as JSON: the
+  /// framework and each answer's scores with the quotes they rest on, ''
+  /// until scored. Text only, like the transcripts.
+  final String debrief;
+
+  /// How nervous the candidate felt before and after the round, 1 (calm)
+  /// to 5 (very nervous), when they said (interview plan I4).
+  final int? nervesBefore;
+  final int? nervesAfter;
   const PracticeSession({
     required this.id,
     required this.hlc,
@@ -6052,6 +6398,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
     required this.started,
     required this.questions,
     this.score,
+    this.profileId,
+    required this.debrief,
+    this.nervesBefore,
+    this.nervesAfter,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6069,6 +6419,16 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
     if (!nullToAbsent || score != null) {
       map['score'] = Variable<double>(score);
     }
+    if (!nullToAbsent || profileId != null) {
+      map['profile_id'] = Variable<String>(profileId);
+    }
+    map['debrief'] = Variable<String>(debrief);
+    if (!nullToAbsent || nervesBefore != null) {
+      map['nerves_before'] = Variable<int>(nervesBefore);
+    }
+    if (!nullToAbsent || nervesAfter != null) {
+      map['nerves_after'] = Variable<int>(nervesAfter);
+    }
     return map;
   }
 
@@ -6083,6 +6443,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
       started: Value(started),
       questions: Value(questions),
       score: score == null && nullToAbsent ? const Value.absent() : Value(score),
+      profileId: profileId == null && nullToAbsent ? const Value.absent() : Value(profileId),
+      debrief: Value(debrief),
+      nervesBefore: nervesBefore == null && nullToAbsent ? const Value.absent() : Value(nervesBefore),
+      nervesAfter: nervesAfter == null && nullToAbsent ? const Value.absent() : Value(nervesAfter),
     );
   }
 
@@ -6098,6 +6462,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
       started: serializer.fromJson<String>(json['started']),
       questions: serializer.fromJson<String>(json['questions']),
       score: serializer.fromJson<double?>(json['score']),
+      profileId: serializer.fromJson<String?>(json['profileId']),
+      debrief: serializer.fromJson<String>(json['debrief']),
+      nervesBefore: serializer.fromJson<int?>(json['nervesBefore']),
+      nervesAfter: serializer.fromJson<int?>(json['nervesAfter']),
     );
   }
   @override
@@ -6113,6 +6481,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
       'started': serializer.toJson<String>(started),
       'questions': serializer.toJson<String>(questions),
       'score': serializer.toJson<double?>(score),
+      'profileId': serializer.toJson<String?>(profileId),
+      'debrief': serializer.toJson<String>(debrief),
+      'nervesBefore': serializer.toJson<int?>(nervesBefore),
+      'nervesAfter': serializer.toJson<int?>(nervesAfter),
     };
   }
 
@@ -6126,6 +6498,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
     String? started,
     String? questions,
     Value<double?> score = const Value.absent(),
+    Value<String?> profileId = const Value.absent(),
+    String? debrief,
+    Value<int?> nervesBefore = const Value.absent(),
+    Value<int?> nervesAfter = const Value.absent(),
   }) => PracticeSession(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -6136,6 +6512,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
     started: started ?? this.started,
     questions: questions ?? this.questions,
     score: score.present ? score.value : this.score,
+    profileId: profileId.present ? profileId.value : this.profileId,
+    debrief: debrief ?? this.debrief,
+    nervesBefore: nervesBefore.present ? nervesBefore.value : this.nervesBefore,
+    nervesAfter: nervesAfter.present ? nervesAfter.value : this.nervesAfter,
   );
   PracticeSession copyWithCompanion(CareerPracticeCompanion data) {
     return PracticeSession(
@@ -6148,6 +6528,10 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
       started: data.started.present ? data.started.value : this.started,
       questions: data.questions.present ? data.questions.value : this.questions,
       score: data.score.present ? data.score.value : this.score,
+      profileId: data.profileId.present ? data.profileId.value : this.profileId,
+      debrief: data.debrief.present ? data.debrief.value : this.debrief,
+      nervesBefore: data.nervesBefore.present ? data.nervesBefore.value : this.nervesBefore,
+      nervesAfter: data.nervesAfter.present ? data.nervesAfter.value : this.nervesAfter,
     );
   }
 
@@ -6162,13 +6546,31 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
           ..write('mode: $mode, ')
           ..write('started: $started, ')
           ..write('questions: $questions, ')
-          ..write('score: $score')
+          ..write('score: $score, ')
+          ..write('profileId: $profileId, ')
+          ..write('debrief: $debrief, ')
+          ..write('nervesBefore: $nervesBefore, ')
+          ..write('nervesAfter: $nervesAfter')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, hlc, deleted, jobId, role, mode, started, questions, score);
+  int get hashCode => Object.hash(
+    id,
+    hlc,
+    deleted,
+    jobId,
+    role,
+    mode,
+    started,
+    questions,
+    score,
+    profileId,
+    debrief,
+    nervesBefore,
+    nervesAfter,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -6181,7 +6583,11 @@ class PracticeSession extends DataClass implements Insertable<PracticeSession> {
           other.mode == this.mode &&
           other.started == this.started &&
           other.questions == this.questions &&
-          other.score == this.score);
+          other.score == this.score &&
+          other.profileId == this.profileId &&
+          other.debrief == this.debrief &&
+          other.nervesBefore == this.nervesBefore &&
+          other.nervesAfter == this.nervesAfter);
 }
 
 class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
@@ -6194,6 +6600,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
   final Value<String> started;
   final Value<String> questions;
   final Value<double?> score;
+  final Value<String?> profileId;
+  final Value<String> debrief;
+  final Value<int?> nervesBefore;
+  final Value<int?> nervesAfter;
   final Value<int> rowid;
   const CareerPracticeCompanion({
     this.id = const Value.absent(),
@@ -6205,6 +6615,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
     this.started = const Value.absent(),
     this.questions = const Value.absent(),
     this.score = const Value.absent(),
+    this.profileId = const Value.absent(),
+    this.debrief = const Value.absent(),
+    this.nervesBefore = const Value.absent(),
+    this.nervesAfter = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CareerPracticeCompanion.insert({
@@ -6217,6 +6631,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
     required String started,
     required String questions,
     this.score = const Value.absent(),
+    this.profileId = const Value.absent(),
+    this.debrief = const Value.absent(),
+    this.nervesBefore = const Value.absent(),
+    this.nervesAfter = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        role = Value(role),
@@ -6233,6 +6651,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
     Expression<String>? started,
     Expression<String>? questions,
     Expression<double>? score,
+    Expression<String>? profileId,
+    Expression<String>? debrief,
+    Expression<int>? nervesBefore,
+    Expression<int>? nervesAfter,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6245,6 +6667,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
       if (started != null) 'started': started,
       if (questions != null) 'questions': questions,
       if (score != null) 'score': score,
+      if (profileId != null) 'profile_id': profileId,
+      if (debrief != null) 'debrief': debrief,
+      if (nervesBefore != null) 'nerves_before': nervesBefore,
+      if (nervesAfter != null) 'nerves_after': nervesAfter,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6259,6 +6685,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
     Value<String>? started,
     Value<String>? questions,
     Value<double?>? score,
+    Value<String?>? profileId,
+    Value<String>? debrief,
+    Value<int?>? nervesBefore,
+    Value<int?>? nervesAfter,
     Value<int>? rowid,
   }) {
     return CareerPracticeCompanion(
@@ -6271,6 +6701,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
       started: started ?? this.started,
       questions: questions ?? this.questions,
       score: score ?? this.score,
+      profileId: profileId ?? this.profileId,
+      debrief: debrief ?? this.debrief,
+      nervesBefore: nervesBefore ?? this.nervesBefore,
+      nervesAfter: nervesAfter ?? this.nervesAfter,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6305,6 +6739,18 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
     if (score.present) {
       map['score'] = Variable<double>(score.value);
     }
+    if (profileId.present) {
+      map['profile_id'] = Variable<String>(profileId.value);
+    }
+    if (debrief.present) {
+      map['debrief'] = Variable<String>(debrief.value);
+    }
+    if (nervesBefore.present) {
+      map['nerves_before'] = Variable<int>(nervesBefore.value);
+    }
+    if (nervesAfter.present) {
+      map['nerves_after'] = Variable<int>(nervesAfter.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6323,6 +6769,10 @@ class CareerPracticeCompanion extends UpdateCompanion<PracticeSession> {
           ..write('started: $started, ')
           ..write('questions: $questions, ')
           ..write('score: $score, ')
+          ..write('profileId: $profileId, ')
+          ..write('debrief: $debrief, ')
+          ..write('nervesBefore: $nervesBefore, ')
+          ..write('nervesAfter: $nervesAfter, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8518,6 +8968,26 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _importedMeta = const VerificationMeta('imported');
+  @override
+  late final GeneratedColumn<String> imported = GeneratedColumn<String>(
+    'imported',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _criteriaMeta = const VerificationMeta('criteria');
+  @override
+  late final GeneratedColumn<String> criteria = GeneratedColumn<String>(
+    'criteria',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   static const VerificationMeta _confirmedMeta = const VerificationMeta('confirmed');
   @override
   late final GeneratedColumn<bool> confirmed = GeneratedColumn<bool>(
@@ -8538,6 +9008,25 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _tagsMeta = const VerificationMeta('tags');
+  @override
+  late final GeneratedColumn<String> tags = GeneratedColumn<String>(
+    'tags',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _happenedMeta = const VerificationMeta('happened');
+  @override
+  late final GeneratedColumn<String> happened = GeneratedColumn<String>(
+    'happened',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8551,8 +9040,12 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     competencies,
     source,
     sourceId,
+    imported,
+    criteria,
     confirmed,
     added,
+    tags,
+    happened,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8603,6 +9096,12 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
     if (data.containsKey('source_id')) {
       context.handle(_sourceIdMeta, sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta));
     }
+    if (data.containsKey('imported')) {
+      context.handle(_importedMeta, imported.isAcceptableOrUnknown(data['imported']!, _importedMeta));
+    }
+    if (data.containsKey('criteria')) {
+      context.handle(_criteriaMeta, criteria.isAcceptableOrUnknown(data['criteria']!, _criteriaMeta));
+    }
     if (data.containsKey('confirmed')) {
       context.handle(_confirmedMeta, confirmed.isAcceptableOrUnknown(data['confirmed']!, _confirmedMeta));
     }
@@ -8610,6 +9109,12 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
       context.handle(_addedMeta, added.isAcceptableOrUnknown(data['added']!, _addedMeta));
     } else if (isInserting) {
       context.missing(_addedMeta);
+    }
+    if (data.containsKey('tags')) {
+      context.handle(_tagsMeta, tags.isAcceptableOrUnknown(data['tags']!, _tagsMeta));
+    }
+    if (data.containsKey('happened')) {
+      context.handle(_happenedMeta, happened.isAcceptableOrUnknown(data['happened']!, _happenedMeta));
     }
     return context;
   }
@@ -8634,8 +9139,12 @@ class $CareerStoriesTable extends CareerStories with TableInfo<$CareerStoriesTab
       )!,
       source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
       sourceId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source_id']),
+      imported: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}imported'])!,
+      criteria: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}criteria'])!,
       confirmed: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}confirmed'])!,
       added: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added'])!,
+      tags: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}tags'])!,
+      happened: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}happened']),
     );
   }
 
@@ -8658,13 +9167,31 @@ class Story extends DataClass implements Insertable<Story> {
   /// Competency ids (domain/companion.dart), JSON list.
   final String competencies;
 
-  /// checkin | document | practice | manual
+  /// checkin | document | practice | manual | sachiva
   final String source;
   final String? sourceId;
+
+  /// For a story imported from another app (Sachiva), what the import wrote,
+  /// as JSON: `sha` (of the story as imported, so a later import can tell
+  /// whether the candidate changed it), `gone` (no longer in the other
+  /// app) and `questions` (what the draft still needs). '' otherwise.
+  final String imported;
+
+  /// The role criteria a practice answer evidenced, JSON list of text.
+  final String criteria;
 
   /// False until the candidate has checked it is true as written.
   final bool confirmed;
   final String added;
+
+  /// Framework standards and person-specification criteria the story
+  /// evidences, JSON list of {"framework": id, "item": id}
+  /// (domain/evidence.dart). One story can carry many. Added in schema 14.
+  final String tags;
+
+  /// When it happened, yyyy-MM-dd (or yyyy-MM); null when not given, and
+  /// then [added] stands in. Added in schema 14.
+  final String? happened;
   const Story({
     required this.id,
     required this.hlc,
@@ -8677,8 +9204,12 @@ class Story extends DataClass implements Insertable<Story> {
     required this.competencies,
     required this.source,
     this.sourceId,
+    required this.imported,
+    required this.criteria,
     required this.confirmed,
     required this.added,
+    required this.tags,
+    this.happened,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8696,8 +9227,14 @@ class Story extends DataClass implements Insertable<Story> {
     if (!nullToAbsent || sourceId != null) {
       map['source_id'] = Variable<String>(sourceId);
     }
+    map['imported'] = Variable<String>(imported);
+    map['criteria'] = Variable<String>(criteria);
     map['confirmed'] = Variable<bool>(confirmed);
     map['added'] = Variable<String>(added);
+    map['tags'] = Variable<String>(tags);
+    if (!nullToAbsent || happened != null) {
+      map['happened'] = Variable<String>(happened);
+    }
     return map;
   }
 
@@ -8714,8 +9251,12 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: Value(competencies),
       source: Value(source),
       sourceId: sourceId == null && nullToAbsent ? const Value.absent() : Value(sourceId),
+      imported: Value(imported),
+      criteria: Value(criteria),
       confirmed: Value(confirmed),
       added: Value(added),
+      tags: Value(tags),
+      happened: happened == null && nullToAbsent ? const Value.absent() : Value(happened),
     );
   }
 
@@ -8733,8 +9274,12 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: serializer.fromJson<String>(json['competencies']),
       source: serializer.fromJson<String>(json['source']),
       sourceId: serializer.fromJson<String?>(json['sourceId']),
+      imported: serializer.fromJson<String>(json['imported']),
+      criteria: serializer.fromJson<String>(json['criteria']),
       confirmed: serializer.fromJson<bool>(json['confirmed']),
       added: serializer.fromJson<String>(json['added']),
+      tags: serializer.fromJson<String>(json['tags']),
+      happened: serializer.fromJson<String?>(json['happened']),
     );
   }
   @override
@@ -8752,8 +9297,12 @@ class Story extends DataClass implements Insertable<Story> {
       'competencies': serializer.toJson<String>(competencies),
       'source': serializer.toJson<String>(source),
       'sourceId': serializer.toJson<String?>(sourceId),
+      'imported': serializer.toJson<String>(imported),
+      'criteria': serializer.toJson<String>(criteria),
       'confirmed': serializer.toJson<bool>(confirmed),
       'added': serializer.toJson<String>(added),
+      'tags': serializer.toJson<String>(tags),
+      'happened': serializer.toJson<String?>(happened),
     };
   }
 
@@ -8769,8 +9318,12 @@ class Story extends DataClass implements Insertable<Story> {
     String? competencies,
     String? source,
     Value<String?> sourceId = const Value.absent(),
+    String? imported,
+    String? criteria,
     bool? confirmed,
     String? added,
+    String? tags,
+    Value<String?> happened = const Value.absent(),
   }) => Story(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -8783,8 +9336,12 @@ class Story extends DataClass implements Insertable<Story> {
     competencies: competencies ?? this.competencies,
     source: source ?? this.source,
     sourceId: sourceId.present ? sourceId.value : this.sourceId,
+    imported: imported ?? this.imported,
+    criteria: criteria ?? this.criteria,
     confirmed: confirmed ?? this.confirmed,
     added: added ?? this.added,
+    tags: tags ?? this.tags,
+    happened: happened.present ? happened.value : this.happened,
   );
   Story copyWithCompanion(CareerStoriesCompanion data) {
     return Story(
@@ -8799,8 +9356,12 @@ class Story extends DataClass implements Insertable<Story> {
       competencies: data.competencies.present ? data.competencies.value : this.competencies,
       source: data.source.present ? data.source.value : this.source,
       sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      imported: data.imported.present ? data.imported.value : this.imported,
+      criteria: data.criteria.present ? data.criteria.value : this.criteria,
       confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
       added: data.added.present ? data.added.value : this.added,
+      tags: data.tags.present ? data.tags.value : this.tags,
+      happened: data.happened.present ? data.happened.value : this.happened,
     );
   }
 
@@ -8818,8 +9379,12 @@ class Story extends DataClass implements Insertable<Story> {
           ..write('competencies: $competencies, ')
           ..write('source: $source, ')
           ..write('sourceId: $sourceId, ')
+          ..write('imported: $imported, ')
+          ..write('criteria: $criteria, ')
           ..write('confirmed: $confirmed, ')
-          ..write('added: $added')
+          ..write('added: $added, ')
+          ..write('tags: $tags, ')
+          ..write('happened: $happened')
           ..write(')'))
         .toString();
   }
@@ -8837,8 +9402,12 @@ class Story extends DataClass implements Insertable<Story> {
     competencies,
     source,
     sourceId,
+    imported,
+    criteria,
     confirmed,
     added,
+    tags,
+    happened,
   );
   @override
   bool operator ==(Object other) =>
@@ -8855,8 +9424,12 @@ class Story extends DataClass implements Insertable<Story> {
           other.competencies == this.competencies &&
           other.source == this.source &&
           other.sourceId == this.sourceId &&
+          other.imported == this.imported &&
+          other.criteria == this.criteria &&
           other.confirmed == this.confirmed &&
-          other.added == this.added);
+          other.added == this.added &&
+          other.tags == this.tags &&
+          other.happened == this.happened);
 }
 
 class CareerStoriesCompanion extends UpdateCompanion<Story> {
@@ -8871,8 +9444,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
   final Value<String> competencies;
   final Value<String> source;
   final Value<String?> sourceId;
+  final Value<String> imported;
+  final Value<String> criteria;
   final Value<bool> confirmed;
   final Value<String> added;
+  final Value<String> tags;
+  final Value<String?> happened;
   final Value<int> rowid;
   const CareerStoriesCompanion({
     this.id = const Value.absent(),
@@ -8886,8 +9463,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     this.competencies = const Value.absent(),
     this.source = const Value.absent(),
     this.sourceId = const Value.absent(),
+    this.imported = const Value.absent(),
+    this.criteria = const Value.absent(),
     this.confirmed = const Value.absent(),
     this.added = const Value.absent(),
+    this.tags = const Value.absent(),
+    this.happened = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CareerStoriesCompanion.insert({
@@ -8902,8 +9483,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     this.competencies = const Value.absent(),
     this.source = const Value.absent(),
     this.sourceId = const Value.absent(),
+    this.imported = const Value.absent(),
+    this.criteria = const Value.absent(),
     this.confirmed = const Value.absent(),
     required String added,
+    this.tags = const Value.absent(),
+    this.happened = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -8920,8 +9505,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     Expression<String>? competencies,
     Expression<String>? source,
     Expression<String>? sourceId,
+    Expression<String>? imported,
+    Expression<String>? criteria,
     Expression<bool>? confirmed,
     Expression<String>? added,
+    Expression<String>? tags,
+    Expression<String>? happened,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8936,8 +9525,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
       if (competencies != null) 'competencies': competencies,
       if (source != null) 'source': source,
       if (sourceId != null) 'source_id': sourceId,
+      if (imported != null) 'imported': imported,
+      if (criteria != null) 'criteria': criteria,
       if (confirmed != null) 'confirmed': confirmed,
       if (added != null) 'added': added,
+      if (tags != null) 'tags': tags,
+      if (happened != null) 'happened': happened,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8954,8 +9547,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     Value<String>? competencies,
     Value<String>? source,
     Value<String?>? sourceId,
+    Value<String>? imported,
+    Value<String>? criteria,
     Value<bool>? confirmed,
     Value<String>? added,
+    Value<String>? tags,
+    Value<String?>? happened,
     Value<int>? rowid,
   }) {
     return CareerStoriesCompanion(
@@ -8970,8 +9567,12 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
       competencies: competencies ?? this.competencies,
       source: source ?? this.source,
       sourceId: sourceId ?? this.sourceId,
+      imported: imported ?? this.imported,
+      criteria: criteria ?? this.criteria,
       confirmed: confirmed ?? this.confirmed,
       added: added ?? this.added,
+      tags: tags ?? this.tags,
+      happened: happened ?? this.happened,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9012,11 +9613,23 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
     if (sourceId.present) {
       map['source_id'] = Variable<String>(sourceId.value);
     }
+    if (imported.present) {
+      map['imported'] = Variable<String>(imported.value);
+    }
+    if (criteria.present) {
+      map['criteria'] = Variable<String>(criteria.value);
+    }
     if (confirmed.present) {
       map['confirmed'] = Variable<bool>(confirmed.value);
     }
     if (added.present) {
       map['added'] = Variable<String>(added.value);
+    }
+    if (tags.present) {
+      map['tags'] = Variable<String>(tags.value);
+    }
+    if (happened.present) {
+      map['happened'] = Variable<String>(happened.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -9038,8 +9651,522 @@ class CareerStoriesCompanion extends UpdateCompanion<Story> {
           ..write('competencies: $competencies, ')
           ..write('source: $source, ')
           ..write('sourceId: $sourceId, ')
+          ..write('imported: $imported, ')
+          ..write('criteria: $criteria, ')
           ..write('confirmed: $confirmed, ')
           ..write('added: $added, ')
+          ..write('tags: $tags, ')
+          ..write('happened: $happened, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerStoryUsesTable extends CareerStoryUses with TableInfo<$CareerStoryUsesTable, StoryUse> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerStoryUsesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _storyIdMeta = const VerificationMeta('storyId');
+  @override
+  late final GeneratedColumn<String> storyId = GeneratedColumn<String>(
+    'story_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _refIdMeta = const VerificationMeta('refId');
+  @override
+  late final GeneratedColumn<String> refId = GeneratedColumn<String>(
+    'ref_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _employerMeta = const VerificationMeta('employer');
+  @override
+  late final GeneratedColumn<String> employer = GeneratedColumn<String>(
+    'employer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _criterionMeta = const VerificationMeta('criterion');
+  @override
+  late final GeneratedColumn<String> criterion = GeneratedColumn<String>(
+    'criterion',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _atMeta = const VerificationMeta('at');
+  @override
+  late final GeneratedColumn<String> at = GeneratedColumn<String>(
+    'at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    storyId,
+    kind,
+    refId,
+    employer,
+    role,
+    criterion,
+    at,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_story_uses';
+  @override
+  VerificationContext validateIntegrity(Insertable<StoryUse> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('story_id')) {
+      context.handle(_storyIdMeta, storyId.isAcceptableOrUnknown(data['story_id']!, _storyIdMeta));
+    } else if (isInserting) {
+      context.missing(_storyIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(_kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('ref_id')) {
+      context.handle(_refIdMeta, refId.isAcceptableOrUnknown(data['ref_id']!, _refIdMeta));
+    }
+    if (data.containsKey('employer')) {
+      context.handle(_employerMeta, employer.isAcceptableOrUnknown(data['employer']!, _employerMeta));
+    }
+    if (data.containsKey('role')) {
+      context.handle(_roleMeta, role.isAcceptableOrUnknown(data['role']!, _roleMeta));
+    }
+    if (data.containsKey('criterion')) {
+      context.handle(_criterionMeta, criterion.isAcceptableOrUnknown(data['criterion']!, _criterionMeta));
+    }
+    if (data.containsKey('at')) {
+      context.handle(_atMeta, at.isAcceptableOrUnknown(data['at']!, _atMeta));
+    } else if (isInserting) {
+      context.missing(_atMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StoryUse map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StoryUse(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      storyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}story_id'])!,
+      kind: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
+      refId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}ref_id'])!,
+      employer: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}employer'])!,
+      role: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      criterion: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}criterion'])!,
+      at: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}at'])!,
+    );
+  }
+
+  @override
+  $CareerStoryUsesTable createAlias(String alias) {
+    return $CareerStoryUsesTable(attachedDatabase, alias);
+  }
+}
+
+class StoryUse extends DataClass implements Insertable<StoryUse> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String storyId;
+
+  /// statement | application | interview
+  final String kind;
+
+  /// The role profile, application or round it went into; '' if none.
+  final String refId;
+  final String employer;
+  final String role;
+
+  /// The criterion it answered, in the person specification's words.
+  final String criterion;
+  final String at;
+  const StoryUse({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.storyId,
+    required this.kind,
+    required this.refId,
+    required this.employer,
+    required this.role,
+    required this.criterion,
+    required this.at,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['story_id'] = Variable<String>(storyId);
+    map['kind'] = Variable<String>(kind);
+    map['ref_id'] = Variable<String>(refId);
+    map['employer'] = Variable<String>(employer);
+    map['role'] = Variable<String>(role);
+    map['criterion'] = Variable<String>(criterion);
+    map['at'] = Variable<String>(at);
+    return map;
+  }
+
+  CareerStoryUsesCompanion toCompanion(bool nullToAbsent) {
+    return CareerStoryUsesCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      storyId: Value(storyId),
+      kind: Value(kind),
+      refId: Value(refId),
+      employer: Value(employer),
+      role: Value(role),
+      criterion: Value(criterion),
+      at: Value(at),
+    );
+  }
+
+  factory StoryUse.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StoryUse(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      storyId: serializer.fromJson<String>(json['storyId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      refId: serializer.fromJson<String>(json['refId']),
+      employer: serializer.fromJson<String>(json['employer']),
+      role: serializer.fromJson<String>(json['role']),
+      criterion: serializer.fromJson<String>(json['criterion']),
+      at: serializer.fromJson<String>(json['at']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'storyId': serializer.toJson<String>(storyId),
+      'kind': serializer.toJson<String>(kind),
+      'refId': serializer.toJson<String>(refId),
+      'employer': serializer.toJson<String>(employer),
+      'role': serializer.toJson<String>(role),
+      'criterion': serializer.toJson<String>(criterion),
+      'at': serializer.toJson<String>(at),
+    };
+  }
+
+  StoryUse copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? storyId,
+    String? kind,
+    String? refId,
+    String? employer,
+    String? role,
+    String? criterion,
+    String? at,
+  }) => StoryUse(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    storyId: storyId ?? this.storyId,
+    kind: kind ?? this.kind,
+    refId: refId ?? this.refId,
+    employer: employer ?? this.employer,
+    role: role ?? this.role,
+    criterion: criterion ?? this.criterion,
+    at: at ?? this.at,
+  );
+  StoryUse copyWithCompanion(CareerStoryUsesCompanion data) {
+    return StoryUse(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      storyId: data.storyId.present ? data.storyId.value : this.storyId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      refId: data.refId.present ? data.refId.value : this.refId,
+      employer: data.employer.present ? data.employer.value : this.employer,
+      role: data.role.present ? data.role.value : this.role,
+      criterion: data.criterion.present ? data.criterion.value : this.criterion,
+      at: data.at.present ? data.at.value : this.at,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StoryUse(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('storyId: $storyId, ')
+          ..write('kind: $kind, ')
+          ..write('refId: $refId, ')
+          ..write('employer: $employer, ')
+          ..write('role: $role, ')
+          ..write('criterion: $criterion, ')
+          ..write('at: $at')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, hlc, deleted, storyId, kind, refId, employer, role, criterion, at);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StoryUse &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.storyId == this.storyId &&
+          other.kind == this.kind &&
+          other.refId == this.refId &&
+          other.employer == this.employer &&
+          other.role == this.role &&
+          other.criterion == this.criterion &&
+          other.at == this.at);
+}
+
+class CareerStoryUsesCompanion extends UpdateCompanion<StoryUse> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> storyId;
+  final Value<String> kind;
+  final Value<String> refId;
+  final Value<String> employer;
+  final Value<String> role;
+  final Value<String> criterion;
+  final Value<String> at;
+  final Value<int> rowid;
+  const CareerStoryUsesCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.storyId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.refId = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.role = const Value.absent(),
+    this.criterion = const Value.absent(),
+    this.at = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerStoryUsesCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String storyId,
+    required String kind,
+    this.refId = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.role = const Value.absent(),
+    this.criterion = const Value.absent(),
+    required String at,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       storyId = Value(storyId),
+       kind = Value(kind),
+       at = Value(at);
+  static Insertable<StoryUse> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? storyId,
+    Expression<String>? kind,
+    Expression<String>? refId,
+    Expression<String>? employer,
+    Expression<String>? role,
+    Expression<String>? criterion,
+    Expression<String>? at,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (storyId != null) 'story_id': storyId,
+      if (kind != null) 'kind': kind,
+      if (refId != null) 'ref_id': refId,
+      if (employer != null) 'employer': employer,
+      if (role != null) 'role': role,
+      if (criterion != null) 'criterion': criterion,
+      if (at != null) 'at': at,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerStoryUsesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? storyId,
+    Value<String>? kind,
+    Value<String>? refId,
+    Value<String>? employer,
+    Value<String>? role,
+    Value<String>? criterion,
+    Value<String>? at,
+    Value<int>? rowid,
+  }) {
+    return CareerStoryUsesCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      storyId: storyId ?? this.storyId,
+      kind: kind ?? this.kind,
+      refId: refId ?? this.refId,
+      employer: employer ?? this.employer,
+      role: role ?? this.role,
+      criterion: criterion ?? this.criterion,
+      at: at ?? this.at,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (storyId.present) {
+      map['story_id'] = Variable<String>(storyId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (refId.present) {
+      map['ref_id'] = Variable<String>(refId.value);
+    }
+    if (employer.present) {
+      map['employer'] = Variable<String>(employer.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (criterion.present) {
+      map['criterion'] = Variable<String>(criterion.value);
+    }
+    if (at.present) {
+      map['at'] = Variable<String>(at.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerStoryUsesCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('storyId: $storyId, ')
+          ..write('kind: $kind, ')
+          ..write('refId: $refId, ')
+          ..write('employer: $employer, ')
+          ..write('role: $role, ')
+          ..write('criterion: $criterion, ')
+          ..write('at: $at, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9628,6 +10755,26 @@ class $ConversationsTable extends Conversations with TableInfo<$ConversationsTab
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _scamMeta = const VerificationMeta('scam');
+  @override
+  late final GeneratedColumn<String> scam = GeneratedColumn<String>(
+    'scam',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _reasonsMeta = const VerificationMeta('reasons');
+  @override
+  late final GeneratedColumn<String> reasons = GeneratedColumn<String>(
+    'reasons',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -9645,6 +10792,8 @@ class $ConversationsTable extends Conversations with TableInfo<$ConversationsTab
     jobId,
     lastAt,
     unread,
+    scam,
+    reasons,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9709,6 +10858,12 @@ class $ConversationsTable extends Conversations with TableInfo<$ConversationsTab
     if (data.containsKey('unread')) {
       context.handle(_unreadMeta, unread.isAcceptableOrUnknown(data['unread']!, _unreadMeta));
     }
+    if (data.containsKey('scam')) {
+      context.handle(_scamMeta, scam.isAcceptableOrUnknown(data['scam']!, _scamMeta));
+    }
+    if (data.containsKey('reasons')) {
+      context.handle(_reasonsMeta, reasons.isAcceptableOrUnknown(data['reasons']!, _reasonsMeta));
+    }
     return context;
   }
 
@@ -9736,6 +10891,8 @@ class $ConversationsTable extends Conversations with TableInfo<$ConversationsTab
       jobId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}job_id']),
       lastAt: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}last_at'])!,
       unread: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}unread'])!,
+      scam: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}scam'])!,
+      reasons: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}reasons'])!,
     );
   }
 
@@ -9761,7 +10918,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
   final String account;
 
   /// api (sent and received by Udyoga) | manual (logged by the user) |
-  /// import (from an export file)
+  /// import (from an export file) | helper (from a helper app on this
+  /// computer, through the career hand-off folder: docs/handoff.md)
   final String mode;
 
   /// The channel's own thread id (a Gmail thread, a Bluesky convo), so a
@@ -9781,6 +10939,15 @@ class Conversation extends DataClass implements Insertable<Conversation> {
   /// Time of the newest message, for sorting.
   final String lastAt;
   final int unread;
+
+  /// The scam check a helper app ran on the thread, as JSON
+  /// {"level": "caution" | "high", "signs": [...]}; '' when none was run or
+  /// nothing was found. Since schema 14.
+  final String scam;
+
+  /// Why a helper app picked the thread as career-related, as a JSON list
+  /// of short reasons; '' for threads from anywhere else. Since schema 14.
+  final String reasons;
   const Conversation({
     required this.id,
     required this.hlc,
@@ -9797,6 +10964,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
     this.jobId,
     required this.lastAt,
     required this.unread,
+    required this.scam,
+    required this.reasons,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9824,6 +10993,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
     }
     map['last_at'] = Variable<String>(lastAt);
     map['unread'] = Variable<int>(unread);
+    map['scam'] = Variable<String>(scam);
+    map['reasons'] = Variable<String>(reasons);
     return map;
   }
 
@@ -9844,6 +11015,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
       jobId: jobId == null && nullToAbsent ? const Value.absent() : Value(jobId),
       lastAt: Value(lastAt),
       unread: Value(unread),
+      scam: Value(scam),
+      reasons: Value(reasons),
     );
   }
 
@@ -9865,6 +11038,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
       jobId: serializer.fromJson<String?>(json['jobId']),
       lastAt: serializer.fromJson<String>(json['lastAt']),
       unread: serializer.fromJson<int>(json['unread']),
+      scam: serializer.fromJson<String>(json['scam']),
+      reasons: serializer.fromJson<String>(json['reasons']),
     );
   }
   @override
@@ -9886,6 +11061,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
       'jobId': serializer.toJson<String?>(jobId),
       'lastAt': serializer.toJson<String>(lastAt),
       'unread': serializer.toJson<int>(unread),
+      'scam': serializer.toJson<String>(scam),
+      'reasons': serializer.toJson<String>(reasons),
     };
   }
 
@@ -9905,6 +11082,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
     Value<String?> jobId = const Value.absent(),
     String? lastAt,
     int? unread,
+    String? scam,
+    String? reasons,
   }) => Conversation(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -9921,6 +11100,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
     jobId: jobId.present ? jobId.value : this.jobId,
     lastAt: lastAt ?? this.lastAt,
     unread: unread ?? this.unread,
+    scam: scam ?? this.scam,
+    reasons: reasons ?? this.reasons,
   );
   Conversation copyWithCompanion(ConversationsCompanion data) {
     return Conversation(
@@ -9939,6 +11120,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
       jobId: data.jobId.present ? data.jobId.value : this.jobId,
       lastAt: data.lastAt.present ? data.lastAt.value : this.lastAt,
       unread: data.unread.present ? data.unread.value : this.unread,
+      scam: data.scam.present ? data.scam.value : this.scam,
+      reasons: data.reasons.present ? data.reasons.value : this.reasons,
     );
   }
 
@@ -9959,7 +11142,9 @@ class Conversation extends DataClass implements Insertable<Conversation> {
           ..write('followUp: $followUp, ')
           ..write('jobId: $jobId, ')
           ..write('lastAt: $lastAt, ')
-          ..write('unread: $unread')
+          ..write('unread: $unread, ')
+          ..write('scam: $scam, ')
+          ..write('reasons: $reasons')
           ..write(')'))
         .toString();
   }
@@ -9981,6 +11166,8 @@ class Conversation extends DataClass implements Insertable<Conversation> {
     jobId,
     lastAt,
     unread,
+    scam,
+    reasons,
   );
   @override
   bool operator ==(Object other) =>
@@ -10000,7 +11187,9 @@ class Conversation extends DataClass implements Insertable<Conversation> {
           other.followUp == this.followUp &&
           other.jobId == this.jobId &&
           other.lastAt == this.lastAt &&
-          other.unread == this.unread);
+          other.unread == this.unread &&
+          other.scam == this.scam &&
+          other.reasons == this.reasons);
 }
 
 class ConversationsCompanion extends UpdateCompanion<Conversation> {
@@ -10019,6 +11208,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
   final Value<String?> jobId;
   final Value<String> lastAt;
   final Value<int> unread;
+  final Value<String> scam;
+  final Value<String> reasons;
   final Value<int> rowid;
   const ConversationsCompanion({
     this.id = const Value.absent(),
@@ -10036,6 +11227,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
     this.jobId = const Value.absent(),
     this.lastAt = const Value.absent(),
     this.unread = const Value.absent(),
+    this.scam = const Value.absent(),
+    this.reasons = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ConversationsCompanion.insert({
@@ -10054,6 +11247,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
     this.jobId = const Value.absent(),
     required String lastAt,
     this.unread = const Value.absent(),
+    this.scam = const Value.absent(),
+    this.reasons = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        channel = Value(channel),
@@ -10074,6 +11269,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
     Expression<String>? jobId,
     Expression<String>? lastAt,
     Expression<int>? unread,
+    Expression<String>? scam,
+    Expression<String>? reasons,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10092,6 +11289,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
       if (jobId != null) 'job_id': jobId,
       if (lastAt != null) 'last_at': lastAt,
       if (unread != null) 'unread': unread,
+      if (scam != null) 'scam': scam,
+      if (reasons != null) 'reasons': reasons,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10112,6 +11311,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
     Value<String?>? jobId,
     Value<String>? lastAt,
     Value<int>? unread,
+    Value<String>? scam,
+    Value<String>? reasons,
     Value<int>? rowid,
   }) {
     return ConversationsCompanion(
@@ -10130,6 +11331,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
       jobId: jobId ?? this.jobId,
       lastAt: lastAt ?? this.lastAt,
       unread: unread ?? this.unread,
+      scam: scam ?? this.scam,
+      reasons: reasons ?? this.reasons,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10182,6 +11385,12 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
     if (unread.present) {
       map['unread'] = Variable<int>(unread.value);
     }
+    if (scam.present) {
+      map['scam'] = Variable<String>(scam.value);
+    }
+    if (reasons.present) {
+      map['reasons'] = Variable<String>(reasons.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10206,6 +11415,8 @@ class ConversationsCompanion extends UpdateCompanion<Conversation> {
           ..write('jobId: $jobId, ')
           ..write('lastAt: $lastAt, ')
           ..write('unread: $unread, ')
+          ..write('scam: $scam, ')
+          ..write('reasons: $reasons, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10459,11 +11670,12 @@ class ThreadMessage extends DataClass implements Insertable<ThreadMessage> {
   /// When it was sent; for a logged message, when the user says it was.
   final String sentAt;
 
-  /// api | manual | import | ai_draft
+  /// api | manual | import | ai_draft | helper
   final String source;
 
   /// logged | invite (a LinkedIn connection note, logged) | draft | queued |
-  /// sent | failed | received
+  /// sent | failed | received; through a helper app also sending | waiting |
+  /// cancelled (docs/handoff.md)
   final String status;
 
   /// The provider's message id (Message-ID...), so nothing is stored twice.
@@ -11388,6 +12600,1626 @@ class CareerPostsCompanion extends UpdateCompanion<PlannedPost> {
   }
 }
 
+class $CareerTracksTable extends CareerTracks with TableInfo<$CareerTracksTable, RouteTrack> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerTracksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _countryMeta = const VerificationMeta('country');
+  @override
+  late final GeneratedColumn<String> country = GeneratedColumn<String>(
+    'country',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _routeIdMeta = const VerificationMeta('routeId');
+  @override
+  late final GeneratedColumn<String> routeId = GeneratedColumn<String>(
+    'route_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('active'),
+  );
+  static const VerificationMeta _triggerMeta = const VerificationMeta('trigger');
+  @override
+  late final GeneratedColumn<String> trigger = GeneratedColumn<String>(
+    'trigger',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _milestonesMeta = const VerificationMeta('milestones');
+  @override
+  late final GeneratedColumn<String> milestones = GeneratedColumn<String>(
+    'milestones',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _addedMeta = const VerificationMeta('added');
+  @override
+  late final GeneratedColumn<String> added = GeneratedColumn<String>(
+    'added',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    country,
+    routeId,
+    title,
+    status,
+    trigger,
+    milestones,
+    notes,
+    added,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_tracks';
+  @override
+  VerificationContext validateIntegrity(Insertable<RouteTrack> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('country')) {
+      context.handle(_countryMeta, country.isAcceptableOrUnknown(data['country']!, _countryMeta));
+    } else if (isInserting) {
+      context.missing(_countryMeta);
+    }
+    if (data.containsKey('route_id')) {
+      context.handle(_routeIdMeta, routeId.isAcceptableOrUnknown(data['route_id']!, _routeIdMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(_titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta, status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('trigger')) {
+      context.handle(_triggerMeta, trigger.isAcceptableOrUnknown(data['trigger']!, _triggerMeta));
+    }
+    if (data.containsKey('milestones')) {
+      context.handle(_milestonesMeta, milestones.isAcceptableOrUnknown(data['milestones']!, _milestonesMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('added')) {
+      context.handle(_addedMeta, added.isAcceptableOrUnknown(data['added']!, _addedMeta));
+    } else if (isInserting) {
+      context.missing(_addedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RouteTrack map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RouteTrack(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      country: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}country'])!,
+      routeId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}route_id'])!,
+      title: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      status: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      trigger: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}trigger'])!,
+      milestones: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}milestones'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      added: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added'])!,
+    );
+  }
+
+  @override
+  $CareerTracksTable createAlias(String alias) {
+    return $CareerTracksTable(attachedDatabase, alias);
+  }
+}
+
+class RouteTrack extends DataClass implements Insertable<RouteTrack> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// ISO alpha-2.
+  final String country;
+
+  /// The route's id from the route tables ("gb.skilled-worker"), or ''.
+  final String routeId;
+  final String title;
+
+  /// active | paused | done | dropped
+  final String status;
+
+  /// What starts or switches this track ("a sponsored offer at £41,700").
+  final String trigger;
+
+  /// JSON list of {id, title, due (yyyy-MM-dd or null), done (yyyy-MM-dd or null), todo (row id or null)}.
+  final String milestones;
+  final String notes;
+  final String added;
+  const RouteTrack({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.country,
+    required this.routeId,
+    required this.title,
+    required this.status,
+    required this.trigger,
+    required this.milestones,
+    required this.notes,
+    required this.added,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['country'] = Variable<String>(country);
+    map['route_id'] = Variable<String>(routeId);
+    map['title'] = Variable<String>(title);
+    map['status'] = Variable<String>(status);
+    map['trigger'] = Variable<String>(trigger);
+    map['milestones'] = Variable<String>(milestones);
+    map['notes'] = Variable<String>(notes);
+    map['added'] = Variable<String>(added);
+    return map;
+  }
+
+  CareerTracksCompanion toCompanion(bool nullToAbsent) {
+    return CareerTracksCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      country: Value(country),
+      routeId: Value(routeId),
+      title: Value(title),
+      status: Value(status),
+      trigger: Value(trigger),
+      milestones: Value(milestones),
+      notes: Value(notes),
+      added: Value(added),
+    );
+  }
+
+  factory RouteTrack.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RouteTrack(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      country: serializer.fromJson<String>(json['country']),
+      routeId: serializer.fromJson<String>(json['routeId']),
+      title: serializer.fromJson<String>(json['title']),
+      status: serializer.fromJson<String>(json['status']),
+      trigger: serializer.fromJson<String>(json['trigger']),
+      milestones: serializer.fromJson<String>(json['milestones']),
+      notes: serializer.fromJson<String>(json['notes']),
+      added: serializer.fromJson<String>(json['added']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'country': serializer.toJson<String>(country),
+      'routeId': serializer.toJson<String>(routeId),
+      'title': serializer.toJson<String>(title),
+      'status': serializer.toJson<String>(status),
+      'trigger': serializer.toJson<String>(trigger),
+      'milestones': serializer.toJson<String>(milestones),
+      'notes': serializer.toJson<String>(notes),
+      'added': serializer.toJson<String>(added),
+    };
+  }
+
+  RouteTrack copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? country,
+    String? routeId,
+    String? title,
+    String? status,
+    String? trigger,
+    String? milestones,
+    String? notes,
+    String? added,
+  }) => RouteTrack(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    country: country ?? this.country,
+    routeId: routeId ?? this.routeId,
+    title: title ?? this.title,
+    status: status ?? this.status,
+    trigger: trigger ?? this.trigger,
+    milestones: milestones ?? this.milestones,
+    notes: notes ?? this.notes,
+    added: added ?? this.added,
+  );
+  RouteTrack copyWithCompanion(CareerTracksCompanion data) {
+    return RouteTrack(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      country: data.country.present ? data.country.value : this.country,
+      routeId: data.routeId.present ? data.routeId.value : this.routeId,
+      title: data.title.present ? data.title.value : this.title,
+      status: data.status.present ? data.status.value : this.status,
+      trigger: data.trigger.present ? data.trigger.value : this.trigger,
+      milestones: data.milestones.present ? data.milestones.value : this.milestones,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      added: data.added.present ? data.added.value : this.added,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RouteTrack(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('country: $country, ')
+          ..write('routeId: $routeId, ')
+          ..write('title: $title, ')
+          ..write('status: $status, ')
+          ..write('trigger: $trigger, ')
+          ..write('milestones: $milestones, ')
+          ..write('notes: $notes, ')
+          ..write('added: $added')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, hlc, deleted, country, routeId, title, status, trigger, milestones, notes, added);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RouteTrack &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.country == this.country &&
+          other.routeId == this.routeId &&
+          other.title == this.title &&
+          other.status == this.status &&
+          other.trigger == this.trigger &&
+          other.milestones == this.milestones &&
+          other.notes == this.notes &&
+          other.added == this.added);
+}
+
+class CareerTracksCompanion extends UpdateCompanion<RouteTrack> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> country;
+  final Value<String> routeId;
+  final Value<String> title;
+  final Value<String> status;
+  final Value<String> trigger;
+  final Value<String> milestones;
+  final Value<String> notes;
+  final Value<String> added;
+  final Value<int> rowid;
+  const CareerTracksCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.country = const Value.absent(),
+    this.routeId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.status = const Value.absent(),
+    this.trigger = const Value.absent(),
+    this.milestones = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.added = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerTracksCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String country,
+    this.routeId = const Value.absent(),
+    required String title,
+    this.status = const Value.absent(),
+    this.trigger = const Value.absent(),
+    this.milestones = const Value.absent(),
+    this.notes = const Value.absent(),
+    required String added,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       country = Value(country),
+       title = Value(title),
+       added = Value(added);
+  static Insertable<RouteTrack> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? country,
+    Expression<String>? routeId,
+    Expression<String>? title,
+    Expression<String>? status,
+    Expression<String>? trigger,
+    Expression<String>? milestones,
+    Expression<String>? notes,
+    Expression<String>? added,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (country != null) 'country': country,
+      if (routeId != null) 'route_id': routeId,
+      if (title != null) 'title': title,
+      if (status != null) 'status': status,
+      if (trigger != null) 'trigger': trigger,
+      if (milestones != null) 'milestones': milestones,
+      if (notes != null) 'notes': notes,
+      if (added != null) 'added': added,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerTracksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? country,
+    Value<String>? routeId,
+    Value<String>? title,
+    Value<String>? status,
+    Value<String>? trigger,
+    Value<String>? milestones,
+    Value<String>? notes,
+    Value<String>? added,
+    Value<int>? rowid,
+  }) {
+    return CareerTracksCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      country: country ?? this.country,
+      routeId: routeId ?? this.routeId,
+      title: title ?? this.title,
+      status: status ?? this.status,
+      trigger: trigger ?? this.trigger,
+      milestones: milestones ?? this.milestones,
+      notes: notes ?? this.notes,
+      added: added ?? this.added,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (country.present) {
+      map['country'] = Variable<String>(country.value);
+    }
+    if (routeId.present) {
+      map['route_id'] = Variable<String>(routeId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (trigger.present) {
+      map['trigger'] = Variable<String>(trigger.value);
+    }
+    if (milestones.present) {
+      map['milestones'] = Variable<String>(milestones.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (added.present) {
+      map['added'] = Variable<String>(added.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerTracksCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('country: $country, ')
+          ..write('routeId: $routeId, ')
+          ..write('title: $title, ')
+          ..write('status: $status, ')
+          ..write('trigger: $trigger, ')
+          ..write('milestones: $milestones, ')
+          ..write('notes: $notes, ')
+          ..write('added: $added, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerRoleProfilesTable extends CareerRoleProfiles
+    with TableInfo<$CareerRoleProfilesTable, RoleProfileRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerRoleProfilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _employerMeta = const VerificationMeta('employer');
+  @override
+  late final GeneratedColumn<String> employer = GeneratedColumn<String>(
+    'employer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _jobIdMeta = const VerificationMeta('jobId');
+  @override
+  late final GeneratedColumn<String> jobId = GeneratedColumn<String>(
+    'job_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _frameworkMeta = const VerificationMeta('framework');
+  @override
+  late final GeneratedColumn<String> framework = GeneratedColumn<String>(
+    'framework',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('private'),
+  );
+  static const VerificationMeta _criteriaMeta = const VerificationMeta('criteria');
+  @override
+  late final GeneratedColumn<String> criteria = GeneratedColumn<String>(
+    'criteria',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('manual'),
+  );
+  static const VerificationMeta _addedMeta = const VerificationMeta('added');
+  @override
+  late final GeneratedColumn<String> added = GeneratedColumn<String>(
+    'added',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    title,
+    employer,
+    jobId,
+    framework,
+    criteria,
+    source,
+    added,
+    updated,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_role_profiles';
+  @override
+  VerificationContext validateIntegrity(Insertable<RoleProfileRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('title')) {
+      context.handle(_titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('employer')) {
+      context.handle(_employerMeta, employer.isAcceptableOrUnknown(data['employer']!, _employerMeta));
+    }
+    if (data.containsKey('job_id')) {
+      context.handle(_jobIdMeta, jobId.isAcceptableOrUnknown(data['job_id']!, _jobIdMeta));
+    }
+    if (data.containsKey('framework')) {
+      context.handle(_frameworkMeta, framework.isAcceptableOrUnknown(data['framework']!, _frameworkMeta));
+    }
+    if (data.containsKey('criteria')) {
+      context.handle(_criteriaMeta, criteria.isAcceptableOrUnknown(data['criteria']!, _criteriaMeta));
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta, source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    }
+    if (data.containsKey('added')) {
+      context.handle(_addedMeta, added.isAcceptableOrUnknown(data['added']!, _addedMeta));
+    } else if (isInserting) {
+      context.missing(_addedMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RoleProfileRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RoleProfileRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      title: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      employer: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}employer'])!,
+      jobId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}job_id']),
+      framework: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}framework'])!,
+      criteria: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}criteria'])!,
+      source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      added: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerRoleProfilesTable createAlias(String alias) {
+    return $CareerRoleProfilesTable(attachedDatabase, alias);
+  }
+}
+
+class RoleProfileRow extends DataClass implements Insertable<RoleProfileRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String title;
+  final String employer;
+  final String? jobId;
+
+  /// A framework id (domain/interview_scoring.dart).
+  final String framework;
+
+  /// Criterion list as JSON.
+  final String criteria;
+
+  /// ai | manual
+  final String source;
+  final String added;
+  final String updated;
+  const RoleProfileRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.title,
+    required this.employer,
+    this.jobId,
+    required this.framework,
+    required this.criteria,
+    required this.source,
+    required this.added,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['title'] = Variable<String>(title);
+    map['employer'] = Variable<String>(employer);
+    if (!nullToAbsent || jobId != null) {
+      map['job_id'] = Variable<String>(jobId);
+    }
+    map['framework'] = Variable<String>(framework);
+    map['criteria'] = Variable<String>(criteria);
+    map['source'] = Variable<String>(source);
+    map['added'] = Variable<String>(added);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerRoleProfilesCompanion toCompanion(bool nullToAbsent) {
+    return CareerRoleProfilesCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      title: Value(title),
+      employer: Value(employer),
+      jobId: jobId == null && nullToAbsent ? const Value.absent() : Value(jobId),
+      framework: Value(framework),
+      criteria: Value(criteria),
+      source: Value(source),
+      added: Value(added),
+      updated: Value(updated),
+    );
+  }
+
+  factory RoleProfileRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RoleProfileRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      title: serializer.fromJson<String>(json['title']),
+      employer: serializer.fromJson<String>(json['employer']),
+      jobId: serializer.fromJson<String?>(json['jobId']),
+      framework: serializer.fromJson<String>(json['framework']),
+      criteria: serializer.fromJson<String>(json['criteria']),
+      source: serializer.fromJson<String>(json['source']),
+      added: serializer.fromJson<String>(json['added']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'title': serializer.toJson<String>(title),
+      'employer': serializer.toJson<String>(employer),
+      'jobId': serializer.toJson<String?>(jobId),
+      'framework': serializer.toJson<String>(framework),
+      'criteria': serializer.toJson<String>(criteria),
+      'source': serializer.toJson<String>(source),
+      'added': serializer.toJson<String>(added),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  RoleProfileRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? title,
+    String? employer,
+    Value<String?> jobId = const Value.absent(),
+    String? framework,
+    String? criteria,
+    String? source,
+    String? added,
+    String? updated,
+  }) => RoleProfileRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    title: title ?? this.title,
+    employer: employer ?? this.employer,
+    jobId: jobId.present ? jobId.value : this.jobId,
+    framework: framework ?? this.framework,
+    criteria: criteria ?? this.criteria,
+    source: source ?? this.source,
+    added: added ?? this.added,
+    updated: updated ?? this.updated,
+  );
+  RoleProfileRow copyWithCompanion(CareerRoleProfilesCompanion data) {
+    return RoleProfileRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      title: data.title.present ? data.title.value : this.title,
+      employer: data.employer.present ? data.employer.value : this.employer,
+      jobId: data.jobId.present ? data.jobId.value : this.jobId,
+      framework: data.framework.present ? data.framework.value : this.framework,
+      criteria: data.criteria.present ? data.criteria.value : this.criteria,
+      source: data.source.present ? data.source.value : this.source,
+      added: data.added.present ? data.added.value : this.added,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoleProfileRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('title: $title, ')
+          ..write('employer: $employer, ')
+          ..write('jobId: $jobId, ')
+          ..write('framework: $framework, ')
+          ..write('criteria: $criteria, ')
+          ..write('source: $source, ')
+          ..write('added: $added, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, hlc, deleted, title, employer, jobId, framework, criteria, source, added, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RoleProfileRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.title == this.title &&
+          other.employer == this.employer &&
+          other.jobId == this.jobId &&
+          other.framework == this.framework &&
+          other.criteria == this.criteria &&
+          other.source == this.source &&
+          other.added == this.added &&
+          other.updated == this.updated);
+}
+
+class CareerRoleProfilesCompanion extends UpdateCompanion<RoleProfileRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> title;
+  final Value<String> employer;
+  final Value<String?> jobId;
+  final Value<String> framework;
+  final Value<String> criteria;
+  final Value<String> source;
+  final Value<String> added;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerRoleProfilesCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.title = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.jobId = const Value.absent(),
+    this.framework = const Value.absent(),
+    this.criteria = const Value.absent(),
+    this.source = const Value.absent(),
+    this.added = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerRoleProfilesCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String title,
+    this.employer = const Value.absent(),
+    this.jobId = const Value.absent(),
+    this.framework = const Value.absent(),
+    this.criteria = const Value.absent(),
+    this.source = const Value.absent(),
+    required String added,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title),
+       added = Value(added),
+       updated = Value(updated);
+  static Insertable<RoleProfileRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? title,
+    Expression<String>? employer,
+    Expression<String>? jobId,
+    Expression<String>? framework,
+    Expression<String>? criteria,
+    Expression<String>? source,
+    Expression<String>? added,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (title != null) 'title': title,
+      if (employer != null) 'employer': employer,
+      if (jobId != null) 'job_id': jobId,
+      if (framework != null) 'framework': framework,
+      if (criteria != null) 'criteria': criteria,
+      if (source != null) 'source': source,
+      if (added != null) 'added': added,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerRoleProfilesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? title,
+    Value<String>? employer,
+    Value<String?>? jobId,
+    Value<String>? framework,
+    Value<String>? criteria,
+    Value<String>? source,
+    Value<String>? added,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerRoleProfilesCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      title: title ?? this.title,
+      employer: employer ?? this.employer,
+      jobId: jobId ?? this.jobId,
+      framework: framework ?? this.framework,
+      criteria: criteria ?? this.criteria,
+      source: source ?? this.source,
+      added: added ?? this.added,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (employer.present) {
+      map['employer'] = Variable<String>(employer.value);
+    }
+    if (jobId.present) {
+      map['job_id'] = Variable<String>(jobId.value);
+    }
+    if (framework.present) {
+      map['framework'] = Variable<String>(framework.value);
+    }
+    if (criteria.present) {
+      map['criteria'] = Variable<String>(criteria.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (added.present) {
+      map['added'] = Variable<String>(added.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerRoleProfilesCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('title: $title, ')
+          ..write('employer: $employer, ')
+          ..write('jobId: $jobId, ')
+          ..write('framework: $framework, ')
+          ..write('criteria: $criteria, ')
+          ..write('source: $source, ')
+          ..write('added: $added, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerProcessesTable extends CareerProcesses with TableInfo<$CareerProcessesTable, ProcessRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerProcessesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _templateMeta = const VerificationMeta('template');
+  @override
+  late final GeneratedColumn<String> template = GeneratedColumn<String>(
+    'template',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _profileIdMeta = const VerificationMeta('profileId');
+  @override
+  late final GeneratedColumn<String> profileId = GeneratedColumn<String>(
+    'profile_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _processMeta = const VerificationMeta('process');
+  @override
+  late final GeneratedColumn<String> process = GeneratedColumn<String>(
+    'process',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _progressMeta = const VerificationMeta('progress');
+  @override
+  late final GeneratedColumn<String> progress = GeneratedColumn<String>(
+    'progress',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _startedMeta = const VerificationMeta('started');
+  @override
+  late final GeneratedColumn<String> started = GeneratedColumn<String>(
+    'started',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    name,
+    template,
+    profileId,
+    process,
+    progress,
+    started,
+    updated,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_processes';
+  @override
+  VerificationContext validateIntegrity(Insertable<ProcessRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(_nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('template')) {
+      context.handle(_templateMeta, template.isAcceptableOrUnknown(data['template']!, _templateMeta));
+    }
+    if (data.containsKey('profile_id')) {
+      context.handle(_profileIdMeta, profileId.isAcceptableOrUnknown(data['profile_id']!, _profileIdMeta));
+    }
+    if (data.containsKey('process')) {
+      context.handle(_processMeta, process.isAcceptableOrUnknown(data['process']!, _processMeta));
+    } else if (isInserting) {
+      context.missing(_processMeta);
+    }
+    if (data.containsKey('progress')) {
+      context.handle(_progressMeta, progress.isAcceptableOrUnknown(data['progress']!, _progressMeta));
+    }
+    if (data.containsKey('started')) {
+      context.handle(_startedMeta, started.isAcceptableOrUnknown(data['started']!, _startedMeta));
+    } else if (isInserting) {
+      context.missing(_startedMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ProcessRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProcessRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      template: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}template'])!,
+      profileId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}profile_id']),
+      process: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}process'])!,
+      progress: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}progress'])!,
+      started: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}started'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerProcessesTable createAlias(String alias) {
+    return $CareerProcessesTable(attachedDatabase, alias);
+  }
+}
+
+class ProcessRow extends DataClass implements Insertable<ProcessRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String name;
+
+  /// The template it started from.
+  final String template;
+  final String? profileId;
+
+  /// InterviewProcess as JSON.
+  final String process;
+
+  /// ProcessProgress as JSON: each stage's round, what it covered and what
+  /// it carries forward. Text only.
+  final String progress;
+  final String started;
+  final String updated;
+  const ProcessRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.name,
+    required this.template,
+    this.profileId,
+    required this.process,
+    required this.progress,
+    required this.started,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['name'] = Variable<String>(name);
+    map['template'] = Variable<String>(template);
+    if (!nullToAbsent || profileId != null) {
+      map['profile_id'] = Variable<String>(profileId);
+    }
+    map['process'] = Variable<String>(process);
+    map['progress'] = Variable<String>(progress);
+    map['started'] = Variable<String>(started);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerProcessesCompanion toCompanion(bool nullToAbsent) {
+    return CareerProcessesCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      name: Value(name),
+      template: Value(template),
+      profileId: profileId == null && nullToAbsent ? const Value.absent() : Value(profileId),
+      process: Value(process),
+      progress: Value(progress),
+      started: Value(started),
+      updated: Value(updated),
+    );
+  }
+
+  factory ProcessRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProcessRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      name: serializer.fromJson<String>(json['name']),
+      template: serializer.fromJson<String>(json['template']),
+      profileId: serializer.fromJson<String?>(json['profileId']),
+      process: serializer.fromJson<String>(json['process']),
+      progress: serializer.fromJson<String>(json['progress']),
+      started: serializer.fromJson<String>(json['started']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'name': serializer.toJson<String>(name),
+      'template': serializer.toJson<String>(template),
+      'profileId': serializer.toJson<String?>(profileId),
+      'process': serializer.toJson<String>(process),
+      'progress': serializer.toJson<String>(progress),
+      'started': serializer.toJson<String>(started),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  ProcessRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? name,
+    String? template,
+    Value<String?> profileId = const Value.absent(),
+    String? process,
+    String? progress,
+    String? started,
+    String? updated,
+  }) => ProcessRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    name: name ?? this.name,
+    template: template ?? this.template,
+    profileId: profileId.present ? profileId.value : this.profileId,
+    process: process ?? this.process,
+    progress: progress ?? this.progress,
+    started: started ?? this.started,
+    updated: updated ?? this.updated,
+  );
+  ProcessRow copyWithCompanion(CareerProcessesCompanion data) {
+    return ProcessRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      name: data.name.present ? data.name.value : this.name,
+      template: data.template.present ? data.template.value : this.template,
+      profileId: data.profileId.present ? data.profileId.value : this.profileId,
+      process: data.process.present ? data.process.value : this.process,
+      progress: data.progress.present ? data.progress.value : this.progress,
+      started: data.started.present ? data.started.value : this.started,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProcessRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('name: $name, ')
+          ..write('template: $template, ')
+          ..write('profileId: $profileId, ')
+          ..write('process: $process, ')
+          ..write('progress: $progress, ')
+          ..write('started: $started, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, hlc, deleted, name, template, profileId, process, progress, started, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProcessRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.name == this.name &&
+          other.template == this.template &&
+          other.profileId == this.profileId &&
+          other.process == this.process &&
+          other.progress == this.progress &&
+          other.started == this.started &&
+          other.updated == this.updated);
+}
+
+class CareerProcessesCompanion extends UpdateCompanion<ProcessRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> name;
+  final Value<String> template;
+  final Value<String?> profileId;
+  final Value<String> process;
+  final Value<String> progress;
+  final Value<String> started;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerProcessesCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.name = const Value.absent(),
+    this.template = const Value.absent(),
+    this.profileId = const Value.absent(),
+    this.process = const Value.absent(),
+    this.progress = const Value.absent(),
+    this.started = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerProcessesCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String name,
+    this.template = const Value.absent(),
+    this.profileId = const Value.absent(),
+    required String process,
+    this.progress = const Value.absent(),
+    required String started,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       process = Value(process),
+       started = Value(started),
+       updated = Value(updated);
+  static Insertable<ProcessRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? name,
+    Expression<String>? template,
+    Expression<String>? profileId,
+    Expression<String>? process,
+    Expression<String>? progress,
+    Expression<String>? started,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (name != null) 'name': name,
+      if (template != null) 'template': template,
+      if (profileId != null) 'profile_id': profileId,
+      if (process != null) 'process': process,
+      if (progress != null) 'progress': progress,
+      if (started != null) 'started': started,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerProcessesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? name,
+    Value<String>? template,
+    Value<String?>? profileId,
+    Value<String>? process,
+    Value<String>? progress,
+    Value<String>? started,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerProcessesCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      name: name ?? this.name,
+      template: template ?? this.template,
+      profileId: profileId ?? this.profileId,
+      process: process ?? this.process,
+      progress: progress ?? this.progress,
+      started: started ?? this.started,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (template.present) {
+      map['template'] = Variable<String>(template.value);
+    }
+    if (profileId.present) {
+      map['profile_id'] = Variable<String>(profileId.value);
+    }
+    if (process.present) {
+      map['process'] = Variable<String>(process.value);
+    }
+    if (progress.present) {
+      map['progress'] = Variable<String>(progress.value);
+    }
+    if (started.present) {
+      map['started'] = Variable<String>(started.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerProcessesCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('name: $name, ')
+          ..write('template: $template, ')
+          ..write('profileId: $profileId, ')
+          ..write('process: $process, ')
+          ..write('progress: $progress, ')
+          ..write('started: $started, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $BridgeStudyPlansTable extends BridgeStudyPlans with TableInfo<$BridgeStudyPlansTable, StudyPlan> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -12095,6 +14927,5401 @@ class BridgeStudyProgressCompanion extends UpdateCompanion<StudyProgressRow> {
           ..write('deleted: $deleted, ')
           ..write('planUpdated: $planUpdated, ')
           ..write('progress: $progress, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BridgeWorkLogTable extends BridgeWorkLog with TableInfo<$BridgeWorkLogTable, WorkLogRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BridgeWorkLogTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _logMeta = const VerificationMeta('log');
+  @override
+  late final GeneratedColumn<String> log = GeneratedColumn<String>(
+    'log',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, hlc, deleted, source, log, updated];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bridge_work_log';
+  @override
+  VerificationContext validateIntegrity(Insertable<WorkLogRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta, source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('log')) {
+      context.handle(_logMeta, log.isAcceptableOrUnknown(data['log']!, _logMeta));
+    } else if (isInserting) {
+      context.missing(_logMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WorkLogRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WorkLogRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      log: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}log'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $BridgeWorkLogTable createAlias(String alias) {
+    return $BridgeWorkLogTable(attachedDatabase, alias);
+  }
+}
+
+class WorkLogRow extends DataClass implements Insertable<WorkLogRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// The app that wrote it, as its identity id (`sachiva`).
+  final String source;
+
+  /// The log, as work-log JSON (version 1), already pseudonymised and masked.
+  final String log;
+
+  /// When it was last written (UTC, ISO 8601). Tells the reader it changed.
+  final String updated;
+  const WorkLogRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.source,
+    required this.log,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['source'] = Variable<String>(source);
+    map['log'] = Variable<String>(log);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  BridgeWorkLogCompanion toCompanion(bool nullToAbsent) {
+    return BridgeWorkLogCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      source: Value(source),
+      log: Value(log),
+      updated: Value(updated),
+    );
+  }
+
+  factory WorkLogRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WorkLogRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      source: serializer.fromJson<String>(json['source']),
+      log: serializer.fromJson<String>(json['log']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'source': serializer.toJson<String>(source),
+      'log': serializer.toJson<String>(log),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  WorkLogRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? source,
+    String? log,
+    String? updated,
+  }) => WorkLogRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    source: source ?? this.source,
+    log: log ?? this.log,
+    updated: updated ?? this.updated,
+  );
+  WorkLogRow copyWithCompanion(BridgeWorkLogCompanion data) {
+    return WorkLogRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      source: data.source.present ? data.source.value : this.source,
+      log: data.log.present ? data.log.value : this.log,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WorkLogRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('source: $source, ')
+          ..write('log: $log, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, hlc, deleted, source, log, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WorkLogRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.source == this.source &&
+          other.log == this.log &&
+          other.updated == this.updated);
+}
+
+class BridgeWorkLogCompanion extends UpdateCompanion<WorkLogRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> source;
+  final Value<String> log;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const BridgeWorkLogCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.source = const Value.absent(),
+    this.log = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BridgeWorkLogCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String source,
+    required String log,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       source = Value(source),
+       log = Value(log),
+       updated = Value(updated);
+  static Insertable<WorkLogRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? source,
+    Expression<String>? log,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (source != null) 'source': source,
+      if (log != null) 'log': log,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BridgeWorkLogCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? source,
+    Value<String>? log,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return BridgeWorkLogCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      source: source ?? this.source,
+      log: log ?? this.log,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (log.present) {
+      map['log'] = Variable<String>(log.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BridgeWorkLogCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('source: $source, ')
+          ..write('log: $log, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerFileDocsTable extends CareerFileDocs with TableInfo<$CareerFileDocsTable, CareerFileDoc> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerFileDocsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+    'path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta('content');
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceMeta = const VerificationMeta('device');
+  @override
+  late final GeneratedColumn<String> device = GeneratedColumn<String>(
+    'device',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, hlc, deleted, path, kind, sha256, content, updated, device];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_file_docs';
+  @override
+  VerificationContext validateIntegrity(Insertable<CareerFileDoc> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('path')) {
+      context.handle(_pathMeta, path.isAcceptableOrUnknown(data['path']!, _pathMeta));
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(_kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(_sha256Meta, sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta));
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(_contentMeta, content.isAcceptableOrUnknown(data['content']!, _contentMeta));
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    if (data.containsKey('device')) {
+      context.handle(_deviceMeta, device.isAcceptableOrUnknown(data['device']!, _deviceMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CareerFileDoc map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CareerFileDoc(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      path: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}path'])!,
+      kind: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
+      sha256: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}sha256'])!,
+      content: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}content'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+      device: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}device'])!,
+    );
+  }
+
+  @override
+  $CareerFileDocsTable createAlias(String alias) {
+    return $CareerFileDocsTable(attachedDatabase, alias);
+  }
+}
+
+class CareerFileDoc extends DataClass implements Insertable<CareerFileDoc> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// Relative to the career folder, with forward slashes:
+  /// `settings/udyoga.json`, `settings/vidya-….json`, `recipes/….json`.
+  final String path;
+
+  /// settings | vidya-plan | recipe
+  final String kind;
+
+  /// SHA-256 of [content] as UTF-8, hex.
+  final String sha256;
+
+  /// The file's text; '' once removed from the folder (the row is then
+  /// tombstoned).
+  final String content;
+
+  /// When this version was read (UTC, ISO 8601).
+  final String updated;
+
+  /// The device that read it: its name, for "from device …".
+  final String device;
+  const CareerFileDoc({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.path,
+    required this.kind,
+    required this.sha256,
+    required this.content,
+    required this.updated,
+    required this.device,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['path'] = Variable<String>(path);
+    map['kind'] = Variable<String>(kind);
+    map['sha256'] = Variable<String>(sha256);
+    map['content'] = Variable<String>(content);
+    map['updated'] = Variable<String>(updated);
+    map['device'] = Variable<String>(device);
+    return map;
+  }
+
+  CareerFileDocsCompanion toCompanion(bool nullToAbsent) {
+    return CareerFileDocsCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      path: Value(path),
+      kind: Value(kind),
+      sha256: Value(sha256),
+      content: Value(content),
+      updated: Value(updated),
+      device: Value(device),
+    );
+  }
+
+  factory CareerFileDoc.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CareerFileDoc(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      path: serializer.fromJson<String>(json['path']),
+      kind: serializer.fromJson<String>(json['kind']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      content: serializer.fromJson<String>(json['content']),
+      updated: serializer.fromJson<String>(json['updated']),
+      device: serializer.fromJson<String>(json['device']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'path': serializer.toJson<String>(path),
+      'kind': serializer.toJson<String>(kind),
+      'sha256': serializer.toJson<String>(sha256),
+      'content': serializer.toJson<String>(content),
+      'updated': serializer.toJson<String>(updated),
+      'device': serializer.toJson<String>(device),
+    };
+  }
+
+  CareerFileDoc copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? path,
+    String? kind,
+    String? sha256,
+    String? content,
+    String? updated,
+    String? device,
+  }) => CareerFileDoc(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    path: path ?? this.path,
+    kind: kind ?? this.kind,
+    sha256: sha256 ?? this.sha256,
+    content: content ?? this.content,
+    updated: updated ?? this.updated,
+    device: device ?? this.device,
+  );
+  CareerFileDoc copyWithCompanion(CareerFileDocsCompanion data) {
+    return CareerFileDoc(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      path: data.path.present ? data.path.value : this.path,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      content: data.content.present ? data.content.value : this.content,
+      updated: data.updated.present ? data.updated.value : this.updated,
+      device: data.device.present ? data.device.value : this.device,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerFileDoc(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('path: $path, ')
+          ..write('kind: $kind, ')
+          ..write('sha256: $sha256, ')
+          ..write('content: $content, ')
+          ..write('updated: $updated, ')
+          ..write('device: $device')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, hlc, deleted, path, kind, sha256, content, updated, device);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CareerFileDoc &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.path == this.path &&
+          other.kind == this.kind &&
+          other.sha256 == this.sha256 &&
+          other.content == this.content &&
+          other.updated == this.updated &&
+          other.device == this.device);
+}
+
+class CareerFileDocsCompanion extends UpdateCompanion<CareerFileDoc> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> path;
+  final Value<String> kind;
+  final Value<String> sha256;
+  final Value<String> content;
+  final Value<String> updated;
+  final Value<String> device;
+  final Value<int> rowid;
+  const CareerFileDocsCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.path = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.content = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.device = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerFileDocsCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String path,
+    required String kind,
+    required String sha256,
+    this.content = const Value.absent(),
+    required String updated,
+    this.device = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       path = Value(path),
+       kind = Value(kind),
+       sha256 = Value(sha256),
+       updated = Value(updated);
+  static Insertable<CareerFileDoc> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? path,
+    Expression<String>? kind,
+    Expression<String>? sha256,
+    Expression<String>? content,
+    Expression<String>? updated,
+    Expression<String>? device,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (path != null) 'path': path,
+      if (kind != null) 'kind': kind,
+      if (sha256 != null) 'sha256': sha256,
+      if (content != null) 'content': content,
+      if (updated != null) 'updated': updated,
+      if (device != null) 'device': device,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerFileDocsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? path,
+    Value<String>? kind,
+    Value<String>? sha256,
+    Value<String>? content,
+    Value<String>? updated,
+    Value<String>? device,
+    Value<int>? rowid,
+  }) {
+    return CareerFileDocsCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      path: path ?? this.path,
+      kind: kind ?? this.kind,
+      sha256: sha256 ?? this.sha256,
+      content: content ?? this.content,
+      updated: updated ?? this.updated,
+      device: device ?? this.device,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (device.present) {
+      map['device'] = Variable<String>(device.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerFileDocsCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('path: $path, ')
+          ..write('kind: $kind, ')
+          ..write('sha256: $sha256, ')
+          ..write('content: $content, ')
+          ..write('updated: $updated, ')
+          ..write('device: $device, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerSavedSearchesTable extends CareerSavedSearches
+    with TableInfo<$CareerSavedSearchesTable, SavedSearchRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerSavedSearchesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titlesMeta = const VerificationMeta('titles');
+  @override
+  late final GeneratedColumn<String> titles = GeneratedColumn<String>(
+    'titles',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _exactOnlyMeta = const VerificationMeta('exactOnly');
+  @override
+  late final GeneratedColumn<bool> exactOnly = GeneratedColumn<bool>(
+    'exact_only',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("exact_only" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _skillsMeta = const VerificationMeta('skills');
+  @override
+  late final GeneratedColumn<String> skills = GeneratedColumn<String>(
+    'skills',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _notWordsMeta = const VerificationMeta('notWords');
+  @override
+  late final GeneratedColumn<String> notWords = GeneratedColumn<String>(
+    'not_words',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _notEmployersMeta = const VerificationMeta('notEmployers');
+  @override
+  late final GeneratedColumn<String> notEmployers = GeneratedColumn<String>(
+    'not_employers',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _placesMeta = const VerificationMeta('places');
+  @override
+  late final GeneratedColumn<String> places = GeneratedColumn<String>(
+    'places',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _originMeta = const VerificationMeta('origin');
+  @override
+  late final GeneratedColumn<String> origin = GeneratedColumn<String>(
+    'origin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('user'),
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastLookedMeta = const VerificationMeta('lastLooked');
+  @override
+  late final GeneratedColumn<String> lastLooked = GeneratedColumn<String>(
+    'last_looked',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _seenMeta = const VerificationMeta('seen');
+  @override
+  late final GeneratedColumn<String> seen = GeneratedColumn<String>(
+    'seen',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _newEntrantMeta = const VerificationMeta('newEntrant');
+  @override
+  late final GeneratedColumn<bool> newEntrant = GeneratedColumn<bool>(
+    'new_entrant',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("new_entrant" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    name,
+    role,
+    titles,
+    exactOnly,
+    skills,
+    notWords,
+    notEmployers,
+    places,
+    origin,
+    created,
+    updated,
+    lastLooked,
+    seen,
+    newEntrant,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_saved_searches';
+  @override
+  VerificationContext validateIntegrity(Insertable<SavedSearchRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(_nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(_roleMeta, role.isAcceptableOrUnknown(data['role']!, _roleMeta));
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('titles')) {
+      context.handle(_titlesMeta, titles.isAcceptableOrUnknown(data['titles']!, _titlesMeta));
+    }
+    if (data.containsKey('exact_only')) {
+      context.handle(_exactOnlyMeta, exactOnly.isAcceptableOrUnknown(data['exact_only']!, _exactOnlyMeta));
+    }
+    if (data.containsKey('skills')) {
+      context.handle(_skillsMeta, skills.isAcceptableOrUnknown(data['skills']!, _skillsMeta));
+    }
+    if (data.containsKey('not_words')) {
+      context.handle(_notWordsMeta, notWords.isAcceptableOrUnknown(data['not_words']!, _notWordsMeta));
+    }
+    if (data.containsKey('not_employers')) {
+      context.handle(
+        _notEmployersMeta,
+        notEmployers.isAcceptableOrUnknown(data['not_employers']!, _notEmployersMeta),
+      );
+    }
+    if (data.containsKey('places')) {
+      context.handle(_placesMeta, places.isAcceptableOrUnknown(data['places']!, _placesMeta));
+    }
+    if (data.containsKey('origin')) {
+      context.handle(_originMeta, origin.isAcceptableOrUnknown(data['origin']!, _originMeta));
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    if (data.containsKey('last_looked')) {
+      context.handle(
+        _lastLookedMeta,
+        lastLooked.isAcceptableOrUnknown(data['last_looked']!, _lastLookedMeta),
+      );
+    }
+    if (data.containsKey('seen')) {
+      context.handle(_seenMeta, seen.isAcceptableOrUnknown(data['seen']!, _seenMeta));
+    }
+    if (data.containsKey('new_entrant')) {
+      context.handle(
+        _newEntrantMeta,
+        newEntrant.isAcceptableOrUnknown(data['new_entrant']!, _newEntrantMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SavedSearchRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SavedSearchRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      role: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      titles: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}titles'])!,
+      exactOnly: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}exact_only'])!,
+      skills: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}skills'])!,
+      notWords: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}not_words'])!,
+      notEmployers: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}not_employers'],
+      )!,
+      places: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}places'])!,
+      origin: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}origin'])!,
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+      lastLooked: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_looked'],
+      ),
+      seen: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}seen'])!,
+      newEntrant: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}new_entrant'],
+      )!,
+    );
+  }
+
+  @override
+  $CareerSavedSearchesTable createAlias(String alias) {
+    return $CareerSavedSearchesTable(attachedDatabase, alias);
+  }
+}
+
+class SavedSearchRow extends DataClass implements Insertable<SavedSearchRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// What the person calls it; the role until renamed.
+  final String name;
+
+  /// The role as typed.
+  final String role;
+
+  /// Family titles as JSON: each FamilyTitle plus "on" (switched on).
+  final String titles;
+
+  /// Search the typed title only (family expansion off).
+  final bool exactOnly;
+
+  /// Tasks and tools searched as well, JSON list of text.
+  final String skills;
+
+  /// Words that rule a job out, JSON list of text.
+  final String notWords;
+
+  /// Employers and agencies left out, JSON list of text.
+  final String notEmployers;
+
+  /// HomeArea list as JSON; empty: the profile's home areas.
+  final String places;
+
+  /// profile (made from a profile keyword or target role, untouched since)
+  /// | user (saved or edited by the person).
+  final String origin;
+  final String created;
+  final String updated;
+
+  /// When the person last opened it; null: never.
+  final String? lastLooked;
+
+  /// Ids of the listed jobs it matched when last looked at, JSON list, so
+  /// the rest count as new.
+  final String seen;
+
+  /// Only jobs a new entrant could be sponsored for: pay at the new-entrant
+  /// floor or more, in a code still open (schema 18).
+  final bool newEntrant;
+  const SavedSearchRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.name,
+    required this.role,
+    required this.titles,
+    required this.exactOnly,
+    required this.skills,
+    required this.notWords,
+    required this.notEmployers,
+    required this.places,
+    required this.origin,
+    required this.created,
+    required this.updated,
+    this.lastLooked,
+    required this.seen,
+    required this.newEntrant,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['name'] = Variable<String>(name);
+    map['role'] = Variable<String>(role);
+    map['titles'] = Variable<String>(titles);
+    map['exact_only'] = Variable<bool>(exactOnly);
+    map['skills'] = Variable<String>(skills);
+    map['not_words'] = Variable<String>(notWords);
+    map['not_employers'] = Variable<String>(notEmployers);
+    map['places'] = Variable<String>(places);
+    map['origin'] = Variable<String>(origin);
+    map['created'] = Variable<String>(created);
+    map['updated'] = Variable<String>(updated);
+    if (!nullToAbsent || lastLooked != null) {
+      map['last_looked'] = Variable<String>(lastLooked);
+    }
+    map['seen'] = Variable<String>(seen);
+    map['new_entrant'] = Variable<bool>(newEntrant);
+    return map;
+  }
+
+  CareerSavedSearchesCompanion toCompanion(bool nullToAbsent) {
+    return CareerSavedSearchesCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      name: Value(name),
+      role: Value(role),
+      titles: Value(titles),
+      exactOnly: Value(exactOnly),
+      skills: Value(skills),
+      notWords: Value(notWords),
+      notEmployers: Value(notEmployers),
+      places: Value(places),
+      origin: Value(origin),
+      created: Value(created),
+      updated: Value(updated),
+      lastLooked: lastLooked == null && nullToAbsent ? const Value.absent() : Value(lastLooked),
+      seen: Value(seen),
+      newEntrant: Value(newEntrant),
+    );
+  }
+
+  factory SavedSearchRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SavedSearchRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      name: serializer.fromJson<String>(json['name']),
+      role: serializer.fromJson<String>(json['role']),
+      titles: serializer.fromJson<String>(json['titles']),
+      exactOnly: serializer.fromJson<bool>(json['exactOnly']),
+      skills: serializer.fromJson<String>(json['skills']),
+      notWords: serializer.fromJson<String>(json['notWords']),
+      notEmployers: serializer.fromJson<String>(json['notEmployers']),
+      places: serializer.fromJson<String>(json['places']),
+      origin: serializer.fromJson<String>(json['origin']),
+      created: serializer.fromJson<String>(json['created']),
+      updated: serializer.fromJson<String>(json['updated']),
+      lastLooked: serializer.fromJson<String?>(json['lastLooked']),
+      seen: serializer.fromJson<String>(json['seen']),
+      newEntrant: serializer.fromJson<bool>(json['newEntrant']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'name': serializer.toJson<String>(name),
+      'role': serializer.toJson<String>(role),
+      'titles': serializer.toJson<String>(titles),
+      'exactOnly': serializer.toJson<bool>(exactOnly),
+      'skills': serializer.toJson<String>(skills),
+      'notWords': serializer.toJson<String>(notWords),
+      'notEmployers': serializer.toJson<String>(notEmployers),
+      'places': serializer.toJson<String>(places),
+      'origin': serializer.toJson<String>(origin),
+      'created': serializer.toJson<String>(created),
+      'updated': serializer.toJson<String>(updated),
+      'lastLooked': serializer.toJson<String?>(lastLooked),
+      'seen': serializer.toJson<String>(seen),
+      'newEntrant': serializer.toJson<bool>(newEntrant),
+    };
+  }
+
+  SavedSearchRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? name,
+    String? role,
+    String? titles,
+    bool? exactOnly,
+    String? skills,
+    String? notWords,
+    String? notEmployers,
+    String? places,
+    String? origin,
+    String? created,
+    String? updated,
+    Value<String?> lastLooked = const Value.absent(),
+    String? seen,
+    bool? newEntrant,
+  }) => SavedSearchRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    name: name ?? this.name,
+    role: role ?? this.role,
+    titles: titles ?? this.titles,
+    exactOnly: exactOnly ?? this.exactOnly,
+    skills: skills ?? this.skills,
+    notWords: notWords ?? this.notWords,
+    notEmployers: notEmployers ?? this.notEmployers,
+    places: places ?? this.places,
+    origin: origin ?? this.origin,
+    created: created ?? this.created,
+    updated: updated ?? this.updated,
+    lastLooked: lastLooked.present ? lastLooked.value : this.lastLooked,
+    seen: seen ?? this.seen,
+    newEntrant: newEntrant ?? this.newEntrant,
+  );
+  SavedSearchRow copyWithCompanion(CareerSavedSearchesCompanion data) {
+    return SavedSearchRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      name: data.name.present ? data.name.value : this.name,
+      role: data.role.present ? data.role.value : this.role,
+      titles: data.titles.present ? data.titles.value : this.titles,
+      exactOnly: data.exactOnly.present ? data.exactOnly.value : this.exactOnly,
+      skills: data.skills.present ? data.skills.value : this.skills,
+      notWords: data.notWords.present ? data.notWords.value : this.notWords,
+      notEmployers: data.notEmployers.present ? data.notEmployers.value : this.notEmployers,
+      places: data.places.present ? data.places.value : this.places,
+      origin: data.origin.present ? data.origin.value : this.origin,
+      created: data.created.present ? data.created.value : this.created,
+      updated: data.updated.present ? data.updated.value : this.updated,
+      lastLooked: data.lastLooked.present ? data.lastLooked.value : this.lastLooked,
+      seen: data.seen.present ? data.seen.value : this.seen,
+      newEntrant: data.newEntrant.present ? data.newEntrant.value : this.newEntrant,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedSearchRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('name: $name, ')
+          ..write('role: $role, ')
+          ..write('titles: $titles, ')
+          ..write('exactOnly: $exactOnly, ')
+          ..write('skills: $skills, ')
+          ..write('notWords: $notWords, ')
+          ..write('notEmployers: $notEmployers, ')
+          ..write('places: $places, ')
+          ..write('origin: $origin, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated, ')
+          ..write('lastLooked: $lastLooked, ')
+          ..write('seen: $seen, ')
+          ..write('newEntrant: $newEntrant')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    hlc,
+    deleted,
+    name,
+    role,
+    titles,
+    exactOnly,
+    skills,
+    notWords,
+    notEmployers,
+    places,
+    origin,
+    created,
+    updated,
+    lastLooked,
+    seen,
+    newEntrant,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SavedSearchRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.name == this.name &&
+          other.role == this.role &&
+          other.titles == this.titles &&
+          other.exactOnly == this.exactOnly &&
+          other.skills == this.skills &&
+          other.notWords == this.notWords &&
+          other.notEmployers == this.notEmployers &&
+          other.places == this.places &&
+          other.origin == this.origin &&
+          other.created == this.created &&
+          other.updated == this.updated &&
+          other.lastLooked == this.lastLooked &&
+          other.seen == this.seen &&
+          other.newEntrant == this.newEntrant);
+}
+
+class CareerSavedSearchesCompanion extends UpdateCompanion<SavedSearchRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> name;
+  final Value<String> role;
+  final Value<String> titles;
+  final Value<bool> exactOnly;
+  final Value<String> skills;
+  final Value<String> notWords;
+  final Value<String> notEmployers;
+  final Value<String> places;
+  final Value<String> origin;
+  final Value<String> created;
+  final Value<String> updated;
+  final Value<String?> lastLooked;
+  final Value<String> seen;
+  final Value<bool> newEntrant;
+  final Value<int> rowid;
+  const CareerSavedSearchesCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.name = const Value.absent(),
+    this.role = const Value.absent(),
+    this.titles = const Value.absent(),
+    this.exactOnly = const Value.absent(),
+    this.skills = const Value.absent(),
+    this.notWords = const Value.absent(),
+    this.notEmployers = const Value.absent(),
+    this.places = const Value.absent(),
+    this.origin = const Value.absent(),
+    this.created = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.lastLooked = const Value.absent(),
+    this.seen = const Value.absent(),
+    this.newEntrant = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerSavedSearchesCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String name,
+    required String role,
+    this.titles = const Value.absent(),
+    this.exactOnly = const Value.absent(),
+    this.skills = const Value.absent(),
+    this.notWords = const Value.absent(),
+    this.notEmployers = const Value.absent(),
+    this.places = const Value.absent(),
+    this.origin = const Value.absent(),
+    required String created,
+    required String updated,
+    this.lastLooked = const Value.absent(),
+    this.seen = const Value.absent(),
+    this.newEntrant = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       role = Value(role),
+       created = Value(created),
+       updated = Value(updated);
+  static Insertable<SavedSearchRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? name,
+    Expression<String>? role,
+    Expression<String>? titles,
+    Expression<bool>? exactOnly,
+    Expression<String>? skills,
+    Expression<String>? notWords,
+    Expression<String>? notEmployers,
+    Expression<String>? places,
+    Expression<String>? origin,
+    Expression<String>? created,
+    Expression<String>? updated,
+    Expression<String>? lastLooked,
+    Expression<String>? seen,
+    Expression<bool>? newEntrant,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (name != null) 'name': name,
+      if (role != null) 'role': role,
+      if (titles != null) 'titles': titles,
+      if (exactOnly != null) 'exact_only': exactOnly,
+      if (skills != null) 'skills': skills,
+      if (notWords != null) 'not_words': notWords,
+      if (notEmployers != null) 'not_employers': notEmployers,
+      if (places != null) 'places': places,
+      if (origin != null) 'origin': origin,
+      if (created != null) 'created': created,
+      if (updated != null) 'updated': updated,
+      if (lastLooked != null) 'last_looked': lastLooked,
+      if (seen != null) 'seen': seen,
+      if (newEntrant != null) 'new_entrant': newEntrant,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerSavedSearchesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? name,
+    Value<String>? role,
+    Value<String>? titles,
+    Value<bool>? exactOnly,
+    Value<String>? skills,
+    Value<String>? notWords,
+    Value<String>? notEmployers,
+    Value<String>? places,
+    Value<String>? origin,
+    Value<String>? created,
+    Value<String>? updated,
+    Value<String?>? lastLooked,
+    Value<String>? seen,
+    Value<bool>? newEntrant,
+    Value<int>? rowid,
+  }) {
+    return CareerSavedSearchesCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      name: name ?? this.name,
+      role: role ?? this.role,
+      titles: titles ?? this.titles,
+      exactOnly: exactOnly ?? this.exactOnly,
+      skills: skills ?? this.skills,
+      notWords: notWords ?? this.notWords,
+      notEmployers: notEmployers ?? this.notEmployers,
+      places: places ?? this.places,
+      origin: origin ?? this.origin,
+      created: created ?? this.created,
+      updated: updated ?? this.updated,
+      lastLooked: lastLooked ?? this.lastLooked,
+      seen: seen ?? this.seen,
+      newEntrant: newEntrant ?? this.newEntrant,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (titles.present) {
+      map['titles'] = Variable<String>(titles.value);
+    }
+    if (exactOnly.present) {
+      map['exact_only'] = Variable<bool>(exactOnly.value);
+    }
+    if (skills.present) {
+      map['skills'] = Variable<String>(skills.value);
+    }
+    if (notWords.present) {
+      map['not_words'] = Variable<String>(notWords.value);
+    }
+    if (notEmployers.present) {
+      map['not_employers'] = Variable<String>(notEmployers.value);
+    }
+    if (places.present) {
+      map['places'] = Variable<String>(places.value);
+    }
+    if (origin.present) {
+      map['origin'] = Variable<String>(origin.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (lastLooked.present) {
+      map['last_looked'] = Variable<String>(lastLooked.value);
+    }
+    if (seen.present) {
+      map['seen'] = Variable<String>(seen.value);
+    }
+    if (newEntrant.present) {
+      map['new_entrant'] = Variable<bool>(newEntrant.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerSavedSearchesCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('name: $name, ')
+          ..write('role: $role, ')
+          ..write('titles: $titles, ')
+          ..write('exactOnly: $exactOnly, ')
+          ..write('skills: $skills, ')
+          ..write('notWords: $notWords, ')
+          ..write('notEmployers: $notEmployers, ')
+          ..write('places: $places, ')
+          ..write('origin: $origin, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated, ')
+          ..write('lastLooked: $lastLooked, ')
+          ..write('seen: $seen, ')
+          ..write('newEntrant: $newEntrant, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerRoleInsightsTable extends CareerRoleInsights
+    with TableInfo<$CareerRoleInsightsTable, RoleInsightRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerRoleInsightsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta('content');
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, hlc, deleted, role, content, created, updated];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_role_insights';
+  @override
+  VerificationContext validateIntegrity(Insertable<RoleInsightRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('role')) {
+      context.handle(_roleMeta, role.isAcceptableOrUnknown(data['role']!, _roleMeta));
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(_contentMeta, content.isAcceptableOrUnknown(data['content']!, _contentMeta));
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RoleInsightRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RoleInsightRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      role: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      content: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}content'])!,
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerRoleInsightsTable createAlias(String alias) {
+    return $CareerRoleInsightsTable(attachedDatabase, alias);
+  }
+}
+
+class RoleInsightRow extends DataClass implements Insertable<RoleInsightRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// The role as typed.
+  final String role;
+
+  /// The whole insight as JSON (lib/domain/role_insight.dart): every
+  /// section with its source and date, AI-written parts marked.
+  final String content;
+  final String created;
+  final String updated;
+  const RoleInsightRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.role,
+    required this.content,
+    required this.created,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['role'] = Variable<String>(role);
+    map['content'] = Variable<String>(content);
+    map['created'] = Variable<String>(created);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerRoleInsightsCompanion toCompanion(bool nullToAbsent) {
+    return CareerRoleInsightsCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      role: Value(role),
+      content: Value(content),
+      created: Value(created),
+      updated: Value(updated),
+    );
+  }
+
+  factory RoleInsightRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RoleInsightRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      role: serializer.fromJson<String>(json['role']),
+      content: serializer.fromJson<String>(json['content']),
+      created: serializer.fromJson<String>(json['created']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'role': serializer.toJson<String>(role),
+      'content': serializer.toJson<String>(content),
+      'created': serializer.toJson<String>(created),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  RoleInsightRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? role,
+    String? content,
+    String? created,
+    String? updated,
+  }) => RoleInsightRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    role: role ?? this.role,
+    content: content ?? this.content,
+    created: created ?? this.created,
+    updated: updated ?? this.updated,
+  );
+  RoleInsightRow copyWithCompanion(CareerRoleInsightsCompanion data) {
+    return RoleInsightRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      role: data.role.present ? data.role.value : this.role,
+      content: data.content.present ? data.content.value : this.content,
+      created: data.created.present ? data.created.value : this.created,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoleInsightRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, hlc, deleted, role, content, created, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RoleInsightRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.role == this.role &&
+          other.content == this.content &&
+          other.created == this.created &&
+          other.updated == this.updated);
+}
+
+class CareerRoleInsightsCompanion extends UpdateCompanion<RoleInsightRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> role;
+  final Value<String> content;
+  final Value<String> created;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerRoleInsightsCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.role = const Value.absent(),
+    this.content = const Value.absent(),
+    this.created = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerRoleInsightsCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String role,
+    required String content,
+    required String created,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       role = Value(role),
+       content = Value(content),
+       created = Value(created),
+       updated = Value(updated);
+  static Insertable<RoleInsightRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? role,
+    Expression<String>? content,
+    Expression<String>? created,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (role != null) 'role': role,
+      if (content != null) 'content': content,
+      if (created != null) 'created': created,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerRoleInsightsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? role,
+    Value<String>? content,
+    Value<String>? created,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerRoleInsightsCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      role: role ?? this.role,
+      content: content ?? this.content,
+      created: created ?? this.created,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerRoleInsightsCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CqcLocationsTable extends CqcLocations with TableInfo<$CqcLocationsTable, CqcLocation> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CqcLocationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _locationIdMeta = const VerificationMeta('locationId');
+  @override
+  late final GeneratedColumn<String> locationId = GeneratedColumn<String>(
+    'location_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _providerIdMeta = const VerificationMeta('providerId');
+  @override
+  late final GeneratedColumn<String> providerId = GeneratedColumn<String>(
+    'provider_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _providerNameMeta = const VerificationMeta('providerName');
+  @override
+  late final GeneratedColumn<String> providerName = GeneratedColumn<String>(
+    'provider_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _locationNameMeta = const VerificationMeta('locationName');
+  @override
+  late final GeneratedColumn<String> locationName = GeneratedColumn<String>(
+    'location_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _townMeta = const VerificationMeta('town');
+  @override
+  late final GeneratedColumn<String> town = GeneratedColumn<String>(
+    'town',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _postcodeMeta = const VerificationMeta('postcode');
+  @override
+  late final GeneratedColumn<String> postcode = GeneratedColumn<String>(
+    'postcode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _localAuthorityMeta = const VerificationMeta('localAuthority');
+  @override
+  late final GeneratedColumn<String> localAuthority = GeneratedColumn<String>(
+    'local_authority',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _providerLocalAuthorityMeta = const VerificationMeta(
+    'providerLocalAuthority',
+  );
+  @override
+  late final GeneratedColumn<String> providerLocalAuthority = GeneratedColumn<String>(
+    'provider_local_authority',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _activitiesMeta = const VerificationMeta('activities');
+  @override
+  late final GeneratedColumn<String> activities = GeneratedColumn<String>(
+    'activities',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _ratingMeta = const VerificationMeta('rating');
+  @override
+  late final GeneratedColumn<String> rating = GeneratedColumn<String>(
+    'rating',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _dormantMeta = const VerificationMeta('dormant');
+  @override
+  late final GeneratedColumn<bool> dormant = GeneratedColumn<bool>(
+    'dormant',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("dormant" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _careHomeMeta = const VerificationMeta('careHome');
+  @override
+  late final GeneratedColumn<bool> careHome = GeneratedColumn<bool>(
+    'care_home',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("care_home" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _companiesHouseMeta = const VerificationMeta('companiesHouse');
+  @override
+  late final GeneratedColumn<String> companiesHouse = GeneratedColumn<String>(
+    'companies_house',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _websiteMeta = const VerificationMeta('website');
+  @override
+  late final GeneratedColumn<String> website = GeneratedColumn<String>(
+    'website',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _latitudeMeta = const VerificationMeta('latitude');
+  @override
+  late final GeneratedColumn<double> latitude = GeneratedColumn<double>(
+    'latitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _longitudeMeta = const VerificationMeta('longitude');
+  @override
+  late final GeneratedColumn<double> longitude = GeneratedColumn<double>(
+    'longitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _providerKeyMeta = const VerificationMeta('providerKey');
+  @override
+  late final GeneratedColumn<String> providerKey = GeneratedColumn<String>(
+    'provider_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _locationKeyMeta = const VerificationMeta('locationKey');
+  @override
+  late final GeneratedColumn<String> locationKey = GeneratedColumn<String>(
+    'location_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    locationId,
+    providerId,
+    providerName,
+    locationName,
+    town,
+    postcode,
+    localAuthority,
+    providerLocalAuthority,
+    activities,
+    rating,
+    dormant,
+    careHome,
+    companiesHouse,
+    website,
+    phone,
+    latitude,
+    longitude,
+    providerKey,
+    locationKey,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cqc_locations';
+  @override
+  VerificationContext validateIntegrity(Insertable<CqcLocation> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('location_id')) {
+      context.handle(
+        _locationIdMeta,
+        locationId.isAcceptableOrUnknown(data['location_id']!, _locationIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_locationIdMeta);
+    }
+    if (data.containsKey('provider_id')) {
+      context.handle(
+        _providerIdMeta,
+        providerId.isAcceptableOrUnknown(data['provider_id']!, _providerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_providerIdMeta);
+    }
+    if (data.containsKey('provider_name')) {
+      context.handle(
+        _providerNameMeta,
+        providerName.isAcceptableOrUnknown(data['provider_name']!, _providerNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_providerNameMeta);
+    }
+    if (data.containsKey('location_name')) {
+      context.handle(
+        _locationNameMeta,
+        locationName.isAcceptableOrUnknown(data['location_name']!, _locationNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_locationNameMeta);
+    }
+    if (data.containsKey('town')) {
+      context.handle(_townMeta, town.isAcceptableOrUnknown(data['town']!, _townMeta));
+    }
+    if (data.containsKey('postcode')) {
+      context.handle(_postcodeMeta, postcode.isAcceptableOrUnknown(data['postcode']!, _postcodeMeta));
+    }
+    if (data.containsKey('local_authority')) {
+      context.handle(
+        _localAuthorityMeta,
+        localAuthority.isAcceptableOrUnknown(data['local_authority']!, _localAuthorityMeta),
+      );
+    }
+    if (data.containsKey('provider_local_authority')) {
+      context.handle(
+        _providerLocalAuthorityMeta,
+        providerLocalAuthority.isAcceptableOrUnknown(
+          data['provider_local_authority']!,
+          _providerLocalAuthorityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('activities')) {
+      context.handle(_activitiesMeta, activities.isAcceptableOrUnknown(data['activities']!, _activitiesMeta));
+    }
+    if (data.containsKey('rating')) {
+      context.handle(_ratingMeta, rating.isAcceptableOrUnknown(data['rating']!, _ratingMeta));
+    }
+    if (data.containsKey('dormant')) {
+      context.handle(_dormantMeta, dormant.isAcceptableOrUnknown(data['dormant']!, _dormantMeta));
+    }
+    if (data.containsKey('care_home')) {
+      context.handle(_careHomeMeta, careHome.isAcceptableOrUnknown(data['care_home']!, _careHomeMeta));
+    }
+    if (data.containsKey('companies_house')) {
+      context.handle(
+        _companiesHouseMeta,
+        companiesHouse.isAcceptableOrUnknown(data['companies_house']!, _companiesHouseMeta),
+      );
+    }
+    if (data.containsKey('website')) {
+      context.handle(_websiteMeta, website.isAcceptableOrUnknown(data['website']!, _websiteMeta));
+    }
+    if (data.containsKey('phone')) {
+      context.handle(_phoneMeta, phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta));
+    }
+    if (data.containsKey('latitude')) {
+      context.handle(_latitudeMeta, latitude.isAcceptableOrUnknown(data['latitude']!, _latitudeMeta));
+    }
+    if (data.containsKey('longitude')) {
+      context.handle(_longitudeMeta, longitude.isAcceptableOrUnknown(data['longitude']!, _longitudeMeta));
+    }
+    if (data.containsKey('provider_key')) {
+      context.handle(
+        _providerKeyMeta,
+        providerKey.isAcceptableOrUnknown(data['provider_key']!, _providerKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_providerKeyMeta);
+    }
+    if (data.containsKey('location_key')) {
+      context.handle(
+        _locationKeyMeta,
+        locationKey.isAcceptableOrUnknown(data['location_key']!, _locationKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_locationKeyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {locationId};
+  @override
+  CqcLocation map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CqcLocation(
+      locationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location_id'],
+      )!,
+      providerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}provider_id'],
+      )!,
+      providerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}provider_name'],
+      )!,
+      locationName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location_name'],
+      )!,
+      town: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}town'])!,
+      postcode: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}postcode'])!,
+      localAuthority: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_authority'],
+      )!,
+      providerLocalAuthority: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}provider_local_authority'],
+      )!,
+      activities: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}activities'],
+      )!,
+      rating: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}rating'])!,
+      dormant: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}dormant'])!,
+      careHome: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}care_home'])!,
+      companiesHouse: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}companies_house'],
+      )!,
+      website: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}website'])!,
+      phone: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}phone'])!,
+      latitude: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}latitude']),
+      longitude: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}longitude']),
+      providerKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}provider_key'],
+      )!,
+      locationKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location_key'],
+      )!,
+    );
+  }
+
+  @override
+  $CqcLocationsTable createAlias(String alias) {
+    return $CqcLocationsTable(attachedDatabase, alias);
+  }
+}
+
+class CqcLocation extends DataClass implements Insertable<CqcLocation> {
+  final String locationId;
+  final String providerId;
+  final String providerName;
+  final String locationName;
+  final String town;
+  final String postcode;
+  final String localAuthority;
+  final String providerLocalAuthority;
+
+  /// The regulated activities marked Y, "|"-joined, without the "Regulated
+  /// activity - " prefix ("Personal care|Nursing care"), plus "Care home
+  /// with nursing" for a nursing home (cqcNursingHome).
+  final String activities;
+
+  /// The latest overall rating ("Good"), or '' when not yet rated.
+  final String rating;
+  final bool dormant;
+  final bool careHome;
+  final String companiesHouse;
+
+  /// The location's public website and phone (schema 18). Never a person's
+  /// name: the registered manager and nominated individual are not read.
+  final String website;
+  final String phone;
+
+  /// Where the location is, when the file gives it (schema 18).
+  final double? latitude;
+  final double? longitude;
+
+  /// The names reduced for matching (domain/cqc.dart cqcKey).
+  final String providerKey;
+  final String locationKey;
+  const CqcLocation({
+    required this.locationId,
+    required this.providerId,
+    required this.providerName,
+    required this.locationName,
+    required this.town,
+    required this.postcode,
+    required this.localAuthority,
+    required this.providerLocalAuthority,
+    required this.activities,
+    required this.rating,
+    required this.dormant,
+    required this.careHome,
+    required this.companiesHouse,
+    required this.website,
+    required this.phone,
+    this.latitude,
+    this.longitude,
+    required this.providerKey,
+    required this.locationKey,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['location_id'] = Variable<String>(locationId);
+    map['provider_id'] = Variable<String>(providerId);
+    map['provider_name'] = Variable<String>(providerName);
+    map['location_name'] = Variable<String>(locationName);
+    map['town'] = Variable<String>(town);
+    map['postcode'] = Variable<String>(postcode);
+    map['local_authority'] = Variable<String>(localAuthority);
+    map['provider_local_authority'] = Variable<String>(providerLocalAuthority);
+    map['activities'] = Variable<String>(activities);
+    map['rating'] = Variable<String>(rating);
+    map['dormant'] = Variable<bool>(dormant);
+    map['care_home'] = Variable<bool>(careHome);
+    map['companies_house'] = Variable<String>(companiesHouse);
+    map['website'] = Variable<String>(website);
+    map['phone'] = Variable<String>(phone);
+    if (!nullToAbsent || latitude != null) {
+      map['latitude'] = Variable<double>(latitude);
+    }
+    if (!nullToAbsent || longitude != null) {
+      map['longitude'] = Variable<double>(longitude);
+    }
+    map['provider_key'] = Variable<String>(providerKey);
+    map['location_key'] = Variable<String>(locationKey);
+    return map;
+  }
+
+  CqcLocationsCompanion toCompanion(bool nullToAbsent) {
+    return CqcLocationsCompanion(
+      locationId: Value(locationId),
+      providerId: Value(providerId),
+      providerName: Value(providerName),
+      locationName: Value(locationName),
+      town: Value(town),
+      postcode: Value(postcode),
+      localAuthority: Value(localAuthority),
+      providerLocalAuthority: Value(providerLocalAuthority),
+      activities: Value(activities),
+      rating: Value(rating),
+      dormant: Value(dormant),
+      careHome: Value(careHome),
+      companiesHouse: Value(companiesHouse),
+      website: Value(website),
+      phone: Value(phone),
+      latitude: latitude == null && nullToAbsent ? const Value.absent() : Value(latitude),
+      longitude: longitude == null && nullToAbsent ? const Value.absent() : Value(longitude),
+      providerKey: Value(providerKey),
+      locationKey: Value(locationKey),
+    );
+  }
+
+  factory CqcLocation.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CqcLocation(
+      locationId: serializer.fromJson<String>(json['locationId']),
+      providerId: serializer.fromJson<String>(json['providerId']),
+      providerName: serializer.fromJson<String>(json['providerName']),
+      locationName: serializer.fromJson<String>(json['locationName']),
+      town: serializer.fromJson<String>(json['town']),
+      postcode: serializer.fromJson<String>(json['postcode']),
+      localAuthority: serializer.fromJson<String>(json['localAuthority']),
+      providerLocalAuthority: serializer.fromJson<String>(json['providerLocalAuthority']),
+      activities: serializer.fromJson<String>(json['activities']),
+      rating: serializer.fromJson<String>(json['rating']),
+      dormant: serializer.fromJson<bool>(json['dormant']),
+      careHome: serializer.fromJson<bool>(json['careHome']),
+      companiesHouse: serializer.fromJson<String>(json['companiesHouse']),
+      website: serializer.fromJson<String>(json['website']),
+      phone: serializer.fromJson<String>(json['phone']),
+      latitude: serializer.fromJson<double?>(json['latitude']),
+      longitude: serializer.fromJson<double?>(json['longitude']),
+      providerKey: serializer.fromJson<String>(json['providerKey']),
+      locationKey: serializer.fromJson<String>(json['locationKey']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'locationId': serializer.toJson<String>(locationId),
+      'providerId': serializer.toJson<String>(providerId),
+      'providerName': serializer.toJson<String>(providerName),
+      'locationName': serializer.toJson<String>(locationName),
+      'town': serializer.toJson<String>(town),
+      'postcode': serializer.toJson<String>(postcode),
+      'localAuthority': serializer.toJson<String>(localAuthority),
+      'providerLocalAuthority': serializer.toJson<String>(providerLocalAuthority),
+      'activities': serializer.toJson<String>(activities),
+      'rating': serializer.toJson<String>(rating),
+      'dormant': serializer.toJson<bool>(dormant),
+      'careHome': serializer.toJson<bool>(careHome),
+      'companiesHouse': serializer.toJson<String>(companiesHouse),
+      'website': serializer.toJson<String>(website),
+      'phone': serializer.toJson<String>(phone),
+      'latitude': serializer.toJson<double?>(latitude),
+      'longitude': serializer.toJson<double?>(longitude),
+      'providerKey': serializer.toJson<String>(providerKey),
+      'locationKey': serializer.toJson<String>(locationKey),
+    };
+  }
+
+  CqcLocation copyWith({
+    String? locationId,
+    String? providerId,
+    String? providerName,
+    String? locationName,
+    String? town,
+    String? postcode,
+    String? localAuthority,
+    String? providerLocalAuthority,
+    String? activities,
+    String? rating,
+    bool? dormant,
+    bool? careHome,
+    String? companiesHouse,
+    String? website,
+    String? phone,
+    Value<double?> latitude = const Value.absent(),
+    Value<double?> longitude = const Value.absent(),
+    String? providerKey,
+    String? locationKey,
+  }) => CqcLocation(
+    locationId: locationId ?? this.locationId,
+    providerId: providerId ?? this.providerId,
+    providerName: providerName ?? this.providerName,
+    locationName: locationName ?? this.locationName,
+    town: town ?? this.town,
+    postcode: postcode ?? this.postcode,
+    localAuthority: localAuthority ?? this.localAuthority,
+    providerLocalAuthority: providerLocalAuthority ?? this.providerLocalAuthority,
+    activities: activities ?? this.activities,
+    rating: rating ?? this.rating,
+    dormant: dormant ?? this.dormant,
+    careHome: careHome ?? this.careHome,
+    companiesHouse: companiesHouse ?? this.companiesHouse,
+    website: website ?? this.website,
+    phone: phone ?? this.phone,
+    latitude: latitude.present ? latitude.value : this.latitude,
+    longitude: longitude.present ? longitude.value : this.longitude,
+    providerKey: providerKey ?? this.providerKey,
+    locationKey: locationKey ?? this.locationKey,
+  );
+  CqcLocation copyWithCompanion(CqcLocationsCompanion data) {
+    return CqcLocation(
+      locationId: data.locationId.present ? data.locationId.value : this.locationId,
+      providerId: data.providerId.present ? data.providerId.value : this.providerId,
+      providerName: data.providerName.present ? data.providerName.value : this.providerName,
+      locationName: data.locationName.present ? data.locationName.value : this.locationName,
+      town: data.town.present ? data.town.value : this.town,
+      postcode: data.postcode.present ? data.postcode.value : this.postcode,
+      localAuthority: data.localAuthority.present ? data.localAuthority.value : this.localAuthority,
+      providerLocalAuthority: data.providerLocalAuthority.present
+          ? data.providerLocalAuthority.value
+          : this.providerLocalAuthority,
+      activities: data.activities.present ? data.activities.value : this.activities,
+      rating: data.rating.present ? data.rating.value : this.rating,
+      dormant: data.dormant.present ? data.dormant.value : this.dormant,
+      careHome: data.careHome.present ? data.careHome.value : this.careHome,
+      companiesHouse: data.companiesHouse.present ? data.companiesHouse.value : this.companiesHouse,
+      website: data.website.present ? data.website.value : this.website,
+      phone: data.phone.present ? data.phone.value : this.phone,
+      latitude: data.latitude.present ? data.latitude.value : this.latitude,
+      longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      providerKey: data.providerKey.present ? data.providerKey.value : this.providerKey,
+      locationKey: data.locationKey.present ? data.locationKey.value : this.locationKey,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CqcLocation(')
+          ..write('locationId: $locationId, ')
+          ..write('providerId: $providerId, ')
+          ..write('providerName: $providerName, ')
+          ..write('locationName: $locationName, ')
+          ..write('town: $town, ')
+          ..write('postcode: $postcode, ')
+          ..write('localAuthority: $localAuthority, ')
+          ..write('providerLocalAuthority: $providerLocalAuthority, ')
+          ..write('activities: $activities, ')
+          ..write('rating: $rating, ')
+          ..write('dormant: $dormant, ')
+          ..write('careHome: $careHome, ')
+          ..write('companiesHouse: $companiesHouse, ')
+          ..write('website: $website, ')
+          ..write('phone: $phone, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('providerKey: $providerKey, ')
+          ..write('locationKey: $locationKey')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    locationId,
+    providerId,
+    providerName,
+    locationName,
+    town,
+    postcode,
+    localAuthority,
+    providerLocalAuthority,
+    activities,
+    rating,
+    dormant,
+    careHome,
+    companiesHouse,
+    website,
+    phone,
+    latitude,
+    longitude,
+    providerKey,
+    locationKey,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CqcLocation &&
+          other.locationId == this.locationId &&
+          other.providerId == this.providerId &&
+          other.providerName == this.providerName &&
+          other.locationName == this.locationName &&
+          other.town == this.town &&
+          other.postcode == this.postcode &&
+          other.localAuthority == this.localAuthority &&
+          other.providerLocalAuthority == this.providerLocalAuthority &&
+          other.activities == this.activities &&
+          other.rating == this.rating &&
+          other.dormant == this.dormant &&
+          other.careHome == this.careHome &&
+          other.companiesHouse == this.companiesHouse &&
+          other.website == this.website &&
+          other.phone == this.phone &&
+          other.latitude == this.latitude &&
+          other.longitude == this.longitude &&
+          other.providerKey == this.providerKey &&
+          other.locationKey == this.locationKey);
+}
+
+class CqcLocationsCompanion extends UpdateCompanion<CqcLocation> {
+  final Value<String> locationId;
+  final Value<String> providerId;
+  final Value<String> providerName;
+  final Value<String> locationName;
+  final Value<String> town;
+  final Value<String> postcode;
+  final Value<String> localAuthority;
+  final Value<String> providerLocalAuthority;
+  final Value<String> activities;
+  final Value<String> rating;
+  final Value<bool> dormant;
+  final Value<bool> careHome;
+  final Value<String> companiesHouse;
+  final Value<String> website;
+  final Value<String> phone;
+  final Value<double?> latitude;
+  final Value<double?> longitude;
+  final Value<String> providerKey;
+  final Value<String> locationKey;
+  final Value<int> rowid;
+  const CqcLocationsCompanion({
+    this.locationId = const Value.absent(),
+    this.providerId = const Value.absent(),
+    this.providerName = const Value.absent(),
+    this.locationName = const Value.absent(),
+    this.town = const Value.absent(),
+    this.postcode = const Value.absent(),
+    this.localAuthority = const Value.absent(),
+    this.providerLocalAuthority = const Value.absent(),
+    this.activities = const Value.absent(),
+    this.rating = const Value.absent(),
+    this.dormant = const Value.absent(),
+    this.careHome = const Value.absent(),
+    this.companiesHouse = const Value.absent(),
+    this.website = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.providerKey = const Value.absent(),
+    this.locationKey = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CqcLocationsCompanion.insert({
+    required String locationId,
+    required String providerId,
+    required String providerName,
+    required String locationName,
+    this.town = const Value.absent(),
+    this.postcode = const Value.absent(),
+    this.localAuthority = const Value.absent(),
+    this.providerLocalAuthority = const Value.absent(),
+    this.activities = const Value.absent(),
+    this.rating = const Value.absent(),
+    this.dormant = const Value.absent(),
+    this.careHome = const Value.absent(),
+    this.companiesHouse = const Value.absent(),
+    this.website = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    required String providerKey,
+    required String locationKey,
+    this.rowid = const Value.absent(),
+  }) : locationId = Value(locationId),
+       providerId = Value(providerId),
+       providerName = Value(providerName),
+       locationName = Value(locationName),
+       providerKey = Value(providerKey),
+       locationKey = Value(locationKey);
+  static Insertable<CqcLocation> custom({
+    Expression<String>? locationId,
+    Expression<String>? providerId,
+    Expression<String>? providerName,
+    Expression<String>? locationName,
+    Expression<String>? town,
+    Expression<String>? postcode,
+    Expression<String>? localAuthority,
+    Expression<String>? providerLocalAuthority,
+    Expression<String>? activities,
+    Expression<String>? rating,
+    Expression<bool>? dormant,
+    Expression<bool>? careHome,
+    Expression<String>? companiesHouse,
+    Expression<String>? website,
+    Expression<String>? phone,
+    Expression<double>? latitude,
+    Expression<double>? longitude,
+    Expression<String>? providerKey,
+    Expression<String>? locationKey,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (locationId != null) 'location_id': locationId,
+      if (providerId != null) 'provider_id': providerId,
+      if (providerName != null) 'provider_name': providerName,
+      if (locationName != null) 'location_name': locationName,
+      if (town != null) 'town': town,
+      if (postcode != null) 'postcode': postcode,
+      if (localAuthority != null) 'local_authority': localAuthority,
+      if (providerLocalAuthority != null) 'provider_local_authority': providerLocalAuthority,
+      if (activities != null) 'activities': activities,
+      if (rating != null) 'rating': rating,
+      if (dormant != null) 'dormant': dormant,
+      if (careHome != null) 'care_home': careHome,
+      if (companiesHouse != null) 'companies_house': companiesHouse,
+      if (website != null) 'website': website,
+      if (phone != null) 'phone': phone,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (providerKey != null) 'provider_key': providerKey,
+      if (locationKey != null) 'location_key': locationKey,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CqcLocationsCompanion copyWith({
+    Value<String>? locationId,
+    Value<String>? providerId,
+    Value<String>? providerName,
+    Value<String>? locationName,
+    Value<String>? town,
+    Value<String>? postcode,
+    Value<String>? localAuthority,
+    Value<String>? providerLocalAuthority,
+    Value<String>? activities,
+    Value<String>? rating,
+    Value<bool>? dormant,
+    Value<bool>? careHome,
+    Value<String>? companiesHouse,
+    Value<String>? website,
+    Value<String>? phone,
+    Value<double?>? latitude,
+    Value<double?>? longitude,
+    Value<String>? providerKey,
+    Value<String>? locationKey,
+    Value<int>? rowid,
+  }) {
+    return CqcLocationsCompanion(
+      locationId: locationId ?? this.locationId,
+      providerId: providerId ?? this.providerId,
+      providerName: providerName ?? this.providerName,
+      locationName: locationName ?? this.locationName,
+      town: town ?? this.town,
+      postcode: postcode ?? this.postcode,
+      localAuthority: localAuthority ?? this.localAuthority,
+      providerLocalAuthority: providerLocalAuthority ?? this.providerLocalAuthority,
+      activities: activities ?? this.activities,
+      rating: rating ?? this.rating,
+      dormant: dormant ?? this.dormant,
+      careHome: careHome ?? this.careHome,
+      companiesHouse: companiesHouse ?? this.companiesHouse,
+      website: website ?? this.website,
+      phone: phone ?? this.phone,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      providerKey: providerKey ?? this.providerKey,
+      locationKey: locationKey ?? this.locationKey,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (locationId.present) {
+      map['location_id'] = Variable<String>(locationId.value);
+    }
+    if (providerId.present) {
+      map['provider_id'] = Variable<String>(providerId.value);
+    }
+    if (providerName.present) {
+      map['provider_name'] = Variable<String>(providerName.value);
+    }
+    if (locationName.present) {
+      map['location_name'] = Variable<String>(locationName.value);
+    }
+    if (town.present) {
+      map['town'] = Variable<String>(town.value);
+    }
+    if (postcode.present) {
+      map['postcode'] = Variable<String>(postcode.value);
+    }
+    if (localAuthority.present) {
+      map['local_authority'] = Variable<String>(localAuthority.value);
+    }
+    if (providerLocalAuthority.present) {
+      map['provider_local_authority'] = Variable<String>(providerLocalAuthority.value);
+    }
+    if (activities.present) {
+      map['activities'] = Variable<String>(activities.value);
+    }
+    if (rating.present) {
+      map['rating'] = Variable<String>(rating.value);
+    }
+    if (dormant.present) {
+      map['dormant'] = Variable<bool>(dormant.value);
+    }
+    if (careHome.present) {
+      map['care_home'] = Variable<bool>(careHome.value);
+    }
+    if (companiesHouse.present) {
+      map['companies_house'] = Variable<String>(companiesHouse.value);
+    }
+    if (website.present) {
+      map['website'] = Variable<String>(website.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
+    if (latitude.present) {
+      map['latitude'] = Variable<double>(latitude.value);
+    }
+    if (longitude.present) {
+      map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (providerKey.present) {
+      map['provider_key'] = Variable<String>(providerKey.value);
+    }
+    if (locationKey.present) {
+      map['location_key'] = Variable<String>(locationKey.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CqcLocationsCompanion(')
+          ..write('locationId: $locationId, ')
+          ..write('providerId: $providerId, ')
+          ..write('providerName: $providerName, ')
+          ..write('locationName: $locationName, ')
+          ..write('town: $town, ')
+          ..write('postcode: $postcode, ')
+          ..write('localAuthority: $localAuthority, ')
+          ..write('providerLocalAuthority: $providerLocalAuthority, ')
+          ..write('activities: $activities, ')
+          ..write('rating: $rating, ')
+          ..write('dormant: $dormant, ')
+          ..write('careHome: $careHome, ')
+          ..write('companiesHouse: $companiesHouse, ')
+          ..write('website: $website, ')
+          ..write('phone: $phone, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('providerKey: $providerKey, ')
+          ..write('locationKey: $locationKey, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerSwitchPathsTable extends CareerSwitchPaths
+    with TableInfo<$CareerSwitchPathsTable, SwitchPathRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerSwitchPathsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _employerMeta = const VerificationMeta('employer');
+  @override
+  late final GeneratedColumn<String> employer = GeneratedColumn<String>(
+    'employer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _jobTitleMeta = const VerificationMeta('jobTitle');
+  @override
+  late final GeneratedColumn<String> jobTitle = GeneratedColumn<String>(
+    'job_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _socMeta = const VerificationMeta('soc');
+  @override
+  late final GeneratedColumn<String> soc = GeneratedColumn<String>(
+    'soc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('6135'),
+  );
+  static const VerificationMeta _startedMeta = const VerificationMeta('started');
+  @override
+  late final GeneratedColumn<String> started = GeneratedColumn<String>(
+    'started',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _weeklyHoursMeta = const VerificationMeta('weeklyHours');
+  @override
+  late final GeneratedColumn<double> weeklyHours = GeneratedColumn<double>(
+    'weekly_hours',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hourlyRateMeta = const VerificationMeta('hourlyRate');
+  @override
+  late final GeneratedColumn<double> hourlyRate = GeneratedColumn<double>(
+    'hourly_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contractMeta = const VerificationMeta('contract');
+  @override
+  late final GeneratedColumn<String> contract = GeneratedColumn<String>(
+    'contract',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _checklistMeta = const VerificationMeta('checklist');
+  @override
+  late final GeneratedColumn<String> checklist = GeneratedColumn<String>(
+    'checklist',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    employer,
+    jobTitle,
+    soc,
+    started,
+    weeklyHours,
+    hourlyRate,
+    contract,
+    checklist,
+    notes,
+    created,
+    updated,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_switch_paths';
+  @override
+  VerificationContext validateIntegrity(Insertable<SwitchPathRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('employer')) {
+      context.handle(_employerMeta, employer.isAcceptableOrUnknown(data['employer']!, _employerMeta));
+    } else if (isInserting) {
+      context.missing(_employerMeta);
+    }
+    if (data.containsKey('job_title')) {
+      context.handle(_jobTitleMeta, jobTitle.isAcceptableOrUnknown(data['job_title']!, _jobTitleMeta));
+    }
+    if (data.containsKey('soc')) {
+      context.handle(_socMeta, soc.isAcceptableOrUnknown(data['soc']!, _socMeta));
+    }
+    if (data.containsKey('started')) {
+      context.handle(_startedMeta, started.isAcceptableOrUnknown(data['started']!, _startedMeta));
+    }
+    if (data.containsKey('weekly_hours')) {
+      context.handle(
+        _weeklyHoursMeta,
+        weeklyHours.isAcceptableOrUnknown(data['weekly_hours']!, _weeklyHoursMeta),
+      );
+    }
+    if (data.containsKey('hourly_rate')) {
+      context.handle(
+        _hourlyRateMeta,
+        hourlyRate.isAcceptableOrUnknown(data['hourly_rate']!, _hourlyRateMeta),
+      );
+    }
+    if (data.containsKey('contract')) {
+      context.handle(_contractMeta, contract.isAcceptableOrUnknown(data['contract']!, _contractMeta));
+    }
+    if (data.containsKey('checklist')) {
+      context.handle(_checklistMeta, checklist.isAcceptableOrUnknown(data['checklist']!, _checklistMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SwitchPathRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SwitchPathRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      employer: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}employer'])!,
+      jobTitle: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}job_title'])!,
+      soc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}soc'])!,
+      started: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}started']),
+      weeklyHours: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weekly_hours'],
+      ),
+      hourlyRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}hourly_rate'],
+      ),
+      contract: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}contract'])!,
+      checklist: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}checklist'])!,
+      notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerSwitchPathsTable createAlias(String alias) {
+    return $CareerSwitchPathsTable(attachedDatabase, alias);
+  }
+}
+
+class SwitchPathRow extends DataClass implements Insertable<SwitchPathRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String employer;
+  final String jobTitle;
+
+  /// The occupation code the employer would sponsor: 6135 or 6136.
+  final String soc;
+
+  /// The day the job started (yyyy-MM-dd); null while it is only planned.
+  final String? started;
+
+  /// Hours a week the contract guarantees.
+  final double? weeklyHours;
+
+  /// Pounds an hour, before tax.
+  final double? hourlyRate;
+
+  /// guaranteed | zero (zero-hours) | bank | '' (not known yet).
+  final String contract;
+
+  /// Checklist items done, as JSON {item id: yyyy-MM-dd}.
+  final String checklist;
+  final String notes;
+  final String created;
+  final String updated;
+  const SwitchPathRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.employer,
+    required this.jobTitle,
+    required this.soc,
+    this.started,
+    this.weeklyHours,
+    this.hourlyRate,
+    required this.contract,
+    required this.checklist,
+    required this.notes,
+    required this.created,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['employer'] = Variable<String>(employer);
+    map['job_title'] = Variable<String>(jobTitle);
+    map['soc'] = Variable<String>(soc);
+    if (!nullToAbsent || started != null) {
+      map['started'] = Variable<String>(started);
+    }
+    if (!nullToAbsent || weeklyHours != null) {
+      map['weekly_hours'] = Variable<double>(weeklyHours);
+    }
+    if (!nullToAbsent || hourlyRate != null) {
+      map['hourly_rate'] = Variable<double>(hourlyRate);
+    }
+    map['contract'] = Variable<String>(contract);
+    map['checklist'] = Variable<String>(checklist);
+    map['notes'] = Variable<String>(notes);
+    map['created'] = Variable<String>(created);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerSwitchPathsCompanion toCompanion(bool nullToAbsent) {
+    return CareerSwitchPathsCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      employer: Value(employer),
+      jobTitle: Value(jobTitle),
+      soc: Value(soc),
+      started: started == null && nullToAbsent ? const Value.absent() : Value(started),
+      weeklyHours: weeklyHours == null && nullToAbsent ? const Value.absent() : Value(weeklyHours),
+      hourlyRate: hourlyRate == null && nullToAbsent ? const Value.absent() : Value(hourlyRate),
+      contract: Value(contract),
+      checklist: Value(checklist),
+      notes: Value(notes),
+      created: Value(created),
+      updated: Value(updated),
+    );
+  }
+
+  factory SwitchPathRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SwitchPathRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      employer: serializer.fromJson<String>(json['employer']),
+      jobTitle: serializer.fromJson<String>(json['jobTitle']),
+      soc: serializer.fromJson<String>(json['soc']),
+      started: serializer.fromJson<String?>(json['started']),
+      weeklyHours: serializer.fromJson<double?>(json['weeklyHours']),
+      hourlyRate: serializer.fromJson<double?>(json['hourlyRate']),
+      contract: serializer.fromJson<String>(json['contract']),
+      checklist: serializer.fromJson<String>(json['checklist']),
+      notes: serializer.fromJson<String>(json['notes']),
+      created: serializer.fromJson<String>(json['created']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'employer': serializer.toJson<String>(employer),
+      'jobTitle': serializer.toJson<String>(jobTitle),
+      'soc': serializer.toJson<String>(soc),
+      'started': serializer.toJson<String?>(started),
+      'weeklyHours': serializer.toJson<double?>(weeklyHours),
+      'hourlyRate': serializer.toJson<double?>(hourlyRate),
+      'contract': serializer.toJson<String>(contract),
+      'checklist': serializer.toJson<String>(checklist),
+      'notes': serializer.toJson<String>(notes),
+      'created': serializer.toJson<String>(created),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  SwitchPathRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? employer,
+    String? jobTitle,
+    String? soc,
+    Value<String?> started = const Value.absent(),
+    Value<double?> weeklyHours = const Value.absent(),
+    Value<double?> hourlyRate = const Value.absent(),
+    String? contract,
+    String? checklist,
+    String? notes,
+    String? created,
+    String? updated,
+  }) => SwitchPathRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    employer: employer ?? this.employer,
+    jobTitle: jobTitle ?? this.jobTitle,
+    soc: soc ?? this.soc,
+    started: started.present ? started.value : this.started,
+    weeklyHours: weeklyHours.present ? weeklyHours.value : this.weeklyHours,
+    hourlyRate: hourlyRate.present ? hourlyRate.value : this.hourlyRate,
+    contract: contract ?? this.contract,
+    checklist: checklist ?? this.checklist,
+    notes: notes ?? this.notes,
+    created: created ?? this.created,
+    updated: updated ?? this.updated,
+  );
+  SwitchPathRow copyWithCompanion(CareerSwitchPathsCompanion data) {
+    return SwitchPathRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      employer: data.employer.present ? data.employer.value : this.employer,
+      jobTitle: data.jobTitle.present ? data.jobTitle.value : this.jobTitle,
+      soc: data.soc.present ? data.soc.value : this.soc,
+      started: data.started.present ? data.started.value : this.started,
+      weeklyHours: data.weeklyHours.present ? data.weeklyHours.value : this.weeklyHours,
+      hourlyRate: data.hourlyRate.present ? data.hourlyRate.value : this.hourlyRate,
+      contract: data.contract.present ? data.contract.value : this.contract,
+      checklist: data.checklist.present ? data.checklist.value : this.checklist,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      created: data.created.present ? data.created.value : this.created,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SwitchPathRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('employer: $employer, ')
+          ..write('jobTitle: $jobTitle, ')
+          ..write('soc: $soc, ')
+          ..write('started: $started, ')
+          ..write('weeklyHours: $weeklyHours, ')
+          ..write('hourlyRate: $hourlyRate, ')
+          ..write('contract: $contract, ')
+          ..write('checklist: $checklist, ')
+          ..write('notes: $notes, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    hlc,
+    deleted,
+    employer,
+    jobTitle,
+    soc,
+    started,
+    weeklyHours,
+    hourlyRate,
+    contract,
+    checklist,
+    notes,
+    created,
+    updated,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SwitchPathRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.employer == this.employer &&
+          other.jobTitle == this.jobTitle &&
+          other.soc == this.soc &&
+          other.started == this.started &&
+          other.weeklyHours == this.weeklyHours &&
+          other.hourlyRate == this.hourlyRate &&
+          other.contract == this.contract &&
+          other.checklist == this.checklist &&
+          other.notes == this.notes &&
+          other.created == this.created &&
+          other.updated == this.updated);
+}
+
+class CareerSwitchPathsCompanion extends UpdateCompanion<SwitchPathRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> employer;
+  final Value<String> jobTitle;
+  final Value<String> soc;
+  final Value<String?> started;
+  final Value<double?> weeklyHours;
+  final Value<double?> hourlyRate;
+  final Value<String> contract;
+  final Value<String> checklist;
+  final Value<String> notes;
+  final Value<String> created;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerSwitchPathsCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.jobTitle = const Value.absent(),
+    this.soc = const Value.absent(),
+    this.started = const Value.absent(),
+    this.weeklyHours = const Value.absent(),
+    this.hourlyRate = const Value.absent(),
+    this.contract = const Value.absent(),
+    this.checklist = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.created = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerSwitchPathsCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String employer,
+    this.jobTitle = const Value.absent(),
+    this.soc = const Value.absent(),
+    this.started = const Value.absent(),
+    this.weeklyHours = const Value.absent(),
+    this.hourlyRate = const Value.absent(),
+    this.contract = const Value.absent(),
+    this.checklist = const Value.absent(),
+    this.notes = const Value.absent(),
+    required String created,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       employer = Value(employer),
+       created = Value(created),
+       updated = Value(updated);
+  static Insertable<SwitchPathRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? employer,
+    Expression<String>? jobTitle,
+    Expression<String>? soc,
+    Expression<String>? started,
+    Expression<double>? weeklyHours,
+    Expression<double>? hourlyRate,
+    Expression<String>? contract,
+    Expression<String>? checklist,
+    Expression<String>? notes,
+    Expression<String>? created,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (employer != null) 'employer': employer,
+      if (jobTitle != null) 'job_title': jobTitle,
+      if (soc != null) 'soc': soc,
+      if (started != null) 'started': started,
+      if (weeklyHours != null) 'weekly_hours': weeklyHours,
+      if (hourlyRate != null) 'hourly_rate': hourlyRate,
+      if (contract != null) 'contract': contract,
+      if (checklist != null) 'checklist': checklist,
+      if (notes != null) 'notes': notes,
+      if (created != null) 'created': created,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerSwitchPathsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? employer,
+    Value<String>? jobTitle,
+    Value<String>? soc,
+    Value<String?>? started,
+    Value<double?>? weeklyHours,
+    Value<double?>? hourlyRate,
+    Value<String>? contract,
+    Value<String>? checklist,
+    Value<String>? notes,
+    Value<String>? created,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerSwitchPathsCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      employer: employer ?? this.employer,
+      jobTitle: jobTitle ?? this.jobTitle,
+      soc: soc ?? this.soc,
+      started: started ?? this.started,
+      weeklyHours: weeklyHours ?? this.weeklyHours,
+      hourlyRate: hourlyRate ?? this.hourlyRate,
+      contract: contract ?? this.contract,
+      checklist: checklist ?? this.checklist,
+      notes: notes ?? this.notes,
+      created: created ?? this.created,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (employer.present) {
+      map['employer'] = Variable<String>(employer.value);
+    }
+    if (jobTitle.present) {
+      map['job_title'] = Variable<String>(jobTitle.value);
+    }
+    if (soc.present) {
+      map['soc'] = Variable<String>(soc.value);
+    }
+    if (started.present) {
+      map['started'] = Variable<String>(started.value);
+    }
+    if (weeklyHours.present) {
+      map['weekly_hours'] = Variable<double>(weeklyHours.value);
+    }
+    if (hourlyRate.present) {
+      map['hourly_rate'] = Variable<double>(hourlyRate.value);
+    }
+    if (contract.present) {
+      map['contract'] = Variable<String>(contract.value);
+    }
+    if (checklist.present) {
+      map['checklist'] = Variable<String>(checklist.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerSwitchPathsCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('employer: $employer, ')
+          ..write('jobTitle: $jobTitle, ')
+          ..write('soc: $soc, ')
+          ..write('started: $started, ')
+          ..write('weeklyHours: $weeklyHours, ')
+          ..write('hourlyRate: $hourlyRate, ')
+          ..write('contract: $contract, ')
+          ..write('checklist: $checklist, ')
+          ..write('notes: $notes, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PostcodePointsTable extends PostcodePoints with TableInfo<$PostcodePointsTable, PostcodePoint> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PostcodePointsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _postcodeMeta = const VerificationMeta('postcode');
+  @override
+  late final GeneratedColumn<String> postcode = GeneratedColumn<String>(
+    'postcode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _latitudeMeta = const VerificationMeta('latitude');
+  @override
+  late final GeneratedColumn<double> latitude = GeneratedColumn<double>(
+    'latitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _longitudeMeta = const VerificationMeta('longitude');
+  @override
+  late final GeneratedColumn<double> longitude = GeneratedColumn<double>(
+    'longitude',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _districtMeta = const VerificationMeta('district');
+  @override
+  late final GeneratedColumn<String> district = GeneratedColumn<String>(
+    'district',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _districtCodeMeta = const VerificationMeta('districtCode');
+  @override
+  late final GeneratedColumn<String> districtCode = GeneratedColumn<String>(
+    'district_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _censusAreaMeta = const VerificationMeta('censusArea');
+  @override
+  late final GeneratedColumn<String> censusArea = GeneratedColumn<String>(
+    'census_area',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedMeta = const VerificationMeta('fetched');
+  @override
+  late final GeneratedColumn<String> fetched = GeneratedColumn<String>(
+    'fetched',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    postcode,
+    latitude,
+    longitude,
+    district,
+    districtCode,
+    censusArea,
+    fetched,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'postcode_points';
+  @override
+  VerificationContext validateIntegrity(Insertable<PostcodePoint> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('postcode')) {
+      context.handle(_postcodeMeta, postcode.isAcceptableOrUnknown(data['postcode']!, _postcodeMeta));
+    } else if (isInserting) {
+      context.missing(_postcodeMeta);
+    }
+    if (data.containsKey('latitude')) {
+      context.handle(_latitudeMeta, latitude.isAcceptableOrUnknown(data['latitude']!, _latitudeMeta));
+    }
+    if (data.containsKey('longitude')) {
+      context.handle(_longitudeMeta, longitude.isAcceptableOrUnknown(data['longitude']!, _longitudeMeta));
+    }
+    if (data.containsKey('district')) {
+      context.handle(_districtMeta, district.isAcceptableOrUnknown(data['district']!, _districtMeta));
+    }
+    if (data.containsKey('district_code')) {
+      context.handle(
+        _districtCodeMeta,
+        districtCode.isAcceptableOrUnknown(data['district_code']!, _districtCodeMeta),
+      );
+    }
+    if (data.containsKey('census_area')) {
+      context.handle(
+        _censusAreaMeta,
+        censusArea.isAcceptableOrUnknown(data['census_area']!, _censusAreaMeta),
+      );
+    }
+    if (data.containsKey('fetched')) {
+      context.handle(_fetchedMeta, fetched.isAcceptableOrUnknown(data['fetched']!, _fetchedMeta));
+    } else if (isInserting) {
+      context.missing(_fetchedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {postcode};
+  @override
+  PostcodePoint map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PostcodePoint(
+      postcode: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}postcode'])!,
+      latitude: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}latitude']),
+      longitude: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}longitude']),
+      district: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}district'])!,
+      districtCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}district_code'],
+      ),
+      censusArea: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}census_area'],
+      ),
+      fetched: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}fetched'])!,
+    );
+  }
+
+  @override
+  $PostcodePointsTable createAlias(String alias) {
+    return $PostcodePointsTable(attachedDatabase, alias);
+  }
+}
+
+class PostcodePoint extends DataClass implements Insertable<PostcodePoint> {
+  /// Upper case, one space before the last three characters.
+  final String postcode;
+  final double? latitude;
+  final double? longitude;
+
+  /// The local authority ("admin_district"), or ''.
+  final String district;
+
+  /// The local authority's code ("codes.admin_district"); null for a row
+  /// asked before schema 19.
+  final String? districtCode;
+
+  /// The census small area for the area profile (schema 19): the 2021 MSOA
+  /// in England and Wales, the 2022 data zone in Scotland, the Super Data
+  /// Zone in Northern Ireland. '' when postcodes.io gives none; null for a
+  /// row asked before schema 19, which is asked again when the card needs it.
+  final String? censusArea;
+
+  /// When it was asked (yyyy-MM-dd).
+  final String fetched;
+  const PostcodePoint({
+    required this.postcode,
+    this.latitude,
+    this.longitude,
+    required this.district,
+    this.districtCode,
+    this.censusArea,
+    required this.fetched,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['postcode'] = Variable<String>(postcode);
+    if (!nullToAbsent || latitude != null) {
+      map['latitude'] = Variable<double>(latitude);
+    }
+    if (!nullToAbsent || longitude != null) {
+      map['longitude'] = Variable<double>(longitude);
+    }
+    map['district'] = Variable<String>(district);
+    if (!nullToAbsent || districtCode != null) {
+      map['district_code'] = Variable<String>(districtCode);
+    }
+    if (!nullToAbsent || censusArea != null) {
+      map['census_area'] = Variable<String>(censusArea);
+    }
+    map['fetched'] = Variable<String>(fetched);
+    return map;
+  }
+
+  PostcodePointsCompanion toCompanion(bool nullToAbsent) {
+    return PostcodePointsCompanion(
+      postcode: Value(postcode),
+      latitude: latitude == null && nullToAbsent ? const Value.absent() : Value(latitude),
+      longitude: longitude == null && nullToAbsent ? const Value.absent() : Value(longitude),
+      district: Value(district),
+      districtCode: districtCode == null && nullToAbsent ? const Value.absent() : Value(districtCode),
+      censusArea: censusArea == null && nullToAbsent ? const Value.absent() : Value(censusArea),
+      fetched: Value(fetched),
+    );
+  }
+
+  factory PostcodePoint.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PostcodePoint(
+      postcode: serializer.fromJson<String>(json['postcode']),
+      latitude: serializer.fromJson<double?>(json['latitude']),
+      longitude: serializer.fromJson<double?>(json['longitude']),
+      district: serializer.fromJson<String>(json['district']),
+      districtCode: serializer.fromJson<String?>(json['districtCode']),
+      censusArea: serializer.fromJson<String?>(json['censusArea']),
+      fetched: serializer.fromJson<String>(json['fetched']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'postcode': serializer.toJson<String>(postcode),
+      'latitude': serializer.toJson<double?>(latitude),
+      'longitude': serializer.toJson<double?>(longitude),
+      'district': serializer.toJson<String>(district),
+      'districtCode': serializer.toJson<String?>(districtCode),
+      'censusArea': serializer.toJson<String?>(censusArea),
+      'fetched': serializer.toJson<String>(fetched),
+    };
+  }
+
+  PostcodePoint copyWith({
+    String? postcode,
+    Value<double?> latitude = const Value.absent(),
+    Value<double?> longitude = const Value.absent(),
+    String? district,
+    Value<String?> districtCode = const Value.absent(),
+    Value<String?> censusArea = const Value.absent(),
+    String? fetched,
+  }) => PostcodePoint(
+    postcode: postcode ?? this.postcode,
+    latitude: latitude.present ? latitude.value : this.latitude,
+    longitude: longitude.present ? longitude.value : this.longitude,
+    district: district ?? this.district,
+    districtCode: districtCode.present ? districtCode.value : this.districtCode,
+    censusArea: censusArea.present ? censusArea.value : this.censusArea,
+    fetched: fetched ?? this.fetched,
+  );
+  PostcodePoint copyWithCompanion(PostcodePointsCompanion data) {
+    return PostcodePoint(
+      postcode: data.postcode.present ? data.postcode.value : this.postcode,
+      latitude: data.latitude.present ? data.latitude.value : this.latitude,
+      longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      district: data.district.present ? data.district.value : this.district,
+      districtCode: data.districtCode.present ? data.districtCode.value : this.districtCode,
+      censusArea: data.censusArea.present ? data.censusArea.value : this.censusArea,
+      fetched: data.fetched.present ? data.fetched.value : this.fetched,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostcodePoint(')
+          ..write('postcode: $postcode, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('district: $district, ')
+          ..write('districtCode: $districtCode, ')
+          ..write('censusArea: $censusArea, ')
+          ..write('fetched: $fetched')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(postcode, latitude, longitude, district, districtCode, censusArea, fetched);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PostcodePoint &&
+          other.postcode == this.postcode &&
+          other.latitude == this.latitude &&
+          other.longitude == this.longitude &&
+          other.district == this.district &&
+          other.districtCode == this.districtCode &&
+          other.censusArea == this.censusArea &&
+          other.fetched == this.fetched);
+}
+
+class PostcodePointsCompanion extends UpdateCompanion<PostcodePoint> {
+  final Value<String> postcode;
+  final Value<double?> latitude;
+  final Value<double?> longitude;
+  final Value<String> district;
+  final Value<String?> districtCode;
+  final Value<String?> censusArea;
+  final Value<String> fetched;
+  final Value<int> rowid;
+  const PostcodePointsCompanion({
+    this.postcode = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.district = const Value.absent(),
+    this.districtCode = const Value.absent(),
+    this.censusArea = const Value.absent(),
+    this.fetched = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PostcodePointsCompanion.insert({
+    required String postcode,
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.district = const Value.absent(),
+    this.districtCode = const Value.absent(),
+    this.censusArea = const Value.absent(),
+    required String fetched,
+    this.rowid = const Value.absent(),
+  }) : postcode = Value(postcode),
+       fetched = Value(fetched);
+  static Insertable<PostcodePoint> custom({
+    Expression<String>? postcode,
+    Expression<double>? latitude,
+    Expression<double>? longitude,
+    Expression<String>? district,
+    Expression<String>? districtCode,
+    Expression<String>? censusArea,
+    Expression<String>? fetched,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (postcode != null) 'postcode': postcode,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (district != null) 'district': district,
+      if (districtCode != null) 'district_code': districtCode,
+      if (censusArea != null) 'census_area': censusArea,
+      if (fetched != null) 'fetched': fetched,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PostcodePointsCompanion copyWith({
+    Value<String>? postcode,
+    Value<double?>? latitude,
+    Value<double?>? longitude,
+    Value<String>? district,
+    Value<String?>? districtCode,
+    Value<String?>? censusArea,
+    Value<String>? fetched,
+    Value<int>? rowid,
+  }) {
+    return PostcodePointsCompanion(
+      postcode: postcode ?? this.postcode,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      district: district ?? this.district,
+      districtCode: districtCode ?? this.districtCode,
+      censusArea: censusArea ?? this.censusArea,
+      fetched: fetched ?? this.fetched,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (postcode.present) {
+      map['postcode'] = Variable<String>(postcode.value);
+    }
+    if (latitude.present) {
+      map['latitude'] = Variable<double>(latitude.value);
+    }
+    if (longitude.present) {
+      map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (district.present) {
+      map['district'] = Variable<String>(district.value);
+    }
+    if (districtCode.present) {
+      map['district_code'] = Variable<String>(districtCode.value);
+    }
+    if (censusArea.present) {
+      map['census_area'] = Variable<String>(censusArea.value);
+    }
+    if (fetched.present) {
+      map['fetched'] = Variable<String>(fetched.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostcodePointsCompanion(')
+          ..write('postcode: $postcode, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('district: $district, ')
+          ..write('districtCode: $districtCode, ')
+          ..write('censusArea: $censusArea, ')
+          ..write('fetched: $fetched, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerEmployerStancesTable extends CareerEmployerStances
+    with TableInfo<$CareerEmployerStancesTable, EmployerStanceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerEmployerStancesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _employerMeta = const VerificationMeta('employer');
+  @override
+  late final GeneratedColumn<String> employer = GeneratedColumn<String>(
+    'employer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _employerKeyMeta = const VerificationMeta('employerKey');
+  @override
+  late final GeneratedColumn<String> employerKey = GeneratedColumn<String>(
+    'employer_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stanceMeta = const VerificationMeta('stance');
+  @override
+  late final GeneratedColumn<String> stance = GeneratedColumn<String>(
+    'stance',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('unknown'),
+  );
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    employer,
+    employerKey,
+    stance,
+    day,
+    source,
+    note,
+    created,
+    updated,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_employer_stances';
+  @override
+  VerificationContext validateIntegrity(Insertable<EmployerStanceRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('employer')) {
+      context.handle(_employerMeta, employer.isAcceptableOrUnknown(data['employer']!, _employerMeta));
+    } else if (isInserting) {
+      context.missing(_employerMeta);
+    }
+    if (data.containsKey('employer_key')) {
+      context.handle(
+        _employerKeyMeta,
+        employerKey.isAcceptableOrUnknown(data['employer_key']!, _employerKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_employerKeyMeta);
+    }
+    if (data.containsKey('stance')) {
+      context.handle(_stanceMeta, stance.isAcceptableOrUnknown(data['stance']!, _stanceMeta));
+    }
+    if (data.containsKey('day')) {
+      context.handle(_dayMeta, day.isAcceptableOrUnknown(data['day']!, _dayMeta));
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta, source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(_noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  EmployerStanceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EmployerStanceRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      employer: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}employer'])!,
+      employerKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}employer_key'],
+      )!,
+      stance: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}stance'])!,
+      day: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}day'])!,
+      source: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note'])!,
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerEmployerStancesTable createAlias(String alias) {
+    return $CareerEmployerStancesTable(attachedDatabase, alias);
+  }
+}
+
+class EmployerStanceRow extends DataClass implements Insertable<EmployerStanceRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String employer;
+
+  /// The name reduced for matching (domain/sponsors.dart sponsorKey).
+  final String employerKey;
+
+  /// supports | refuses | unknown
+  final String stance;
+
+  /// The day it was learned (yyyy-MM-dd).
+  final String day;
+
+  /// Where it came from ("email from HR", a link).
+  final String source;
+  final String note;
+  final String created;
+  final String updated;
+  const EmployerStanceRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.employer,
+    required this.employerKey,
+    required this.stance,
+    required this.day,
+    required this.source,
+    required this.note,
+    required this.created,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['employer'] = Variable<String>(employer);
+    map['employer_key'] = Variable<String>(employerKey);
+    map['stance'] = Variable<String>(stance);
+    map['day'] = Variable<String>(day);
+    map['source'] = Variable<String>(source);
+    map['note'] = Variable<String>(note);
+    map['created'] = Variable<String>(created);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerEmployerStancesCompanion toCompanion(bool nullToAbsent) {
+    return CareerEmployerStancesCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      employer: Value(employer),
+      employerKey: Value(employerKey),
+      stance: Value(stance),
+      day: Value(day),
+      source: Value(source),
+      note: Value(note),
+      created: Value(created),
+      updated: Value(updated),
+    );
+  }
+
+  factory EmployerStanceRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EmployerStanceRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      employer: serializer.fromJson<String>(json['employer']),
+      employerKey: serializer.fromJson<String>(json['employerKey']),
+      stance: serializer.fromJson<String>(json['stance']),
+      day: serializer.fromJson<String>(json['day']),
+      source: serializer.fromJson<String>(json['source']),
+      note: serializer.fromJson<String>(json['note']),
+      created: serializer.fromJson<String>(json['created']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'employer': serializer.toJson<String>(employer),
+      'employerKey': serializer.toJson<String>(employerKey),
+      'stance': serializer.toJson<String>(stance),
+      'day': serializer.toJson<String>(day),
+      'source': serializer.toJson<String>(source),
+      'note': serializer.toJson<String>(note),
+      'created': serializer.toJson<String>(created),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  EmployerStanceRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? employer,
+    String? employerKey,
+    String? stance,
+    String? day,
+    String? source,
+    String? note,
+    String? created,
+    String? updated,
+  }) => EmployerStanceRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    employer: employer ?? this.employer,
+    employerKey: employerKey ?? this.employerKey,
+    stance: stance ?? this.stance,
+    day: day ?? this.day,
+    source: source ?? this.source,
+    note: note ?? this.note,
+    created: created ?? this.created,
+    updated: updated ?? this.updated,
+  );
+  EmployerStanceRow copyWithCompanion(CareerEmployerStancesCompanion data) {
+    return EmployerStanceRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      employer: data.employer.present ? data.employer.value : this.employer,
+      employerKey: data.employerKey.present ? data.employerKey.value : this.employerKey,
+      stance: data.stance.present ? data.stance.value : this.stance,
+      day: data.day.present ? data.day.value : this.day,
+      source: data.source.present ? data.source.value : this.source,
+      note: data.note.present ? data.note.value : this.note,
+      created: data.created.present ? data.created.value : this.created,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EmployerStanceRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('employer: $employer, ')
+          ..write('employerKey: $employerKey, ')
+          ..write('stance: $stance, ')
+          ..write('day: $day, ')
+          ..write('source: $source, ')
+          ..write('note: $note, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, hlc, deleted, employer, employerKey, stance, day, source, note, created, updated);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EmployerStanceRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.employer == this.employer &&
+          other.employerKey == this.employerKey &&
+          other.stance == this.stance &&
+          other.day == this.day &&
+          other.source == this.source &&
+          other.note == this.note &&
+          other.created == this.created &&
+          other.updated == this.updated);
+}
+
+class CareerEmployerStancesCompanion extends UpdateCompanion<EmployerStanceRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> employer;
+  final Value<String> employerKey;
+  final Value<String> stance;
+  final Value<String> day;
+  final Value<String> source;
+  final Value<String> note;
+  final Value<String> created;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerEmployerStancesCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.employerKey = const Value.absent(),
+    this.stance = const Value.absent(),
+    this.day = const Value.absent(),
+    this.source = const Value.absent(),
+    this.note = const Value.absent(),
+    this.created = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerEmployerStancesCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    required String employer,
+    required String employerKey,
+    this.stance = const Value.absent(),
+    required String day,
+    this.source = const Value.absent(),
+    this.note = const Value.absent(),
+    required String created,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       employer = Value(employer),
+       employerKey = Value(employerKey),
+       day = Value(day),
+       created = Value(created),
+       updated = Value(updated);
+  static Insertable<EmployerStanceRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? employer,
+    Expression<String>? employerKey,
+    Expression<String>? stance,
+    Expression<String>? day,
+    Expression<String>? source,
+    Expression<String>? note,
+    Expression<String>? created,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (employer != null) 'employer': employer,
+      if (employerKey != null) 'employer_key': employerKey,
+      if (stance != null) 'stance': stance,
+      if (day != null) 'day': day,
+      if (source != null) 'source': source,
+      if (note != null) 'note': note,
+      if (created != null) 'created': created,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerEmployerStancesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? employer,
+    Value<String>? employerKey,
+    Value<String>? stance,
+    Value<String>? day,
+    Value<String>? source,
+    Value<String>? note,
+    Value<String>? created,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerEmployerStancesCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      employer: employer ?? this.employer,
+      employerKey: employerKey ?? this.employerKey,
+      stance: stance ?? this.stance,
+      day: day ?? this.day,
+      source: source ?? this.source,
+      note: note ?? this.note,
+      created: created ?? this.created,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (employer.present) {
+      map['employer'] = Variable<String>(employer.value);
+    }
+    if (employerKey.present) {
+      map['employer_key'] = Variable<String>(employerKey.value);
+    }
+    if (stance.present) {
+      map['stance'] = Variable<String>(stance.value);
+    }
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerEmployerStancesCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('employer: $employer, ')
+          ..write('employerKey: $employerKey, ')
+          ..write('stance: $stance, ')
+          ..write('day: $day, ')
+          ..write('source: $source, ')
+          ..write('note: $note, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CareerSocialLeadsTable extends CareerSocialLeads
+    with TableInfo<$CareerSocialLeadsTable, SocialLeadRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerSocialLeadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _platformMeta = const VerificationMeta('platform');
+  @override
+  late final GeneratedColumn<String> platform = GeneratedColumn<String>(
+    'platform',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('other'),
+  );
+  static const VerificationMeta _urlMeta = const VerificationMeta('url');
+  @override
+  late final GeneratedColumn<String> url = GeneratedColumn<String>(
+    'url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _advertTextMeta = const VerificationMeta('advertText');
+  @override
+  late final GeneratedColumn<String> advertText = GeneratedColumn<String>(
+    'advert_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _imageFileMeta = const VerificationMeta('imageFile');
+  @override
+  late final GeneratedColumn<String> imageFile = GeneratedColumn<String>(
+    'image_file',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _textHashMeta = const VerificationMeta('textHash');
+  @override
+  late final GeneratedColumn<String> textHash = GeneratedColumn<String>(
+    'text_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _employerMeta = const VerificationMeta('employer');
+  @override
+  late final GeneratedColumn<String> employer = GeneratedColumn<String>(
+    'employer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _verdictMeta = const VerificationMeta('verdict');
+  @override
+  late final GeneratedColumn<String> verdict = GeneratedColumn<String>(
+    'verdict',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _evidenceMeta = const VerificationMeta('evidence');
+  @override
+  late final GeneratedColumn<String> evidence = GeneratedColumn<String>(
+    'evidence',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('new'),
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedMeta = const VerificationMeta('updated');
+  @override
+  late final GeneratedColumn<String> updated = GeneratedColumn<String>(
+    'updated',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    platform,
+    url,
+    advertText,
+    imageFile,
+    textHash,
+    employer,
+    verdict,
+    evidence,
+    notes,
+    status,
+    created,
+    updated,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_social_leads';
+  @override
+  VerificationContext validateIntegrity(Insertable<SocialLeadRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('platform')) {
+      context.handle(_platformMeta, platform.isAcceptableOrUnknown(data['platform']!, _platformMeta));
+    }
+    if (data.containsKey('url')) {
+      context.handle(_urlMeta, url.isAcceptableOrUnknown(data['url']!, _urlMeta));
+    }
+    if (data.containsKey('advert_text')) {
+      context.handle(
+        _advertTextMeta,
+        advertText.isAcceptableOrUnknown(data['advert_text']!, _advertTextMeta),
+      );
+    }
+    if (data.containsKey('image_file')) {
+      context.handle(_imageFileMeta, imageFile.isAcceptableOrUnknown(data['image_file']!, _imageFileMeta));
+    }
+    if (data.containsKey('text_hash')) {
+      context.handle(_textHashMeta, textHash.isAcceptableOrUnknown(data['text_hash']!, _textHashMeta));
+    }
+    if (data.containsKey('employer')) {
+      context.handle(_employerMeta, employer.isAcceptableOrUnknown(data['employer']!, _employerMeta));
+    }
+    if (data.containsKey('verdict')) {
+      context.handle(_verdictMeta, verdict.isAcceptableOrUnknown(data['verdict']!, _verdictMeta));
+    }
+    if (data.containsKey('evidence')) {
+      context.handle(_evidenceMeta, evidence.isAcceptableOrUnknown(data['evidence']!, _evidenceMeta));
+    }
+    if (data.containsKey('notes')) {
+      context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta, status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('updated')) {
+      context.handle(_updatedMeta, updated.isAcceptableOrUnknown(data['updated']!, _updatedMeta));
+    } else if (isInserting) {
+      context.missing(_updatedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SocialLeadRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SocialLeadRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      platform: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}platform'])!,
+      url: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}url'])!,
+      advertText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}advert_text'],
+      )!,
+      imageFile: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_file'],
+      )!,
+      textHash: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}text_hash'])!,
+      employer: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}employer'])!,
+      verdict: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}verdict'])!,
+      evidence: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}evidence'])!,
+      notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes'])!,
+      status: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      updated: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}updated'])!,
+    );
+  }
+
+  @override
+  $CareerSocialLeadsTable createAlias(String alias) {
+    return $CareerSocialLeadsTable(attachedDatabase, alias);
+  }
+}
+
+class SocialLeadRow extends DataClass implements Insertable<SocialLeadRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// facebook | instagram | tiktok | telegram | whatsapp | linkedin | other
+  final String platform;
+  final String url;
+
+  /// The advert's text as shown or read from the screenshot.
+  final String advertText;
+
+  /// The screenshot's file name in the app's evidence folder, on the device
+  /// that saved it; '' when there is none.
+  final String imageFile;
+
+  /// A hash of the normalised text, so a reposted advert is one lead.
+  final String textHash;
+  final String employer;
+
+  /// The verdict band's id (domain/social_advert.dart) when last checked.
+  final String verdict;
+
+  /// The check's signals as JSON, with the day it ran.
+  final String evidence;
+  final String notes;
+
+  /// new | checking | contacted | applied | dismissed | reported
+  final String status;
+  final String created;
+  final String updated;
+  const SocialLeadRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.platform,
+    required this.url,
+    required this.advertText,
+    required this.imageFile,
+    required this.textHash,
+    required this.employer,
+    required this.verdict,
+    required this.evidence,
+    required this.notes,
+    required this.status,
+    required this.created,
+    required this.updated,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['platform'] = Variable<String>(platform);
+    map['url'] = Variable<String>(url);
+    map['advert_text'] = Variable<String>(advertText);
+    map['image_file'] = Variable<String>(imageFile);
+    map['text_hash'] = Variable<String>(textHash);
+    map['employer'] = Variable<String>(employer);
+    map['verdict'] = Variable<String>(verdict);
+    map['evidence'] = Variable<String>(evidence);
+    map['notes'] = Variable<String>(notes);
+    map['status'] = Variable<String>(status);
+    map['created'] = Variable<String>(created);
+    map['updated'] = Variable<String>(updated);
+    return map;
+  }
+
+  CareerSocialLeadsCompanion toCompanion(bool nullToAbsent) {
+    return CareerSocialLeadsCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      platform: Value(platform),
+      url: Value(url),
+      advertText: Value(advertText),
+      imageFile: Value(imageFile),
+      textHash: Value(textHash),
+      employer: Value(employer),
+      verdict: Value(verdict),
+      evidence: Value(evidence),
+      notes: Value(notes),
+      status: Value(status),
+      created: Value(created),
+      updated: Value(updated),
+    );
+  }
+
+  factory SocialLeadRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SocialLeadRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      platform: serializer.fromJson<String>(json['platform']),
+      url: serializer.fromJson<String>(json['url']),
+      advertText: serializer.fromJson<String>(json['advertText']),
+      imageFile: serializer.fromJson<String>(json['imageFile']),
+      textHash: serializer.fromJson<String>(json['textHash']),
+      employer: serializer.fromJson<String>(json['employer']),
+      verdict: serializer.fromJson<String>(json['verdict']),
+      evidence: serializer.fromJson<String>(json['evidence']),
+      notes: serializer.fromJson<String>(json['notes']),
+      status: serializer.fromJson<String>(json['status']),
+      created: serializer.fromJson<String>(json['created']),
+      updated: serializer.fromJson<String>(json['updated']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'platform': serializer.toJson<String>(platform),
+      'url': serializer.toJson<String>(url),
+      'advertText': serializer.toJson<String>(advertText),
+      'imageFile': serializer.toJson<String>(imageFile),
+      'textHash': serializer.toJson<String>(textHash),
+      'employer': serializer.toJson<String>(employer),
+      'verdict': serializer.toJson<String>(verdict),
+      'evidence': serializer.toJson<String>(evidence),
+      'notes': serializer.toJson<String>(notes),
+      'status': serializer.toJson<String>(status),
+      'created': serializer.toJson<String>(created),
+      'updated': serializer.toJson<String>(updated),
+    };
+  }
+
+  SocialLeadRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? platform,
+    String? url,
+    String? advertText,
+    String? imageFile,
+    String? textHash,
+    String? employer,
+    String? verdict,
+    String? evidence,
+    String? notes,
+    String? status,
+    String? created,
+    String? updated,
+  }) => SocialLeadRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    platform: platform ?? this.platform,
+    url: url ?? this.url,
+    advertText: advertText ?? this.advertText,
+    imageFile: imageFile ?? this.imageFile,
+    textHash: textHash ?? this.textHash,
+    employer: employer ?? this.employer,
+    verdict: verdict ?? this.verdict,
+    evidence: evidence ?? this.evidence,
+    notes: notes ?? this.notes,
+    status: status ?? this.status,
+    created: created ?? this.created,
+    updated: updated ?? this.updated,
+  );
+  SocialLeadRow copyWithCompanion(CareerSocialLeadsCompanion data) {
+    return SocialLeadRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      platform: data.platform.present ? data.platform.value : this.platform,
+      url: data.url.present ? data.url.value : this.url,
+      advertText: data.advertText.present ? data.advertText.value : this.advertText,
+      imageFile: data.imageFile.present ? data.imageFile.value : this.imageFile,
+      textHash: data.textHash.present ? data.textHash.value : this.textHash,
+      employer: data.employer.present ? data.employer.value : this.employer,
+      verdict: data.verdict.present ? data.verdict.value : this.verdict,
+      evidence: data.evidence.present ? data.evidence.value : this.evidence,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      status: data.status.present ? data.status.value : this.status,
+      created: data.created.present ? data.created.value : this.created,
+      updated: data.updated.present ? data.updated.value : this.updated,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SocialLeadRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('platform: $platform, ')
+          ..write('url: $url, ')
+          ..write('advertText: $advertText, ')
+          ..write('imageFile: $imageFile, ')
+          ..write('textHash: $textHash, ')
+          ..write('employer: $employer, ')
+          ..write('verdict: $verdict, ')
+          ..write('evidence: $evidence, ')
+          ..write('notes: $notes, ')
+          ..write('status: $status, ')
+          ..write('created: $created, ')
+          ..write('updated: $updated')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    hlc,
+    deleted,
+    platform,
+    url,
+    advertText,
+    imageFile,
+    textHash,
+    employer,
+    verdict,
+    evidence,
+    notes,
+    status,
+    created,
+    updated,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SocialLeadRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.platform == this.platform &&
+          other.url == this.url &&
+          other.advertText == this.advertText &&
+          other.imageFile == this.imageFile &&
+          other.textHash == this.textHash &&
+          other.employer == this.employer &&
+          other.verdict == this.verdict &&
+          other.evidence == this.evidence &&
+          other.notes == this.notes &&
+          other.status == this.status &&
+          other.created == this.created &&
+          other.updated == this.updated);
+}
+
+class CareerSocialLeadsCompanion extends UpdateCompanion<SocialLeadRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> platform;
+  final Value<String> url;
+  final Value<String> advertText;
+  final Value<String> imageFile;
+  final Value<String> textHash;
+  final Value<String> employer;
+  final Value<String> verdict;
+  final Value<String> evidence;
+  final Value<String> notes;
+  final Value<String> status;
+  final Value<String> created;
+  final Value<String> updated;
+  final Value<int> rowid;
+  const CareerSocialLeadsCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.platform = const Value.absent(),
+    this.url = const Value.absent(),
+    this.advertText = const Value.absent(),
+    this.imageFile = const Value.absent(),
+    this.textHash = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.verdict = const Value.absent(),
+    this.evidence = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.status = const Value.absent(),
+    this.created = const Value.absent(),
+    this.updated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerSocialLeadsCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.platform = const Value.absent(),
+    this.url = const Value.absent(),
+    this.advertText = const Value.absent(),
+    this.imageFile = const Value.absent(),
+    this.textHash = const Value.absent(),
+    this.employer = const Value.absent(),
+    this.verdict = const Value.absent(),
+    this.evidence = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.status = const Value.absent(),
+    required String created,
+    required String updated,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       created = Value(created),
+       updated = Value(updated);
+  static Insertable<SocialLeadRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? platform,
+    Expression<String>? url,
+    Expression<String>? advertText,
+    Expression<String>? imageFile,
+    Expression<String>? textHash,
+    Expression<String>? employer,
+    Expression<String>? verdict,
+    Expression<String>? evidence,
+    Expression<String>? notes,
+    Expression<String>? status,
+    Expression<String>? created,
+    Expression<String>? updated,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (platform != null) 'platform': platform,
+      if (url != null) 'url': url,
+      if (advertText != null) 'advert_text': advertText,
+      if (imageFile != null) 'image_file': imageFile,
+      if (textHash != null) 'text_hash': textHash,
+      if (employer != null) 'employer': employer,
+      if (verdict != null) 'verdict': verdict,
+      if (evidence != null) 'evidence': evidence,
+      if (notes != null) 'notes': notes,
+      if (status != null) 'status': status,
+      if (created != null) 'created': created,
+      if (updated != null) 'updated': updated,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerSocialLeadsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? platform,
+    Value<String>? url,
+    Value<String>? advertText,
+    Value<String>? imageFile,
+    Value<String>? textHash,
+    Value<String>? employer,
+    Value<String>? verdict,
+    Value<String>? evidence,
+    Value<String>? notes,
+    Value<String>? status,
+    Value<String>? created,
+    Value<String>? updated,
+    Value<int>? rowid,
+  }) {
+    return CareerSocialLeadsCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      platform: platform ?? this.platform,
+      url: url ?? this.url,
+      advertText: advertText ?? this.advertText,
+      imageFile: imageFile ?? this.imageFile,
+      textHash: textHash ?? this.textHash,
+      employer: employer ?? this.employer,
+      verdict: verdict ?? this.verdict,
+      evidence: evidence ?? this.evidence,
+      notes: notes ?? this.notes,
+      status: status ?? this.status,
+      created: created ?? this.created,
+      updated: updated ?? this.updated,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (platform.present) {
+      map['platform'] = Variable<String>(platform.value);
+    }
+    if (url.present) {
+      map['url'] = Variable<String>(url.value);
+    }
+    if (advertText.present) {
+      map['advert_text'] = Variable<String>(advertText.value);
+    }
+    if (imageFile.present) {
+      map['image_file'] = Variable<String>(imageFile.value);
+    }
+    if (textHash.present) {
+      map['text_hash'] = Variable<String>(textHash.value);
+    }
+    if (employer.present) {
+      map['employer'] = Variable<String>(employer.value);
+    }
+    if (verdict.present) {
+      map['verdict'] = Variable<String>(verdict.value);
+    }
+    if (evidence.present) {
+      map['evidence'] = Variable<String>(evidence.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (updated.present) {
+      map['updated'] = Variable<String>(updated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerSocialLeadsCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('platform: $platform, ')
+          ..write('url: $url, ')
+          ..write('advertText: $advertText, ')
+          ..write('imageFile: $imageFile, ')
+          ..write('textHash: $textHash, ')
+          ..write('employer: $employer, ')
+          ..write('verdict: $verdict, ')
+          ..write('evidence: $evidence, ')
+          ..write('notes: $notes, ')
+          ..write('status: $status, ')
+          ..write('created: $created, ')
           ..write('updated: $updated, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -12969,12 +21196,25 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CareerQuestionsTable careerQuestions = $CareerQuestionsTable(this);
   late final $CareerJournalTable careerJournal = $CareerJournalTable(this);
   late final $CareerStoriesTable careerStories = $CareerStoriesTable(this);
+  late final $CareerStoryUsesTable careerStoryUses = $CareerStoryUsesTable(this);
   late final $ContactHandlesTable contactHandles = $ContactHandlesTable(this);
   late final $ConversationsTable conversations = $ConversationsTable(this);
   late final $MessagesTable messages = $MessagesTable(this);
   late final $CareerPostsTable careerPosts = $CareerPostsTable(this);
+  late final $CareerTracksTable careerTracks = $CareerTracksTable(this);
+  late final $CareerRoleProfilesTable careerRoleProfiles = $CareerRoleProfilesTable(this);
+  late final $CareerProcessesTable careerProcesses = $CareerProcessesTable(this);
   late final $BridgeStudyPlansTable bridgeStudyPlans = $BridgeStudyPlansTable(this);
   late final $BridgeStudyProgressTable bridgeStudyProgress = $BridgeStudyProgressTable(this);
+  late final $BridgeWorkLogTable bridgeWorkLog = $BridgeWorkLogTable(this);
+  late final $CareerFileDocsTable careerFileDocs = $CareerFileDocsTable(this);
+  late final $CareerSavedSearchesTable careerSavedSearches = $CareerSavedSearchesTable(this);
+  late final $CareerRoleInsightsTable careerRoleInsights = $CareerRoleInsightsTable(this);
+  late final $CqcLocationsTable cqcLocations = $CqcLocationsTable(this);
+  late final $CareerSwitchPathsTable careerSwitchPaths = $CareerSwitchPathsTable(this);
+  late final $PostcodePointsTable postcodePoints = $PostcodePointsTable(this);
+  late final $CareerEmployerStancesTable careerEmployerStances = $CareerEmployerStancesTable(this);
+  late final $CareerSocialLeadsTable careerSocialLeads = $CareerSocialLeadsTable(this);
   late final $PrefsTable prefs = $PrefsTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
@@ -12999,12 +21239,25 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     careerQuestions,
     careerJournal,
     careerStories,
+    careerStoryUses,
     contactHandles,
     conversations,
     messages,
     careerPosts,
+    careerTracks,
+    careerRoleProfiles,
+    careerProcesses,
     bridgeStudyPlans,
     bridgeStudyProgress,
+    bridgeWorkLog,
+    careerFileDocs,
+    careerSavedSearches,
+    careerRoleInsights,
+    cqcLocations,
+    careerSwitchPaths,
+    postcodePoints,
+    careerEmployerStances,
+    careerSocialLeads,
     prefs,
     outbox,
     syncCursors,
@@ -13034,8 +21287,14 @@ typedef $$JobListingsTableCreateCompanionBuilder = JobListingsCompanion Function
   required String found,
   Value<String> status,
   Value<int?> fit,
+  Value<String> fitBy,
   Value<String> assessment,
   Value<String> notes,
+  Value<String> plans,
+  Value<String?> expired,
+  Value<String> expiredWhy,
+  Value<String> viewed,
+  Value<String?> restored,
   Value<int> rowid,
 });
 typedef $$JobListingsTableUpdateCompanionBuilder = JobListingsCompanion Function({
@@ -13060,8 +21319,14 @@ typedef $$JobListingsTableUpdateCompanionBuilder = JobListingsCompanion Function
   Value<String> found,
   Value<String> status,
   Value<int?> fit,
+  Value<String> fitBy,
   Value<String> assessment,
   Value<String> notes,
+  Value<String> plans,
+  Value<String?> expired,
+  Value<String> expiredWhy,
+  Value<String> viewed,
+  Value<String?> restored,
   Value<int> rowid,
 });
 
@@ -13136,11 +21401,29 @@ class $$JobListingsTableFilterComposer extends Composer<_$AppDatabase, $JobListi
   ColumnFilters<int> get fit =>
       $composableBuilder(column: $table.fit, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get fitBy =>
+      $composableBuilder(column: $table.fitBy, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<String> get assessment =>
       $composableBuilder(column: $table.assessment, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get plans =>
+      $composableBuilder(column: $table.plans, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => ColumnFilters(column));
 }
 
 class $$JobListingsTableOrderingComposer extends Composer<_$AppDatabase, $JobListingsTable> {
@@ -13214,11 +21497,29 @@ class $$JobListingsTableOrderingComposer extends Composer<_$AppDatabase, $JobLis
   ColumnOrderings<int> get fit =>
       $composableBuilder(column: $table.fit, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get fitBy =>
+      $composableBuilder(column: $table.fitBy, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get assessment =>
       $composableBuilder(column: $table.assessment, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get plans =>
+      $composableBuilder(column: $table.plans, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => ColumnOrderings(column));
 }
 
 class $$JobListingsTableAnnotationComposer extends Composer<_$AppDatabase, $JobListingsTable> {
@@ -13285,10 +21586,26 @@ class $$JobListingsTableAnnotationComposer extends Composer<_$AppDatabase, $JobL
 
   GeneratedColumn<int> get fit => $composableBuilder(column: $table.fit, builder: (column) => column);
 
+  GeneratedColumn<String> get fitBy => $composableBuilder(column: $table.fitBy, builder: (column) => column);
+
   GeneratedColumn<String> get assessment =>
       $composableBuilder(column: $table.assessment, builder: (column) => column);
 
   GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get plans => $composableBuilder(column: $table.plans, builder: (column) => column);
+
+  GeneratedColumn<String> get expired =>
+      $composableBuilder(column: $table.expired, builder: (column) => column);
+
+  GeneratedColumn<String> get expiredWhy =>
+      $composableBuilder(column: $table.expiredWhy, builder: (column) => column);
+
+  GeneratedColumn<String> get viewed =>
+      $composableBuilder(column: $table.viewed, builder: (column) => column);
+
+  GeneratedColumn<String> get restored =>
+      $composableBuilder(column: $table.restored, builder: (column) => column);
 }
 
 class $$JobListingsTableTableManager
@@ -13337,8 +21654,14 @@ class $$JobListingsTableTableManager
                 Value<String> found = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<int?> fit = const Value.absent(),
+                Value<String> fitBy = const Value.absent(),
                 Value<String> assessment = const Value.absent(),
                 Value<String> notes = const Value.absent(),
+                Value<String> plans = const Value.absent(),
+                Value<String?> expired = const Value.absent(),
+                Value<String> expiredWhy = const Value.absent(),
+                Value<String> viewed = const Value.absent(),
+                Value<String?> restored = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JobListingsCompanion(
                 id: id,
@@ -13362,8 +21685,14 @@ class $$JobListingsTableTableManager
                 found: found,
                 status: status,
                 fit: fit,
+                fitBy: fitBy,
                 assessment: assessment,
                 notes: notes,
+                plans: plans,
+                expired: expired,
+                expiredWhy: expiredWhy,
+                viewed: viewed,
+                restored: restored,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -13389,8 +21718,14 @@ class $$JobListingsTableTableManager
                 required String found,
                 Value<String> status = const Value.absent(),
                 Value<int?> fit = const Value.absent(),
+                Value<String> fitBy = const Value.absent(),
                 Value<String> assessment = const Value.absent(),
                 Value<String> notes = const Value.absent(),
+                Value<String> plans = const Value.absent(),
+                Value<String?> expired = const Value.absent(),
+                Value<String> expiredWhy = const Value.absent(),
+                Value<String> viewed = const Value.absent(),
+                Value<String?> restored = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JobListingsCompanion.insert(
                 id: id,
@@ -13414,8 +21749,14 @@ class $$JobListingsTableTableManager
                 found: found,
                 status: status,
                 fit: fit,
+                fitBy: fitBy,
                 assessment: assessment,
                 notes: notes,
+                plans: plans,
+                expired: expired,
+                expiredWhy: expiredWhy,
+                viewed: viewed,
+                restored: restored,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -15626,6 +23967,10 @@ typedef $$CareerPracticeTableCreateCompanionBuilder = CareerPracticeCompanion Fu
   required String started,
   required String questions,
   Value<double?> score,
+  Value<String?> profileId,
+  Value<String> debrief,
+  Value<int?> nervesBefore,
+  Value<int?> nervesAfter,
   Value<int> rowid,
 });
 typedef $$CareerPracticeTableUpdateCompanionBuilder = CareerPracticeCompanion Function({
@@ -15638,6 +23983,10 @@ typedef $$CareerPracticeTableUpdateCompanionBuilder = CareerPracticeCompanion Fu
   Value<String> started,
   Value<String> questions,
   Value<double?> score,
+  Value<String?> profileId,
+  Value<String> debrief,
+  Value<int?> nervesBefore,
+  Value<int?> nervesAfter,
   Value<int> rowid,
 });
 
@@ -15675,6 +24024,18 @@ class $$CareerPracticeTableFilterComposer extends Composer<_$AppDatabase, $Caree
 
   ColumnFilters<double> get score =>
       $composableBuilder(column: $table.score, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get debrief =>
+      $composableBuilder(column: $table.debrief, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get nervesBefore =>
+      $composableBuilder(column: $table.nervesBefore, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get nervesAfter =>
+      $composableBuilder(column: $table.nervesAfter, builder: (column) => ColumnFilters(column));
 }
 
 class $$CareerPracticeTableOrderingComposer extends Composer<_$AppDatabase, $CareerPracticeTable> {
@@ -15711,6 +24072,18 @@ class $$CareerPracticeTableOrderingComposer extends Composer<_$AppDatabase, $Car
 
   ColumnOrderings<double> get score =>
       $composableBuilder(column: $table.score, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get debrief =>
+      $composableBuilder(column: $table.debrief, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get nervesBefore =>
+      $composableBuilder(column: $table.nervesBefore, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get nervesAfter =>
+      $composableBuilder(column: $table.nervesAfter, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CareerPracticeTableAnnotationComposer extends Composer<_$AppDatabase, $CareerPracticeTable> {
@@ -15741,6 +24114,18 @@ class $$CareerPracticeTableAnnotationComposer extends Composer<_$AppDatabase, $C
       $composableBuilder(column: $table.questions, builder: (column) => column);
 
   GeneratedColumn<double> get score => $composableBuilder(column: $table.score, builder: (column) => column);
+
+  GeneratedColumn<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => column);
+
+  GeneratedColumn<String> get debrief =>
+      $composableBuilder(column: $table.debrief, builder: (column) => column);
+
+  GeneratedColumn<int> get nervesBefore =>
+      $composableBuilder(column: $table.nervesBefore, builder: (column) => column);
+
+  GeneratedColumn<int> get nervesAfter =>
+      $composableBuilder(column: $table.nervesAfter, builder: (column) => column);
 }
 
 class $$CareerPracticeTableTableManager
@@ -15777,6 +24162,10 @@ class $$CareerPracticeTableTableManager
                 Value<String> started = const Value.absent(),
                 Value<String> questions = const Value.absent(),
                 Value<double?> score = const Value.absent(),
+                Value<String?> profileId = const Value.absent(),
+                Value<String> debrief = const Value.absent(),
+                Value<int?> nervesBefore = const Value.absent(),
+                Value<int?> nervesAfter = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerPracticeCompanion(
                 id: id,
@@ -15788,6 +24177,10 @@ class $$CareerPracticeTableTableManager
                 started: started,
                 questions: questions,
                 score: score,
+                profileId: profileId,
+                debrief: debrief,
+                nervesBefore: nervesBefore,
+                nervesAfter: nervesAfter,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -15801,6 +24194,10 @@ class $$CareerPracticeTableTableManager
                 required String started,
                 required String questions,
                 Value<double?> score = const Value.absent(),
+                Value<String?> profileId = const Value.absent(),
+                Value<String> debrief = const Value.absent(),
+                Value<int?> nervesBefore = const Value.absent(),
+                Value<int?> nervesAfter = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerPracticeCompanion.insert(
                 id: id,
@@ -15812,6 +24209,10 @@ class $$CareerPracticeTableTableManager
                 started: started,
                 questions: questions,
                 score: score,
+                profileId: profileId,
+                debrief: debrief,
+                nervesBefore: nervesBefore,
+                nervesAfter: nervesAfter,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -16830,8 +25231,12 @@ typedef $$CareerStoriesTableCreateCompanionBuilder = CareerStoriesCompanion Func
   Value<String> competencies,
   Value<String> source,
   Value<String?> sourceId,
+  Value<String> imported,
+  Value<String> criteria,
   Value<bool> confirmed,
   required String added,
+  Value<String> tags,
+  Value<String?> happened,
   Value<int> rowid,
 });
 typedef $$CareerStoriesTableUpdateCompanionBuilder = CareerStoriesCompanion Function({
@@ -16846,8 +25251,12 @@ typedef $$CareerStoriesTableUpdateCompanionBuilder = CareerStoriesCompanion Func
   Value<String> competencies,
   Value<String> source,
   Value<String?> sourceId,
+  Value<String> imported,
+  Value<String> criteria,
   Value<bool> confirmed,
   Value<String> added,
+  Value<String> tags,
+  Value<String?> happened,
   Value<int> rowid,
 });
 
@@ -16892,11 +25301,23 @@ class $$CareerStoriesTableFilterComposer extends Composer<_$AppDatabase, $Career
   ColumnFilters<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<bool> get confirmed =>
       $composableBuilder(column: $table.confirmed, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get added =>
       $composableBuilder(column: $table.added, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get tags =>
+      $composableBuilder(column: $table.tags, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get happened =>
+      $composableBuilder(column: $table.happened, builder: (column) => ColumnFilters(column));
 }
 
 class $$CareerStoriesTableOrderingComposer extends Composer<_$AppDatabase, $CareerStoriesTable> {
@@ -16940,11 +25361,23 @@ class $$CareerStoriesTableOrderingComposer extends Composer<_$AppDatabase, $Care
   ColumnOrderings<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get confirmed =>
       $composableBuilder(column: $table.confirmed, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<String> get added =>
       $composableBuilder(column: $table.added, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get tags =>
+      $composableBuilder(column: $table.tags, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get happened =>
+      $composableBuilder(column: $table.happened, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CareerStoriesTableAnnotationComposer extends Composer<_$AppDatabase, $CareerStoriesTable> {
@@ -16984,10 +25417,21 @@ class $$CareerStoriesTableAnnotationComposer extends Composer<_$AppDatabase, $Ca
   GeneratedColumn<String> get sourceId =>
       $composableBuilder(column: $table.sourceId, builder: (column) => column);
 
+  GeneratedColumn<String> get imported =>
+      $composableBuilder(column: $table.imported, builder: (column) => column);
+
+  GeneratedColumn<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => column);
+
   GeneratedColumn<bool> get confirmed =>
       $composableBuilder(column: $table.confirmed, builder: (column) => column);
 
   GeneratedColumn<String> get added => $composableBuilder(column: $table.added, builder: (column) => column);
+
+  GeneratedColumn<String> get tags => $composableBuilder(column: $table.tags, builder: (column) => column);
+
+  GeneratedColumn<String> get happened =>
+      $composableBuilder(column: $table.happened, builder: (column) => column);
 }
 
 class $$CareerStoriesTableTableManager
@@ -17026,8 +25470,12 @@ class $$CareerStoriesTableTableManager
                 Value<String> competencies = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> sourceId = const Value.absent(),
+                Value<String> imported = const Value.absent(),
+                Value<String> criteria = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 Value<String> added = const Value.absent(),
+                Value<String> tags = const Value.absent(),
+                Value<String?> happened = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerStoriesCompanion(
                 id: id,
@@ -17041,8 +25489,12 @@ class $$CareerStoriesTableTableManager
                 competencies: competencies,
                 source: source,
                 sourceId: sourceId,
+                imported: imported,
+                criteria: criteria,
                 confirmed: confirmed,
                 added: added,
+                tags: tags,
+                happened: happened,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -17058,8 +25510,12 @@ class $$CareerStoriesTableTableManager
                 Value<String> competencies = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> sourceId = const Value.absent(),
+                Value<String> imported = const Value.absent(),
+                Value<String> criteria = const Value.absent(),
                 Value<bool> confirmed = const Value.absent(),
                 required String added,
+                Value<String> tags = const Value.absent(),
+                Value<String?> happened = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerStoriesCompanion.insert(
                 id: id,
@@ -17073,8 +25529,12 @@ class $$CareerStoriesTableTableManager
                 competencies: competencies,
                 source: source,
                 sourceId: sourceId,
+                imported: imported,
+                criteria: criteria,
                 confirmed: confirmed,
                 added: added,
+                tags: tags,
+                happened: happened,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -17102,6 +25562,246 @@ typedef $$CareerStoriesTableProcessedTableManager =
       $$CareerStoriesTableUpdateCompanionBuilder,
       (Story, BaseReferences<_$AppDatabase, $CareerStoriesTable, Story>),
       Story,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerStoryUsesTableCreateCompanionBuilder = CareerStoryUsesCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String storyId,
+  required String kind,
+  Value<String> refId,
+  Value<String> employer,
+  Value<String> role,
+  Value<String> criterion,
+  required String at,
+  Value<int> rowid,
+});
+typedef $$CareerStoryUsesTableUpdateCompanionBuilder = CareerStoryUsesCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> storyId,
+  Value<String> kind,
+  Value<String> refId,
+  Value<String> employer,
+  Value<String> role,
+  Value<String> criterion,
+  Value<String> at,
+  Value<int> rowid,
+});
+
+class $$CareerStoryUsesTableFilterComposer extends Composer<_$AppDatabase, $CareerStoryUsesTable> {
+  $$CareerStoryUsesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get storyId =>
+      $composableBuilder(column: $table.storyId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get refId =>
+      $composableBuilder(column: $table.refId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get criterion =>
+      $composableBuilder(column: $table.criterion, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerStoryUsesTableOrderingComposer extends Composer<_$AppDatabase, $CareerStoryUsesTable> {
+  $$CareerStoryUsesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get storyId =>
+      $composableBuilder(column: $table.storyId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get refId =>
+      $composableBuilder(column: $table.refId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get criterion =>
+      $composableBuilder(column: $table.criterion, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerStoryUsesTableAnnotationComposer extends Composer<_$AppDatabase, $CareerStoryUsesTable> {
+  $$CareerStoryUsesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get storyId =>
+      $composableBuilder(column: $table.storyId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind => $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get refId => $composableBuilder(column: $table.refId, builder: (column) => column);
+
+  GeneratedColumn<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => column);
+
+  GeneratedColumn<String> get role => $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get criterion =>
+      $composableBuilder(column: $table.criterion, builder: (column) => column);
+
+  GeneratedColumn<String> get at => $composableBuilder(column: $table.at, builder: (column) => column);
+}
+
+class $$CareerStoryUsesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerStoryUsesTable,
+          StoryUse,
+          $$CareerStoryUsesTableFilterComposer,
+          $$CareerStoryUsesTableOrderingComposer,
+          $$CareerStoryUsesTableAnnotationComposer,
+          $$CareerStoryUsesTableCreateCompanionBuilder,
+          $$CareerStoryUsesTableUpdateCompanionBuilder,
+          (StoryUse, BaseReferences<_$AppDatabase, $CareerStoryUsesTable, StoryUse>),
+          StoryUse,
+          PrefetchHooks Function()
+        > {
+  $$CareerStoryUsesTableTableManager(_$AppDatabase db, $CareerStoryUsesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerStoryUsesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerStoryUsesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CareerStoryUsesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> storyId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> refId = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> criterion = const Value.absent(),
+                Value<String> at = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerStoryUsesCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                storyId: storyId,
+                kind: kind,
+                refId: refId,
+                employer: employer,
+                role: role,
+                criterion: criterion,
+                at: at,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String storyId,
+                required String kind,
+                Value<String> refId = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> criterion = const Value.absent(),
+                required String at,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerStoryUsesCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                storyId: storyId,
+                kind: kind,
+                refId: refId,
+                employer: employer,
+                role: role,
+                criterion: criterion,
+                at: at,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerStoryUsesTable, StoryUse>(table),
+                  BaseReferences<_$AppDatabase, $CareerStoryUsesTable, StoryUse>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerStoryUsesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerStoryUsesTable,
+      StoryUse,
+      $$CareerStoryUsesTableFilterComposer,
+      $$CareerStoryUsesTableOrderingComposer,
+      $$CareerStoryUsesTableAnnotationComposer,
+      $$CareerStoryUsesTableCreateCompanionBuilder,
+      $$CareerStoryUsesTableUpdateCompanionBuilder,
+      (StoryUse, BaseReferences<_$AppDatabase, $CareerStoryUsesTable, StoryUse>),
+      StoryUse,
       PrefetchHooks Function()
     >;
 typedef $$ContactHandlesTableCreateCompanionBuilder = ContactHandlesCompanion Function({
@@ -17334,6 +26034,8 @@ typedef $$ConversationsTableCreateCompanionBuilder = ConversationsCompanion Func
   Value<String?> jobId,
   required String lastAt,
   Value<int> unread,
+  Value<String> scam,
+  Value<String> reasons,
   Value<int> rowid,
 });
 typedef $$ConversationsTableUpdateCompanionBuilder = ConversationsCompanion Function({
@@ -17352,6 +26054,8 @@ typedef $$ConversationsTableUpdateCompanionBuilder = ConversationsCompanion Func
   Value<String?> jobId,
   Value<String> lastAt,
   Value<int> unread,
+  Value<String> scam,
+  Value<String> reasons,
   Value<int> rowid,
 });
 
@@ -17407,6 +26111,12 @@ class $$ConversationsTableFilterComposer extends Composer<_$AppDatabase, $Conver
 
   ColumnFilters<int> get unread =>
       $composableBuilder(column: $table.unread, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get scam =>
+      $composableBuilder(column: $table.scam, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => ColumnFilters(column));
 }
 
 class $$ConversationsTableOrderingComposer extends Composer<_$AppDatabase, $ConversationsTable> {
@@ -17461,6 +26171,12 @@ class $$ConversationsTableOrderingComposer extends Composer<_$AppDatabase, $Conv
 
   ColumnOrderings<int> get unread =>
       $composableBuilder(column: $table.unread, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get scam =>
+      $composableBuilder(column: $table.scam, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => ColumnOrderings(column));
 }
 
 class $$ConversationsTableAnnotationComposer extends Composer<_$AppDatabase, $ConversationsTable> {
@@ -17509,6 +26225,11 @@ class $$ConversationsTableAnnotationComposer extends Composer<_$AppDatabase, $Co
       $composableBuilder(column: $table.lastAt, builder: (column) => column);
 
   GeneratedColumn<int> get unread => $composableBuilder(column: $table.unread, builder: (column) => column);
+
+  GeneratedColumn<String> get scam => $composableBuilder(column: $table.scam, builder: (column) => column);
+
+  GeneratedColumn<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => column);
 }
 
 class $$ConversationsTableTableManager
@@ -17551,6 +26272,8 @@ class $$ConversationsTableTableManager
                 Value<String?> jobId = const Value.absent(),
                 Value<String> lastAt = const Value.absent(),
                 Value<int> unread = const Value.absent(),
+                Value<String> scam = const Value.absent(),
+                Value<String> reasons = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion(
                 id: id,
@@ -17568,6 +26291,8 @@ class $$ConversationsTableTableManager
                 jobId: jobId,
                 lastAt: lastAt,
                 unread: unread,
+                scam: scam,
+                reasons: reasons,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -17587,6 +26312,8 @@ class $$ConversationsTableTableManager
                 Value<String?> jobId = const Value.absent(),
                 required String lastAt,
                 Value<int> unread = const Value.absent(),
+                Value<String> scam = const Value.absent(),
+                Value<String> reasons = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion.insert(
                 id: id,
@@ -17604,6 +26331,8 @@ class $$ConversationsTableTableManager
                 jobId: jobId,
                 lastAt: lastAt,
                 unread: unread,
+                scam: scam,
+                reasons: reasons,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -18162,6 +26891,762 @@ typedef $$CareerPostsTableProcessedTableManager =
       PlannedPost,
       PrefetchHooks Function()
     >;
+typedef $$CareerTracksTableCreateCompanionBuilder = CareerTracksCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String country,
+  Value<String> routeId,
+  required String title,
+  Value<String> status,
+  Value<String> trigger,
+  Value<String> milestones,
+  Value<String> notes,
+  required String added,
+  Value<int> rowid,
+});
+typedef $$CareerTracksTableUpdateCompanionBuilder = CareerTracksCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> country,
+  Value<String> routeId,
+  Value<String> title,
+  Value<String> status,
+  Value<String> trigger,
+  Value<String> milestones,
+  Value<String> notes,
+  Value<String> added,
+  Value<int> rowid,
+});
+
+class $$CareerTracksTableFilterComposer extends Composer<_$AppDatabase, $CareerTracksTable> {
+  $$CareerTracksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get country =>
+      $composableBuilder(column: $table.country, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get routeId =>
+      $composableBuilder(column: $table.routeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get trigger =>
+      $composableBuilder(column: $table.trigger, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get milestones =>
+      $composableBuilder(column: $table.milestones, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get added =>
+      $composableBuilder(column: $table.added, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerTracksTableOrderingComposer extends Composer<_$AppDatabase, $CareerTracksTable> {
+  $$CareerTracksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get country =>
+      $composableBuilder(column: $table.country, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get routeId =>
+      $composableBuilder(column: $table.routeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get trigger =>
+      $composableBuilder(column: $table.trigger, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get milestones =>
+      $composableBuilder(column: $table.milestones, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get added =>
+      $composableBuilder(column: $table.added, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerTracksTableAnnotationComposer extends Composer<_$AppDatabase, $CareerTracksTable> {
+  $$CareerTracksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get country =>
+      $composableBuilder(column: $table.country, builder: (column) => column);
+
+  GeneratedColumn<String> get routeId =>
+      $composableBuilder(column: $table.routeId, builder: (column) => column);
+
+  GeneratedColumn<String> get title => $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get trigger =>
+      $composableBuilder(column: $table.trigger, builder: (column) => column);
+
+  GeneratedColumn<String> get milestones =>
+      $composableBuilder(column: $table.milestones, builder: (column) => column);
+
+  GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get added => $composableBuilder(column: $table.added, builder: (column) => column);
+}
+
+class $$CareerTracksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerTracksTable,
+          RouteTrack,
+          $$CareerTracksTableFilterComposer,
+          $$CareerTracksTableOrderingComposer,
+          $$CareerTracksTableAnnotationComposer,
+          $$CareerTracksTableCreateCompanionBuilder,
+          $$CareerTracksTableUpdateCompanionBuilder,
+          (RouteTrack, BaseReferences<_$AppDatabase, $CareerTracksTable, RouteTrack>),
+          RouteTrack,
+          PrefetchHooks Function()
+        > {
+  $$CareerTracksTableTableManager(_$AppDatabase db, $CareerTracksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerTracksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerTracksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CareerTracksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> country = const Value.absent(),
+                Value<String> routeId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> trigger = const Value.absent(),
+                Value<String> milestones = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> added = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerTracksCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                country: country,
+                routeId: routeId,
+                title: title,
+                status: status,
+                trigger: trigger,
+                milestones: milestones,
+                notes: notes,
+                added: added,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String country,
+                Value<String> routeId = const Value.absent(),
+                required String title,
+                Value<String> status = const Value.absent(),
+                Value<String> trigger = const Value.absent(),
+                Value<String> milestones = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                required String added,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerTracksCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                country: country,
+                routeId: routeId,
+                title: title,
+                status: status,
+                trigger: trigger,
+                milestones: milestones,
+                notes: notes,
+                added: added,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerTracksTable, RouteTrack>(table),
+                  BaseReferences<_$AppDatabase, $CareerTracksTable, RouteTrack>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerTracksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerTracksTable,
+      RouteTrack,
+      $$CareerTracksTableFilterComposer,
+      $$CareerTracksTableOrderingComposer,
+      $$CareerTracksTableAnnotationComposer,
+      $$CareerTracksTableCreateCompanionBuilder,
+      $$CareerTracksTableUpdateCompanionBuilder,
+      (RouteTrack, BaseReferences<_$AppDatabase, $CareerTracksTable, RouteTrack>),
+      RouteTrack,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerRoleProfilesTableCreateCompanionBuilder = CareerRoleProfilesCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String title,
+  Value<String> employer,
+  Value<String?> jobId,
+  Value<String> framework,
+  Value<String> criteria,
+  Value<String> source,
+  required String added,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerRoleProfilesTableUpdateCompanionBuilder = CareerRoleProfilesCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> title,
+  Value<String> employer,
+  Value<String?> jobId,
+  Value<String> framework,
+  Value<String> criteria,
+  Value<String> source,
+  Value<String> added,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerRoleProfilesTableFilterComposer extends Composer<_$AppDatabase, $CareerRoleProfilesTable> {
+  $$CareerRoleProfilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get jobId =>
+      $composableBuilder(column: $table.jobId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get framework =>
+      $composableBuilder(column: $table.framework, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get added =>
+      $composableBuilder(column: $table.added, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerRoleProfilesTableOrderingComposer extends Composer<_$AppDatabase, $CareerRoleProfilesTable> {
+  $$CareerRoleProfilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get jobId =>
+      $composableBuilder(column: $table.jobId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get framework =>
+      $composableBuilder(column: $table.framework, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get added =>
+      $composableBuilder(column: $table.added, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerRoleProfilesTableAnnotationComposer extends Composer<_$AppDatabase, $CareerRoleProfilesTable> {
+  $$CareerRoleProfilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get title => $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => column);
+
+  GeneratedColumn<String> get jobId => $composableBuilder(column: $table.jobId, builder: (column) => column);
+
+  GeneratedColumn<String> get framework =>
+      $composableBuilder(column: $table.framework, builder: (column) => column);
+
+  GeneratedColumn<String> get criteria =>
+      $composableBuilder(column: $table.criteria, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get added => $composableBuilder(column: $table.added, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerRoleProfilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerRoleProfilesTable,
+          RoleProfileRow,
+          $$CareerRoleProfilesTableFilterComposer,
+          $$CareerRoleProfilesTableOrderingComposer,
+          $$CareerRoleProfilesTableAnnotationComposer,
+          $$CareerRoleProfilesTableCreateCompanionBuilder,
+          $$CareerRoleProfilesTableUpdateCompanionBuilder,
+          (RoleProfileRow, BaseReferences<_$AppDatabase, $CareerRoleProfilesTable, RoleProfileRow>),
+          RoleProfileRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerRoleProfilesTableTableManager(_$AppDatabase db, $CareerRoleProfilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerRoleProfilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerRoleProfilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerRoleProfilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String?> jobId = const Value.absent(),
+                Value<String> framework = const Value.absent(),
+                Value<String> criteria = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> added = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerRoleProfilesCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                title: title,
+                employer: employer,
+                jobId: jobId,
+                framework: framework,
+                criteria: criteria,
+                source: source,
+                added: added,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String title,
+                Value<String> employer = const Value.absent(),
+                Value<String?> jobId = const Value.absent(),
+                Value<String> framework = const Value.absent(),
+                Value<String> criteria = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                required String added,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerRoleProfilesCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                title: title,
+                employer: employer,
+                jobId: jobId,
+                framework: framework,
+                criteria: criteria,
+                source: source,
+                added: added,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerRoleProfilesTable, RoleProfileRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerRoleProfilesTable, RoleProfileRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerRoleProfilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerRoleProfilesTable,
+      RoleProfileRow,
+      $$CareerRoleProfilesTableFilterComposer,
+      $$CareerRoleProfilesTableOrderingComposer,
+      $$CareerRoleProfilesTableAnnotationComposer,
+      $$CareerRoleProfilesTableCreateCompanionBuilder,
+      $$CareerRoleProfilesTableUpdateCompanionBuilder,
+      (RoleProfileRow, BaseReferences<_$AppDatabase, $CareerRoleProfilesTable, RoleProfileRow>),
+      RoleProfileRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerProcessesTableCreateCompanionBuilder = CareerProcessesCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String name,
+  Value<String> template,
+  Value<String?> profileId,
+  required String process,
+  Value<String> progress,
+  required String started,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerProcessesTableUpdateCompanionBuilder = CareerProcessesCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> name,
+  Value<String> template,
+  Value<String?> profileId,
+  Value<String> process,
+  Value<String> progress,
+  Value<String> started,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerProcessesTableFilterComposer extends Composer<_$AppDatabase, $CareerProcessesTable> {
+  $$CareerProcessesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get template =>
+      $composableBuilder(column: $table.template, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get process =>
+      $composableBuilder(column: $table.process, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get progress =>
+      $composableBuilder(column: $table.progress, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerProcessesTableOrderingComposer extends Composer<_$AppDatabase, $CareerProcessesTable> {
+  $$CareerProcessesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get template =>
+      $composableBuilder(column: $table.template, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get process =>
+      $composableBuilder(column: $table.process, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get progress =>
+      $composableBuilder(column: $table.progress, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerProcessesTableAnnotationComposer extends Composer<_$AppDatabase, $CareerProcessesTable> {
+  $$CareerProcessesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get name => $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get template =>
+      $composableBuilder(column: $table.template, builder: (column) => column);
+
+  GeneratedColumn<String> get profileId =>
+      $composableBuilder(column: $table.profileId, builder: (column) => column);
+
+  GeneratedColumn<String> get process =>
+      $composableBuilder(column: $table.process, builder: (column) => column);
+
+  GeneratedColumn<String> get progress =>
+      $composableBuilder(column: $table.progress, builder: (column) => column);
+
+  GeneratedColumn<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerProcessesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerProcessesTable,
+          ProcessRow,
+          $$CareerProcessesTableFilterComposer,
+          $$CareerProcessesTableOrderingComposer,
+          $$CareerProcessesTableAnnotationComposer,
+          $$CareerProcessesTableCreateCompanionBuilder,
+          $$CareerProcessesTableUpdateCompanionBuilder,
+          (ProcessRow, BaseReferences<_$AppDatabase, $CareerProcessesTable, ProcessRow>),
+          ProcessRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerProcessesTableTableManager(_$AppDatabase db, $CareerProcessesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerProcessesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerProcessesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CareerProcessesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> template = const Value.absent(),
+                Value<String?> profileId = const Value.absent(),
+                Value<String> process = const Value.absent(),
+                Value<String> progress = const Value.absent(),
+                Value<String> started = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerProcessesCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                name: name,
+                template: template,
+                profileId: profileId,
+                process: process,
+                progress: progress,
+                started: started,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String name,
+                Value<String> template = const Value.absent(),
+                Value<String?> profileId = const Value.absent(),
+                required String process,
+                Value<String> progress = const Value.absent(),
+                required String started,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerProcessesCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                name: name,
+                template: template,
+                profileId: profileId,
+                process: process,
+                progress: progress,
+                started: started,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerProcessesTable, ProcessRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerProcessesTable, ProcessRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerProcessesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerProcessesTable,
+      ProcessRow,
+      $$CareerProcessesTableFilterComposer,
+      $$CareerProcessesTableOrderingComposer,
+      $$CareerProcessesTableAnnotationComposer,
+      $$CareerProcessesTableCreateCompanionBuilder,
+      $$CareerProcessesTableUpdateCompanionBuilder,
+      (ProcessRow, BaseReferences<_$AppDatabase, $CareerProcessesTable, ProcessRow>),
+      ProcessRow,
+      PrefetchHooks Function()
+    >;
 typedef $$BridgeStudyPlansTableCreateCompanionBuilder = BridgeStudyPlansCompanion Function({
   required String id,
   Value<String> hlc,
@@ -18530,6 +28015,2425 @@ typedef $$BridgeStudyProgressTableProcessedTableManager =
       $$BridgeStudyProgressTableUpdateCompanionBuilder,
       (StudyProgressRow, BaseReferences<_$AppDatabase, $BridgeStudyProgressTable, StudyProgressRow>),
       StudyProgressRow,
+      PrefetchHooks Function()
+    >;
+typedef $$BridgeWorkLogTableCreateCompanionBuilder = BridgeWorkLogCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String source,
+  required String log,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$BridgeWorkLogTableUpdateCompanionBuilder = BridgeWorkLogCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> source,
+  Value<String> log,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$BridgeWorkLogTableFilterComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get log =>
+      $composableBuilder(column: $table.log, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$BridgeWorkLogTableOrderingComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get log =>
+      $composableBuilder(column: $table.log, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BridgeWorkLogTableAnnotationComposer extends Composer<_$AppDatabase, $BridgeWorkLogTable> {
+  $$BridgeWorkLogTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get log => $composableBuilder(column: $table.log, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$BridgeWorkLogTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BridgeWorkLogTable,
+          WorkLogRow,
+          $$BridgeWorkLogTableFilterComposer,
+          $$BridgeWorkLogTableOrderingComposer,
+          $$BridgeWorkLogTableAnnotationComposer,
+          $$BridgeWorkLogTableCreateCompanionBuilder,
+          $$BridgeWorkLogTableUpdateCompanionBuilder,
+          (WorkLogRow, BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>),
+          WorkLogRow,
+          PrefetchHooks Function()
+        > {
+  $$BridgeWorkLogTableTableManager(_$AppDatabase db, $BridgeWorkLogTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$BridgeWorkLogTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$BridgeWorkLogTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$BridgeWorkLogTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> log = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BridgeWorkLogCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                source: source,
+                log: log,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String source,
+                required String log,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => BridgeWorkLogCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                source: source,
+                log: log,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BridgeWorkLogTable, WorkLogRow>(table),
+                  BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BridgeWorkLogTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BridgeWorkLogTable,
+      WorkLogRow,
+      $$BridgeWorkLogTableFilterComposer,
+      $$BridgeWorkLogTableOrderingComposer,
+      $$BridgeWorkLogTableAnnotationComposer,
+      $$BridgeWorkLogTableCreateCompanionBuilder,
+      $$BridgeWorkLogTableUpdateCompanionBuilder,
+      (WorkLogRow, BaseReferences<_$AppDatabase, $BridgeWorkLogTable, WorkLogRow>),
+      WorkLogRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerFileDocsTableCreateCompanionBuilder = CareerFileDocsCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String path,
+  required String kind,
+  required String sha256,
+  Value<String> content,
+  required String updated,
+  Value<String> device,
+  Value<int> rowid,
+});
+typedef $$CareerFileDocsTableUpdateCompanionBuilder = CareerFileDocsCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> path,
+  Value<String> kind,
+  Value<String> sha256,
+  Value<String> content,
+  Value<String> updated,
+  Value<String> device,
+  Value<int> rowid,
+});
+
+class $$CareerFileDocsTableFilterComposer extends Composer<_$AppDatabase, $CareerFileDocsTable> {
+  $$CareerFileDocsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get device =>
+      $composableBuilder(column: $table.device, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerFileDocsTableOrderingComposer extends Composer<_$AppDatabase, $CareerFileDocsTable> {
+  $$CareerFileDocsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get device =>
+      $composableBuilder(column: $table.device, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerFileDocsTableAnnotationComposer extends Composer<_$AppDatabase, $CareerFileDocsTable> {
+  $$CareerFileDocsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get path => $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get kind => $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+
+  GeneratedColumn<String> get device =>
+      $composableBuilder(column: $table.device, builder: (column) => column);
+}
+
+class $$CareerFileDocsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerFileDocsTable,
+          CareerFileDoc,
+          $$CareerFileDocsTableFilterComposer,
+          $$CareerFileDocsTableOrderingComposer,
+          $$CareerFileDocsTableAnnotationComposer,
+          $$CareerFileDocsTableCreateCompanionBuilder,
+          $$CareerFileDocsTableUpdateCompanionBuilder,
+          (CareerFileDoc, BaseReferences<_$AppDatabase, $CareerFileDocsTable, CareerFileDoc>),
+          CareerFileDoc,
+          PrefetchHooks Function()
+        > {
+  $$CareerFileDocsTableTableManager(_$AppDatabase db, $CareerFileDocsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerFileDocsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerFileDocsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CareerFileDocsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> path = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<String> device = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerFileDocsCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                path: path,
+                kind: kind,
+                sha256: sha256,
+                content: content,
+                updated: updated,
+                device: device,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String path,
+                required String kind,
+                required String sha256,
+                Value<String> content = const Value.absent(),
+                required String updated,
+                Value<String> device = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerFileDocsCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                path: path,
+                kind: kind,
+                sha256: sha256,
+                content: content,
+                updated: updated,
+                device: device,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerFileDocsTable, CareerFileDoc>(table),
+                  BaseReferences<_$AppDatabase, $CareerFileDocsTable, CareerFileDoc>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerFileDocsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerFileDocsTable,
+      CareerFileDoc,
+      $$CareerFileDocsTableFilterComposer,
+      $$CareerFileDocsTableOrderingComposer,
+      $$CareerFileDocsTableAnnotationComposer,
+      $$CareerFileDocsTableCreateCompanionBuilder,
+      $$CareerFileDocsTableUpdateCompanionBuilder,
+      (CareerFileDoc, BaseReferences<_$AppDatabase, $CareerFileDocsTable, CareerFileDoc>),
+      CareerFileDoc,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerSavedSearchesTableCreateCompanionBuilder = CareerSavedSearchesCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String name,
+  required String role,
+  Value<String> titles,
+  Value<bool> exactOnly,
+  Value<String> skills,
+  Value<String> notWords,
+  Value<String> notEmployers,
+  Value<String> places,
+  Value<String> origin,
+  required String created,
+  required String updated,
+  Value<String?> lastLooked,
+  Value<String> seen,
+  Value<bool> newEntrant,
+  Value<int> rowid,
+});
+typedef $$CareerSavedSearchesTableUpdateCompanionBuilder = CareerSavedSearchesCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> name,
+  Value<String> role,
+  Value<String> titles,
+  Value<bool> exactOnly,
+  Value<String> skills,
+  Value<String> notWords,
+  Value<String> notEmployers,
+  Value<String> places,
+  Value<String> origin,
+  Value<String> created,
+  Value<String> updated,
+  Value<String?> lastLooked,
+  Value<String> seen,
+  Value<bool> newEntrant,
+  Value<int> rowid,
+});
+
+class $$CareerSavedSearchesTableFilterComposer extends Composer<_$AppDatabase, $CareerSavedSearchesTable> {
+  $$CareerSavedSearchesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get titles =>
+      $composableBuilder(column: $table.titles, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get exactOnly =>
+      $composableBuilder(column: $table.exactOnly, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get skills =>
+      $composableBuilder(column: $table.skills, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notWords =>
+      $composableBuilder(column: $table.notWords, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notEmployers =>
+      $composableBuilder(column: $table.notEmployers, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get places =>
+      $composableBuilder(column: $table.places, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get origin =>
+      $composableBuilder(column: $table.origin, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastLooked =>
+      $composableBuilder(column: $table.lastLooked, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get seen =>
+      $composableBuilder(column: $table.seen, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get newEntrant =>
+      $composableBuilder(column: $table.newEntrant, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerSavedSearchesTableOrderingComposer extends Composer<_$AppDatabase, $CareerSavedSearchesTable> {
+  $$CareerSavedSearchesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get titles =>
+      $composableBuilder(column: $table.titles, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get exactOnly =>
+      $composableBuilder(column: $table.exactOnly, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get skills =>
+      $composableBuilder(column: $table.skills, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notWords =>
+      $composableBuilder(column: $table.notWords, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notEmployers =>
+      $composableBuilder(column: $table.notEmployers, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get places =>
+      $composableBuilder(column: $table.places, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get origin =>
+      $composableBuilder(column: $table.origin, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastLooked =>
+      $composableBuilder(column: $table.lastLooked, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get seen =>
+      $composableBuilder(column: $table.seen, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get newEntrant =>
+      $composableBuilder(column: $table.newEntrant, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerSavedSearchesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CareerSavedSearchesTable> {
+  $$CareerSavedSearchesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get name => $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get role => $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get titles =>
+      $composableBuilder(column: $table.titles, builder: (column) => column);
+
+  GeneratedColumn<bool> get exactOnly =>
+      $composableBuilder(column: $table.exactOnly, builder: (column) => column);
+
+  GeneratedColumn<String> get skills =>
+      $composableBuilder(column: $table.skills, builder: (column) => column);
+
+  GeneratedColumn<String> get notWords =>
+      $composableBuilder(column: $table.notWords, builder: (column) => column);
+
+  GeneratedColumn<String> get notEmployers =>
+      $composableBuilder(column: $table.notEmployers, builder: (column) => column);
+
+  GeneratedColumn<String> get places =>
+      $composableBuilder(column: $table.places, builder: (column) => column);
+
+  GeneratedColumn<String> get origin =>
+      $composableBuilder(column: $table.origin, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+
+  GeneratedColumn<String> get lastLooked =>
+      $composableBuilder(column: $table.lastLooked, builder: (column) => column);
+
+  GeneratedColumn<String> get seen => $composableBuilder(column: $table.seen, builder: (column) => column);
+
+  GeneratedColumn<bool> get newEntrant =>
+      $composableBuilder(column: $table.newEntrant, builder: (column) => column);
+}
+
+class $$CareerSavedSearchesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerSavedSearchesTable,
+          SavedSearchRow,
+          $$CareerSavedSearchesTableFilterComposer,
+          $$CareerSavedSearchesTableOrderingComposer,
+          $$CareerSavedSearchesTableAnnotationComposer,
+          $$CareerSavedSearchesTableCreateCompanionBuilder,
+          $$CareerSavedSearchesTableUpdateCompanionBuilder,
+          (SavedSearchRow, BaseReferences<_$AppDatabase, $CareerSavedSearchesTable, SavedSearchRow>),
+          SavedSearchRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerSavedSearchesTableTableManager(_$AppDatabase db, $CareerSavedSearchesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerSavedSearchesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerSavedSearchesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerSavedSearchesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> titles = const Value.absent(),
+                Value<bool> exactOnly = const Value.absent(),
+                Value<String> skills = const Value.absent(),
+                Value<String> notWords = const Value.absent(),
+                Value<String> notEmployers = const Value.absent(),
+                Value<String> places = const Value.absent(),
+                Value<String> origin = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<String?> lastLooked = const Value.absent(),
+                Value<String> seen = const Value.absent(),
+                Value<bool> newEntrant = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSavedSearchesCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                name: name,
+                role: role,
+                titles: titles,
+                exactOnly: exactOnly,
+                skills: skills,
+                notWords: notWords,
+                notEmployers: notEmployers,
+                places: places,
+                origin: origin,
+                created: created,
+                updated: updated,
+                lastLooked: lastLooked,
+                seen: seen,
+                newEntrant: newEntrant,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String name,
+                required String role,
+                Value<String> titles = const Value.absent(),
+                Value<bool> exactOnly = const Value.absent(),
+                Value<String> skills = const Value.absent(),
+                Value<String> notWords = const Value.absent(),
+                Value<String> notEmployers = const Value.absent(),
+                Value<String> places = const Value.absent(),
+                Value<String> origin = const Value.absent(),
+                required String created,
+                required String updated,
+                Value<String?> lastLooked = const Value.absent(),
+                Value<String> seen = const Value.absent(),
+                Value<bool> newEntrant = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSavedSearchesCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                name: name,
+                role: role,
+                titles: titles,
+                exactOnly: exactOnly,
+                skills: skills,
+                notWords: notWords,
+                notEmployers: notEmployers,
+                places: places,
+                origin: origin,
+                created: created,
+                updated: updated,
+                lastLooked: lastLooked,
+                seen: seen,
+                newEntrant: newEntrant,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerSavedSearchesTable, SavedSearchRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerSavedSearchesTable, SavedSearchRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerSavedSearchesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerSavedSearchesTable,
+      SavedSearchRow,
+      $$CareerSavedSearchesTableFilterComposer,
+      $$CareerSavedSearchesTableOrderingComposer,
+      $$CareerSavedSearchesTableAnnotationComposer,
+      $$CareerSavedSearchesTableCreateCompanionBuilder,
+      $$CareerSavedSearchesTableUpdateCompanionBuilder,
+      (SavedSearchRow, BaseReferences<_$AppDatabase, $CareerSavedSearchesTable, SavedSearchRow>),
+      SavedSearchRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerRoleInsightsTableCreateCompanionBuilder = CareerRoleInsightsCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String role,
+  required String content,
+  required String created,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerRoleInsightsTableUpdateCompanionBuilder = CareerRoleInsightsCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> role,
+  Value<String> content,
+  Value<String> created,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerRoleInsightsTableFilterComposer extends Composer<_$AppDatabase, $CareerRoleInsightsTable> {
+  $$CareerRoleInsightsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerRoleInsightsTableOrderingComposer extends Composer<_$AppDatabase, $CareerRoleInsightsTable> {
+  $$CareerRoleInsightsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerRoleInsightsTableAnnotationComposer extends Composer<_$AppDatabase, $CareerRoleInsightsTable> {
+  $$CareerRoleInsightsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get role => $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerRoleInsightsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerRoleInsightsTable,
+          RoleInsightRow,
+          $$CareerRoleInsightsTableFilterComposer,
+          $$CareerRoleInsightsTableOrderingComposer,
+          $$CareerRoleInsightsTableAnnotationComposer,
+          $$CareerRoleInsightsTableCreateCompanionBuilder,
+          $$CareerRoleInsightsTableUpdateCompanionBuilder,
+          (RoleInsightRow, BaseReferences<_$AppDatabase, $CareerRoleInsightsTable, RoleInsightRow>),
+          RoleInsightRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerRoleInsightsTableTableManager(_$AppDatabase db, $CareerRoleInsightsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerRoleInsightsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerRoleInsightsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerRoleInsightsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerRoleInsightsCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                role: role,
+                content: content,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String role,
+                required String content,
+                required String created,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerRoleInsightsCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                role: role,
+                content: content,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerRoleInsightsTable, RoleInsightRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerRoleInsightsTable, RoleInsightRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerRoleInsightsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerRoleInsightsTable,
+      RoleInsightRow,
+      $$CareerRoleInsightsTableFilterComposer,
+      $$CareerRoleInsightsTableOrderingComposer,
+      $$CareerRoleInsightsTableAnnotationComposer,
+      $$CareerRoleInsightsTableCreateCompanionBuilder,
+      $$CareerRoleInsightsTableUpdateCompanionBuilder,
+      (RoleInsightRow, BaseReferences<_$AppDatabase, $CareerRoleInsightsTable, RoleInsightRow>),
+      RoleInsightRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CqcLocationsTableCreateCompanionBuilder = CqcLocationsCompanion Function({
+  required String locationId,
+  required String providerId,
+  required String providerName,
+  required String locationName,
+  Value<String> town,
+  Value<String> postcode,
+  Value<String> localAuthority,
+  Value<String> providerLocalAuthority,
+  Value<String> activities,
+  Value<String> rating,
+  Value<bool> dormant,
+  Value<bool> careHome,
+  Value<String> companiesHouse,
+  Value<String> website,
+  Value<String> phone,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  required String providerKey,
+  required String locationKey,
+  Value<int> rowid,
+});
+typedef $$CqcLocationsTableUpdateCompanionBuilder = CqcLocationsCompanion Function({
+  Value<String> locationId,
+  Value<String> providerId,
+  Value<String> providerName,
+  Value<String> locationName,
+  Value<String> town,
+  Value<String> postcode,
+  Value<String> localAuthority,
+  Value<String> providerLocalAuthority,
+  Value<String> activities,
+  Value<String> rating,
+  Value<bool> dormant,
+  Value<bool> careHome,
+  Value<String> companiesHouse,
+  Value<String> website,
+  Value<String> phone,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  Value<String> providerKey,
+  Value<String> locationKey,
+  Value<int> rowid,
+});
+
+class $$CqcLocationsTableFilterComposer extends Composer<_$AppDatabase, $CqcLocationsTable> {
+  $$CqcLocationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get locationId =>
+      $composableBuilder(column: $table.locationId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get providerId =>
+      $composableBuilder(column: $table.providerId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get providerName =>
+      $composableBuilder(column: $table.providerName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get locationName =>
+      $composableBuilder(column: $table.locationName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get town =>
+      $composableBuilder(column: $table.town, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get localAuthority =>
+      $composableBuilder(column: $table.localAuthority, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get providerLocalAuthority =>
+      $composableBuilder(column: $table.providerLocalAuthority, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get activities =>
+      $composableBuilder(column: $table.activities, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get rating =>
+      $composableBuilder(column: $table.rating, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get dormant =>
+      $composableBuilder(column: $table.dormant, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get careHome =>
+      $composableBuilder(column: $table.careHome, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get companiesHouse =>
+      $composableBuilder(column: $table.companiesHouse, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get website =>
+      $composableBuilder(column: $table.website, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get providerKey =>
+      $composableBuilder(column: $table.providerKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get locationKey =>
+      $composableBuilder(column: $table.locationKey, builder: (column) => ColumnFilters(column));
+}
+
+class $$CqcLocationsTableOrderingComposer extends Composer<_$AppDatabase, $CqcLocationsTable> {
+  $$CqcLocationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get locationId =>
+      $composableBuilder(column: $table.locationId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get providerId =>
+      $composableBuilder(column: $table.providerId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get providerName =>
+      $composableBuilder(column: $table.providerName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get locationName =>
+      $composableBuilder(column: $table.locationName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get town =>
+      $composableBuilder(column: $table.town, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get localAuthority =>
+      $composableBuilder(column: $table.localAuthority, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get providerLocalAuthority =>
+      $composableBuilder(column: $table.providerLocalAuthority, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get activities =>
+      $composableBuilder(column: $table.activities, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get rating =>
+      $composableBuilder(column: $table.rating, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get dormant =>
+      $composableBuilder(column: $table.dormant, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get careHome =>
+      $composableBuilder(column: $table.careHome, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get companiesHouse =>
+      $composableBuilder(column: $table.companiesHouse, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get website =>
+      $composableBuilder(column: $table.website, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get providerKey =>
+      $composableBuilder(column: $table.providerKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get locationKey =>
+      $composableBuilder(column: $table.locationKey, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CqcLocationsTableAnnotationComposer extends Composer<_$AppDatabase, $CqcLocationsTable> {
+  $$CqcLocationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get locationId =>
+      $composableBuilder(column: $table.locationId, builder: (column) => column);
+
+  GeneratedColumn<String> get providerId =>
+      $composableBuilder(column: $table.providerId, builder: (column) => column);
+
+  GeneratedColumn<String> get providerName =>
+      $composableBuilder(column: $table.providerName, builder: (column) => column);
+
+  GeneratedColumn<String> get locationName =>
+      $composableBuilder(column: $table.locationName, builder: (column) => column);
+
+  GeneratedColumn<String> get town => $composableBuilder(column: $table.town, builder: (column) => column);
+
+  GeneratedColumn<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => column);
+
+  GeneratedColumn<String> get localAuthority =>
+      $composableBuilder(column: $table.localAuthority, builder: (column) => column);
+
+  GeneratedColumn<String> get providerLocalAuthority =>
+      $composableBuilder(column: $table.providerLocalAuthority, builder: (column) => column);
+
+  GeneratedColumn<String> get activities =>
+      $composableBuilder(column: $table.activities, builder: (column) => column);
+
+  GeneratedColumn<String> get rating =>
+      $composableBuilder(column: $table.rating, builder: (column) => column);
+
+  GeneratedColumn<bool> get dormant =>
+      $composableBuilder(column: $table.dormant, builder: (column) => column);
+
+  GeneratedColumn<bool> get careHome =>
+      $composableBuilder(column: $table.careHome, builder: (column) => column);
+
+  GeneratedColumn<String> get companiesHouse =>
+      $composableBuilder(column: $table.companiesHouse, builder: (column) => column);
+
+  GeneratedColumn<String> get website =>
+      $composableBuilder(column: $table.website, builder: (column) => column);
+
+  GeneratedColumn<String> get phone => $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => column);
+
+  GeneratedColumn<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => column);
+
+  GeneratedColumn<String> get providerKey =>
+      $composableBuilder(column: $table.providerKey, builder: (column) => column);
+
+  GeneratedColumn<String> get locationKey =>
+      $composableBuilder(column: $table.locationKey, builder: (column) => column);
+}
+
+class $$CqcLocationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CqcLocationsTable,
+          CqcLocation,
+          $$CqcLocationsTableFilterComposer,
+          $$CqcLocationsTableOrderingComposer,
+          $$CqcLocationsTableAnnotationComposer,
+          $$CqcLocationsTableCreateCompanionBuilder,
+          $$CqcLocationsTableUpdateCompanionBuilder,
+          (CqcLocation, BaseReferences<_$AppDatabase, $CqcLocationsTable, CqcLocation>),
+          CqcLocation,
+          PrefetchHooks Function()
+        > {
+  $$CqcLocationsTableTableManager(_$AppDatabase db, $CqcLocationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CqcLocationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CqcLocationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CqcLocationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> locationId = const Value.absent(),
+                Value<String> providerId = const Value.absent(),
+                Value<String> providerName = const Value.absent(),
+                Value<String> locationName = const Value.absent(),
+                Value<String> town = const Value.absent(),
+                Value<String> postcode = const Value.absent(),
+                Value<String> localAuthority = const Value.absent(),
+                Value<String> providerLocalAuthority = const Value.absent(),
+                Value<String> activities = const Value.absent(),
+                Value<String> rating = const Value.absent(),
+                Value<bool> dormant = const Value.absent(),
+                Value<bool> careHome = const Value.absent(),
+                Value<String> companiesHouse = const Value.absent(),
+                Value<String> website = const Value.absent(),
+                Value<String> phone = const Value.absent(),
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                Value<String> providerKey = const Value.absent(),
+                Value<String> locationKey = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CqcLocationsCompanion(
+                locationId: locationId,
+                providerId: providerId,
+                providerName: providerName,
+                locationName: locationName,
+                town: town,
+                postcode: postcode,
+                localAuthority: localAuthority,
+                providerLocalAuthority: providerLocalAuthority,
+                activities: activities,
+                rating: rating,
+                dormant: dormant,
+                careHome: careHome,
+                companiesHouse: companiesHouse,
+                website: website,
+                phone: phone,
+                latitude: latitude,
+                longitude: longitude,
+                providerKey: providerKey,
+                locationKey: locationKey,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String locationId,
+                required String providerId,
+                required String providerName,
+                required String locationName,
+                Value<String> town = const Value.absent(),
+                Value<String> postcode = const Value.absent(),
+                Value<String> localAuthority = const Value.absent(),
+                Value<String> providerLocalAuthority = const Value.absent(),
+                Value<String> activities = const Value.absent(),
+                Value<String> rating = const Value.absent(),
+                Value<bool> dormant = const Value.absent(),
+                Value<bool> careHome = const Value.absent(),
+                Value<String> companiesHouse = const Value.absent(),
+                Value<String> website = const Value.absent(),
+                Value<String> phone = const Value.absent(),
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                required String providerKey,
+                required String locationKey,
+                Value<int> rowid = const Value.absent(),
+              }) => CqcLocationsCompanion.insert(
+                locationId: locationId,
+                providerId: providerId,
+                providerName: providerName,
+                locationName: locationName,
+                town: town,
+                postcode: postcode,
+                localAuthority: localAuthority,
+                providerLocalAuthority: providerLocalAuthority,
+                activities: activities,
+                rating: rating,
+                dormant: dormant,
+                careHome: careHome,
+                companiesHouse: companiesHouse,
+                website: website,
+                phone: phone,
+                latitude: latitude,
+                longitude: longitude,
+                providerKey: providerKey,
+                locationKey: locationKey,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CqcLocationsTable, CqcLocation>(table),
+                  BaseReferences<_$AppDatabase, $CqcLocationsTable, CqcLocation>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CqcLocationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CqcLocationsTable,
+      CqcLocation,
+      $$CqcLocationsTableFilterComposer,
+      $$CqcLocationsTableOrderingComposer,
+      $$CqcLocationsTableAnnotationComposer,
+      $$CqcLocationsTableCreateCompanionBuilder,
+      $$CqcLocationsTableUpdateCompanionBuilder,
+      (CqcLocation, BaseReferences<_$AppDatabase, $CqcLocationsTable, CqcLocation>),
+      CqcLocation,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerSwitchPathsTableCreateCompanionBuilder = CareerSwitchPathsCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String employer,
+  Value<String> jobTitle,
+  Value<String> soc,
+  Value<String?> started,
+  Value<double?> weeklyHours,
+  Value<double?> hourlyRate,
+  Value<String> contract,
+  Value<String> checklist,
+  Value<String> notes,
+  required String created,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerSwitchPathsTableUpdateCompanionBuilder = CareerSwitchPathsCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> employer,
+  Value<String> jobTitle,
+  Value<String> soc,
+  Value<String?> started,
+  Value<double?> weeklyHours,
+  Value<double?> hourlyRate,
+  Value<String> contract,
+  Value<String> checklist,
+  Value<String> notes,
+  Value<String> created,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerSwitchPathsTableFilterComposer extends Composer<_$AppDatabase, $CareerSwitchPathsTable> {
+  $$CareerSwitchPathsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get jobTitle =>
+      $composableBuilder(column: $table.jobTitle, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get soc =>
+      $composableBuilder(column: $table.soc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get weeklyHours =>
+      $composableBuilder(column: $table.weeklyHours, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get hourlyRate =>
+      $composableBuilder(column: $table.hourlyRate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get contract =>
+      $composableBuilder(column: $table.contract, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get checklist =>
+      $composableBuilder(column: $table.checklist, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerSwitchPathsTableOrderingComposer extends Composer<_$AppDatabase, $CareerSwitchPathsTable> {
+  $$CareerSwitchPathsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get jobTitle =>
+      $composableBuilder(column: $table.jobTitle, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get soc =>
+      $composableBuilder(column: $table.soc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get weeklyHours =>
+      $composableBuilder(column: $table.weeklyHours, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get hourlyRate =>
+      $composableBuilder(column: $table.hourlyRate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get contract =>
+      $composableBuilder(column: $table.contract, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get checklist =>
+      $composableBuilder(column: $table.checklist, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerSwitchPathsTableAnnotationComposer extends Composer<_$AppDatabase, $CareerSwitchPathsTable> {
+  $$CareerSwitchPathsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => column);
+
+  GeneratedColumn<String> get jobTitle =>
+      $composableBuilder(column: $table.jobTitle, builder: (column) => column);
+
+  GeneratedColumn<String> get soc => $composableBuilder(column: $table.soc, builder: (column) => column);
+
+  GeneratedColumn<String> get started =>
+      $composableBuilder(column: $table.started, builder: (column) => column);
+
+  GeneratedColumn<double> get weeklyHours =>
+      $composableBuilder(column: $table.weeklyHours, builder: (column) => column);
+
+  GeneratedColumn<double> get hourlyRate =>
+      $composableBuilder(column: $table.hourlyRate, builder: (column) => column);
+
+  GeneratedColumn<String> get contract =>
+      $composableBuilder(column: $table.contract, builder: (column) => column);
+
+  GeneratedColumn<String> get checklist =>
+      $composableBuilder(column: $table.checklist, builder: (column) => column);
+
+  GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerSwitchPathsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerSwitchPathsTable,
+          SwitchPathRow,
+          $$CareerSwitchPathsTableFilterComposer,
+          $$CareerSwitchPathsTableOrderingComposer,
+          $$CareerSwitchPathsTableAnnotationComposer,
+          $$CareerSwitchPathsTableCreateCompanionBuilder,
+          $$CareerSwitchPathsTableUpdateCompanionBuilder,
+          (SwitchPathRow, BaseReferences<_$AppDatabase, $CareerSwitchPathsTable, SwitchPathRow>),
+          SwitchPathRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerSwitchPathsTableTableManager(_$AppDatabase db, $CareerSwitchPathsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerSwitchPathsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerSwitchPathsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerSwitchPathsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> jobTitle = const Value.absent(),
+                Value<String> soc = const Value.absent(),
+                Value<String?> started = const Value.absent(),
+                Value<double?> weeklyHours = const Value.absent(),
+                Value<double?> hourlyRate = const Value.absent(),
+                Value<String> contract = const Value.absent(),
+                Value<String> checklist = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSwitchPathsCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                employer: employer,
+                jobTitle: jobTitle,
+                soc: soc,
+                started: started,
+                weeklyHours: weeklyHours,
+                hourlyRate: hourlyRate,
+                contract: contract,
+                checklist: checklist,
+                notes: notes,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String employer,
+                Value<String> jobTitle = const Value.absent(),
+                Value<String> soc = const Value.absent(),
+                Value<String?> started = const Value.absent(),
+                Value<double?> weeklyHours = const Value.absent(),
+                Value<double?> hourlyRate = const Value.absent(),
+                Value<String> contract = const Value.absent(),
+                Value<String> checklist = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                required String created,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSwitchPathsCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                employer: employer,
+                jobTitle: jobTitle,
+                soc: soc,
+                started: started,
+                weeklyHours: weeklyHours,
+                hourlyRate: hourlyRate,
+                contract: contract,
+                checklist: checklist,
+                notes: notes,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerSwitchPathsTable, SwitchPathRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerSwitchPathsTable, SwitchPathRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerSwitchPathsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerSwitchPathsTable,
+      SwitchPathRow,
+      $$CareerSwitchPathsTableFilterComposer,
+      $$CareerSwitchPathsTableOrderingComposer,
+      $$CareerSwitchPathsTableAnnotationComposer,
+      $$CareerSwitchPathsTableCreateCompanionBuilder,
+      $$CareerSwitchPathsTableUpdateCompanionBuilder,
+      (SwitchPathRow, BaseReferences<_$AppDatabase, $CareerSwitchPathsTable, SwitchPathRow>),
+      SwitchPathRow,
+      PrefetchHooks Function()
+    >;
+typedef $$PostcodePointsTableCreateCompanionBuilder = PostcodePointsCompanion Function({
+  required String postcode,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  Value<String> district,
+  Value<String?> districtCode,
+  Value<String?> censusArea,
+  required String fetched,
+  Value<int> rowid,
+});
+typedef $$PostcodePointsTableUpdateCompanionBuilder = PostcodePointsCompanion Function({
+  Value<String> postcode,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  Value<String> district,
+  Value<String?> districtCode,
+  Value<String?> censusArea,
+  Value<String> fetched,
+  Value<int> rowid,
+});
+
+class $$PostcodePointsTableFilterComposer extends Composer<_$AppDatabase, $PostcodePointsTable> {
+  $$PostcodePointsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get district =>
+      $composableBuilder(column: $table.district, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get districtCode =>
+      $composableBuilder(column: $table.districtCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get censusArea =>
+      $composableBuilder(column: $table.censusArea, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fetched =>
+      $composableBuilder(column: $table.fetched, builder: (column) => ColumnFilters(column));
+}
+
+class $$PostcodePointsTableOrderingComposer extends Composer<_$AppDatabase, $PostcodePointsTable> {
+  $$PostcodePointsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get district =>
+      $composableBuilder(column: $table.district, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get districtCode =>
+      $composableBuilder(column: $table.districtCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get censusArea =>
+      $composableBuilder(column: $table.censusArea, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fetched =>
+      $composableBuilder(column: $table.fetched, builder: (column) => ColumnOrderings(column));
+}
+
+class $$PostcodePointsTableAnnotationComposer extends Composer<_$AppDatabase, $PostcodePointsTable> {
+  $$PostcodePointsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get postcode =>
+      $composableBuilder(column: $table.postcode, builder: (column) => column);
+
+  GeneratedColumn<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => column);
+
+  GeneratedColumn<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => column);
+
+  GeneratedColumn<String> get district =>
+      $composableBuilder(column: $table.district, builder: (column) => column);
+
+  GeneratedColumn<String> get districtCode =>
+      $composableBuilder(column: $table.districtCode, builder: (column) => column);
+
+  GeneratedColumn<String> get censusArea =>
+      $composableBuilder(column: $table.censusArea, builder: (column) => column);
+
+  GeneratedColumn<String> get fetched =>
+      $composableBuilder(column: $table.fetched, builder: (column) => column);
+}
+
+class $$PostcodePointsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PostcodePointsTable,
+          PostcodePoint,
+          $$PostcodePointsTableFilterComposer,
+          $$PostcodePointsTableOrderingComposer,
+          $$PostcodePointsTableAnnotationComposer,
+          $$PostcodePointsTableCreateCompanionBuilder,
+          $$PostcodePointsTableUpdateCompanionBuilder,
+          (PostcodePoint, BaseReferences<_$AppDatabase, $PostcodePointsTable, PostcodePoint>),
+          PostcodePoint,
+          PrefetchHooks Function()
+        > {
+  $$PostcodePointsTableTableManager(_$AppDatabase db, $PostcodePointsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$PostcodePointsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$PostcodePointsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$PostcodePointsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> postcode = const Value.absent(),
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                Value<String> district = const Value.absent(),
+                Value<String?> districtCode = const Value.absent(),
+                Value<String?> censusArea = const Value.absent(),
+                Value<String> fetched = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PostcodePointsCompanion(
+                postcode: postcode,
+                latitude: latitude,
+                longitude: longitude,
+                district: district,
+                districtCode: districtCode,
+                censusArea: censusArea,
+                fetched: fetched,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String postcode,
+                Value<double?> latitude = const Value.absent(),
+                Value<double?> longitude = const Value.absent(),
+                Value<String> district = const Value.absent(),
+                Value<String?> districtCode = const Value.absent(),
+                Value<String?> censusArea = const Value.absent(),
+                required String fetched,
+                Value<int> rowid = const Value.absent(),
+              }) => PostcodePointsCompanion.insert(
+                postcode: postcode,
+                latitude: latitude,
+                longitude: longitude,
+                district: district,
+                districtCode: districtCode,
+                censusArea: censusArea,
+                fetched: fetched,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PostcodePointsTable, PostcodePoint>(table),
+                  BaseReferences<_$AppDatabase, $PostcodePointsTable, PostcodePoint>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PostcodePointsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PostcodePointsTable,
+      PostcodePoint,
+      $$PostcodePointsTableFilterComposer,
+      $$PostcodePointsTableOrderingComposer,
+      $$PostcodePointsTableAnnotationComposer,
+      $$PostcodePointsTableCreateCompanionBuilder,
+      $$PostcodePointsTableUpdateCompanionBuilder,
+      (PostcodePoint, BaseReferences<_$AppDatabase, $PostcodePointsTable, PostcodePoint>),
+      PostcodePoint,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerEmployerStancesTableCreateCompanionBuilder = CareerEmployerStancesCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  required String employer,
+  required String employerKey,
+  Value<String> stance,
+  required String day,
+  Value<String> source,
+  Value<String> note,
+  required String created,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerEmployerStancesTableUpdateCompanionBuilder = CareerEmployerStancesCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> employer,
+  Value<String> employerKey,
+  Value<String> stance,
+  Value<String> day,
+  Value<String> source,
+  Value<String> note,
+  Value<String> created,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerEmployerStancesTableFilterComposer
+    extends Composer<_$AppDatabase, $CareerEmployerStancesTable> {
+  $$CareerEmployerStancesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employerKey =>
+      $composableBuilder(column: $table.employerKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get stance =>
+      $composableBuilder(column: $table.stance, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerEmployerStancesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CareerEmployerStancesTable> {
+  $$CareerEmployerStancesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employerKey =>
+      $composableBuilder(column: $table.employerKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get stance =>
+      $composableBuilder(column: $table.stance, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerEmployerStancesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CareerEmployerStancesTable> {
+  $$CareerEmployerStancesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => column);
+
+  GeneratedColumn<String> get employerKey =>
+      $composableBuilder(column: $table.employerKey, builder: (column) => column);
+
+  GeneratedColumn<String> get stance =>
+      $composableBuilder(column: $table.stance, builder: (column) => column);
+
+  GeneratedColumn<String> get day => $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get note => $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerEmployerStancesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerEmployerStancesTable,
+          EmployerStanceRow,
+          $$CareerEmployerStancesTableFilterComposer,
+          $$CareerEmployerStancesTableOrderingComposer,
+          $$CareerEmployerStancesTableAnnotationComposer,
+          $$CareerEmployerStancesTableCreateCompanionBuilder,
+          $$CareerEmployerStancesTableUpdateCompanionBuilder,
+          (EmployerStanceRow, BaseReferences<_$AppDatabase, $CareerEmployerStancesTable, EmployerStanceRow>),
+          EmployerStanceRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerEmployerStancesTableTableManager(_$AppDatabase db, $CareerEmployerStancesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerEmployerStancesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerEmployerStancesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerEmployerStancesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> employerKey = const Value.absent(),
+                Value<String> stance = const Value.absent(),
+                Value<String> day = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerEmployerStancesCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                employer: employer,
+                employerKey: employerKey,
+                stance: stance,
+                day: day,
+                source: source,
+                note: note,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                required String employer,
+                required String employerKey,
+                Value<String> stance = const Value.absent(),
+                required String day,
+                Value<String> source = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                required String created,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerEmployerStancesCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                employer: employer,
+                employerKey: employerKey,
+                stance: stance,
+                day: day,
+                source: source,
+                note: note,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerEmployerStancesTable, EmployerStanceRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerEmployerStancesTable, EmployerStanceRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerEmployerStancesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerEmployerStancesTable,
+      EmployerStanceRow,
+      $$CareerEmployerStancesTableFilterComposer,
+      $$CareerEmployerStancesTableOrderingComposer,
+      $$CareerEmployerStancesTableAnnotationComposer,
+      $$CareerEmployerStancesTableCreateCompanionBuilder,
+      $$CareerEmployerStancesTableUpdateCompanionBuilder,
+      (EmployerStanceRow, BaseReferences<_$AppDatabase, $CareerEmployerStancesTable, EmployerStanceRow>),
+      EmployerStanceRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CareerSocialLeadsTableCreateCompanionBuilder = CareerSocialLeadsCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> platform,
+  Value<String> url,
+  Value<String> advertText,
+  Value<String> imageFile,
+  Value<String> textHash,
+  Value<String> employer,
+  Value<String> verdict,
+  Value<String> evidence,
+  Value<String> notes,
+  Value<String> status,
+  required String created,
+  required String updated,
+  Value<int> rowid,
+});
+typedef $$CareerSocialLeadsTableUpdateCompanionBuilder = CareerSocialLeadsCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> platform,
+  Value<String> url,
+  Value<String> advertText,
+  Value<String> imageFile,
+  Value<String> textHash,
+  Value<String> employer,
+  Value<String> verdict,
+  Value<String> evidence,
+  Value<String> notes,
+  Value<String> status,
+  Value<String> created,
+  Value<String> updated,
+  Value<int> rowid,
+});
+
+class $$CareerSocialLeadsTableFilterComposer extends Composer<_$AppDatabase, $CareerSocialLeadsTable> {
+  $$CareerSocialLeadsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get platform =>
+      $composableBuilder(column: $table.platform, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get url =>
+      $composableBuilder(column: $table.url, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get advertText =>
+      $composableBuilder(column: $table.advertText, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get imageFile =>
+      $composableBuilder(column: $table.imageFile, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get textHash =>
+      $composableBuilder(column: $table.textHash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get verdict =>
+      $composableBuilder(column: $table.verdict, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get evidence =>
+      $composableBuilder(column: $table.evidence, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerSocialLeadsTableOrderingComposer extends Composer<_$AppDatabase, $CareerSocialLeadsTable> {
+  $$CareerSocialLeadsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get platform =>
+      $composableBuilder(column: $table.platform, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get url =>
+      $composableBuilder(column: $table.url, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get advertText =>
+      $composableBuilder(column: $table.advertText, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get imageFile =>
+      $composableBuilder(column: $table.imageFile, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get textHash =>
+      $composableBuilder(column: $table.textHash, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get verdict =>
+      $composableBuilder(column: $table.verdict, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get evidence =>
+      $composableBuilder(column: $table.evidence, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerSocialLeadsTableAnnotationComposer extends Composer<_$AppDatabase, $CareerSocialLeadsTable> {
+  $$CareerSocialLeadsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get platform =>
+      $composableBuilder(column: $table.platform, builder: (column) => column);
+
+  GeneratedColumn<String> get url => $composableBuilder(column: $table.url, builder: (column) => column);
+
+  GeneratedColumn<String> get advertText =>
+      $composableBuilder(column: $table.advertText, builder: (column) => column);
+
+  GeneratedColumn<String> get imageFile =>
+      $composableBuilder(column: $table.imageFile, builder: (column) => column);
+
+  GeneratedColumn<String> get textHash =>
+      $composableBuilder(column: $table.textHash, builder: (column) => column);
+
+  GeneratedColumn<String> get employer =>
+      $composableBuilder(column: $table.employer, builder: (column) => column);
+
+  GeneratedColumn<String> get verdict =>
+      $composableBuilder(column: $table.verdict, builder: (column) => column);
+
+  GeneratedColumn<String> get evidence =>
+      $composableBuilder(column: $table.evidence, builder: (column) => column);
+
+  GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get updated =>
+      $composableBuilder(column: $table.updated, builder: (column) => column);
+}
+
+class $$CareerSocialLeadsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerSocialLeadsTable,
+          SocialLeadRow,
+          $$CareerSocialLeadsTableFilterComposer,
+          $$CareerSocialLeadsTableOrderingComposer,
+          $$CareerSocialLeadsTableAnnotationComposer,
+          $$CareerSocialLeadsTableCreateCompanionBuilder,
+          $$CareerSocialLeadsTableUpdateCompanionBuilder,
+          (SocialLeadRow, BaseReferences<_$AppDatabase, $CareerSocialLeadsTable, SocialLeadRow>),
+          SocialLeadRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerSocialLeadsTableTableManager(_$AppDatabase db, $CareerSocialLeadsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerSocialLeadsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerSocialLeadsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerSocialLeadsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> platform = const Value.absent(),
+                Value<String> url = const Value.absent(),
+                Value<String> advertText = const Value.absent(),
+                Value<String> imageFile = const Value.absent(),
+                Value<String> textHash = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> verdict = const Value.absent(),
+                Value<String> evidence = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> updated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSocialLeadsCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                platform: platform,
+                url: url,
+                advertText: advertText,
+                imageFile: imageFile,
+                textHash: textHash,
+                employer: employer,
+                verdict: verdict,
+                evidence: evidence,
+                notes: notes,
+                status: status,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> platform = const Value.absent(),
+                Value<String> url = const Value.absent(),
+                Value<String> advertText = const Value.absent(),
+                Value<String> imageFile = const Value.absent(),
+                Value<String> textHash = const Value.absent(),
+                Value<String> employer = const Value.absent(),
+                Value<String> verdict = const Value.absent(),
+                Value<String> evidence = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                required String created,
+                required String updated,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSocialLeadsCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                platform: platform,
+                url: url,
+                advertText: advertText,
+                imageFile: imageFile,
+                textHash: textHash,
+                employer: employer,
+                verdict: verdict,
+                evidence: evidence,
+                notes: notes,
+                status: status,
+                created: created,
+                updated: updated,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerSocialLeadsTable, SocialLeadRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerSocialLeadsTable, SocialLeadRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerSocialLeadsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerSocialLeadsTable,
+      SocialLeadRow,
+      $$CareerSocialLeadsTableFilterComposer,
+      $$CareerSocialLeadsTableOrderingComposer,
+      $$CareerSocialLeadsTableAnnotationComposer,
+      $$CareerSocialLeadsTableCreateCompanionBuilder,
+      $$CareerSocialLeadsTableUpdateCompanionBuilder,
+      (SocialLeadRow, BaseReferences<_$AppDatabase, $CareerSocialLeadsTable, SocialLeadRow>),
+      SocialLeadRow,
       PrefetchHooks Function()
     >;
 typedef $$PrefsTableCreateCompanionBuilder = PrefsCompanion Function({
@@ -19056,16 +30960,40 @@ class $AppDatabaseManager {
       $$CareerJournalTableTableManager(_db, _db.careerJournal);
   $$CareerStoriesTableTableManager get careerStories =>
       $$CareerStoriesTableTableManager(_db, _db.careerStories);
+  $$CareerStoryUsesTableTableManager get careerStoryUses =>
+      $$CareerStoryUsesTableTableManager(_db, _db.careerStoryUses);
   $$ContactHandlesTableTableManager get contactHandles =>
       $$ContactHandlesTableTableManager(_db, _db.contactHandles);
   $$ConversationsTableTableManager get conversations =>
       $$ConversationsTableTableManager(_db, _db.conversations);
   $$MessagesTableTableManager get messages => $$MessagesTableTableManager(_db, _db.messages);
   $$CareerPostsTableTableManager get careerPosts => $$CareerPostsTableTableManager(_db, _db.careerPosts);
+  $$CareerTracksTableTableManager get careerTracks => $$CareerTracksTableTableManager(_db, _db.careerTracks);
+  $$CareerRoleProfilesTableTableManager get careerRoleProfiles =>
+      $$CareerRoleProfilesTableTableManager(_db, _db.careerRoleProfiles);
+  $$CareerProcessesTableTableManager get careerProcesses =>
+      $$CareerProcessesTableTableManager(_db, _db.careerProcesses);
   $$BridgeStudyPlansTableTableManager get bridgeStudyPlans =>
       $$BridgeStudyPlansTableTableManager(_db, _db.bridgeStudyPlans);
   $$BridgeStudyProgressTableTableManager get bridgeStudyProgress =>
       $$BridgeStudyProgressTableTableManager(_db, _db.bridgeStudyProgress);
+  $$BridgeWorkLogTableTableManager get bridgeWorkLog =>
+      $$BridgeWorkLogTableTableManager(_db, _db.bridgeWorkLog);
+  $$CareerFileDocsTableTableManager get careerFileDocs =>
+      $$CareerFileDocsTableTableManager(_db, _db.careerFileDocs);
+  $$CareerSavedSearchesTableTableManager get careerSavedSearches =>
+      $$CareerSavedSearchesTableTableManager(_db, _db.careerSavedSearches);
+  $$CareerRoleInsightsTableTableManager get careerRoleInsights =>
+      $$CareerRoleInsightsTableTableManager(_db, _db.careerRoleInsights);
+  $$CqcLocationsTableTableManager get cqcLocations => $$CqcLocationsTableTableManager(_db, _db.cqcLocations);
+  $$CareerSwitchPathsTableTableManager get careerSwitchPaths =>
+      $$CareerSwitchPathsTableTableManager(_db, _db.careerSwitchPaths);
+  $$PostcodePointsTableTableManager get postcodePoints =>
+      $$PostcodePointsTableTableManager(_db, _db.postcodePoints);
+  $$CareerEmployerStancesTableTableManager get careerEmployerStances =>
+      $$CareerEmployerStancesTableTableManager(_db, _db.careerEmployerStances);
+  $$CareerSocialLeadsTableTableManager get careerSocialLeads =>
+      $$CareerSocialLeadsTableTableManager(_db, _db.careerSocialLeads);
   $$PrefsTableTableManager get prefs => $$PrefsTableTableManager(_db, _db.prefs);
   $$OutboxTableTableManager get outbox => $$OutboxTableTableManager(_db, _db.outbox);
   $$SyncCursorsTableTableManager get syncCursors => $$SyncCursorsTableTableManager(_db, _db.syncCursors);

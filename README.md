@@ -36,7 +36,8 @@ releases** (0.x). They work, but expect rough edges.
 ## ✨ What it does
 
 - 🏠 **A life dashboard** – the home screen shows a card per app with its key numbers and the next
-  thing to do. Tap a card to open the app; **All apps** brings you back.
+  thing to do. Tap **Manage apps** to hide apps you don't need, pin favourites, or reorder cards.
+  Tap a card to open the app; **All apps** brings you back.
 - 🧩 **Seven apps in one** – money, career, property, cars, learning, shopping and social media,
   each in its own look. More Brahma apps appear as cards that open their download page.
 - 🔒 **Locked on your device** – each app's data sits in an encrypted database. The key lives in
@@ -45,8 +46,9 @@ releases** (0.x). They work, but expect rough edges.
   your own server at home or on a free cloud plan. The server cannot read your data.
 - 🔑 **One account for everything** – one password and one recovery key unlock every Brahma app on
   every device. Add a device by scanning a code.
-- 🛡️ **Sentinel** – a security check-up on the home screen: updates, sync and device settings, and
-  warnings about known flaws.
+- 🛡️ **Sentinel** – a security posture check-up on the home screen and per-app badges: updates,
+  sync and device settings, app checks, and live warnings about active global threats (OS, browsers,
+  common apps, routers and VPNs).
 - 🔐 **App lock** (optional) – a PIN, your fingerprint or face, or Windows Hello before the app
   opens.
 - 💬 **Help when you are stuck** – **Ask AI** explains any screen using an AI service you pick, and
@@ -76,6 +78,7 @@ These run **on their own** for now. Their cards on the Brahma home screen open t
 | [Arogya](https://github.com/sudharamachandranrajeev/arogya-health-records-ehr) | Health records |
 | [Bhandara](https://github.com/sudharamachandranrajeev/bhandara-storage-monitor) | Storage: disk health and space |
 | [Ganana](https://github.com/sudharamachandranrajeev/ganana-ai-usage-tracker) | AI use: tokens, costs and limits |
+| [Kosha](https://github.com/sudharamachandranrajeev/kosha-sync-manager) | Encrypted files and cross-device sync |
 
 ## 📸 Screenshots
 

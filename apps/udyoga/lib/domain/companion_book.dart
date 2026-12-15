@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import 'book.dart';
 import 'companion.dart';
+import 'evidence.dart';
 import 'json.dart';
 
 /// The companion's records: documents read, profile questions, check-ins
@@ -22,6 +23,14 @@ extension CompanionBook on CareerBook {
             ..where((d) => d.deleted.not())
             ..orderBy([(d) => OrderingTerm.desc(d.found)]))
           .get();
+
+  /// The hashes of every document recorded, removed ones included: files
+  /// with these hashes need not be read again to be recorded.
+  Future<Set<String>> documentHashes() async {
+    final hash = db.careerDocuments.hash;
+    final rows = await (db.selectOnly(db.careerDocuments)..addColumns([hash])).map((r) => r.read(hash)).get();
+    return {for (final h in rows) ?h};
+  }
 
   /// Records files found in the candidate's folders; returns the ids of the
   /// ones Udyoga has not seen before.
@@ -231,9 +240,14 @@ extension CompanionBook on CareerBook {
       decodeList(s.competencies).whereType<String>().where(competencyNames.containsKey).toList();
 
   /// Stories per competency: confirmed, and drafts awaiting the candidate.
-  Future<Map<String, ({int confirmed, int drafts})>> storyCounts() async {
+  Future<Map<String, ({int confirmed, int drafts})>> storyCounts() async => tally(await stories());
+
+  /// Stories per competency. A draft from another app (Sachiva) does not
+  /// count until the candidate confirms it.
+  static Map<String, ({int confirmed, int drafts})> tally(Iterable<Story> stories) {
     final counts = <String, ({int confirmed, int drafts})>{};
-    for (final s in await stories()) {
+    for (final s in stories) {
+      if (!s.confirmed && s.source == 'sachiva') continue;
       for (final c in competenciesOf(s)) {
         final n = counts[c] ?? (confirmed: 0, drafts: 0);
         counts[c] = s.confirmed
@@ -244,11 +258,120 @@ extension CompanionBook on CareerBook {
     return counts;
   }
 
-  /// The story bank in one line per story, for the AI.
-  static String storyLine(Story s) => [
+  /// The saved readiness snapshots up to [today] (later or malformed days
+  /// are left out, and dropped at the next save).
+  Future<ReadinessHistory> readinessHistory({required String today}) async => readinessHistoryFromJson(
+    await pref<Map<String, Object?>>(PrefKeys.readinessHistory, const {}),
+    today: today,
+  );
+
+  /// Saves today's readiness, once a day; true when it saved.
+  Future<bool> snapshotReadiness(String day) async {
+    final next = withReadinessSnapshot(
+      await readinessHistory(today: day),
+      readiness(await storyCounts()),
+      day: day,
+    );
+    if (next == null) return false;
+    await setPref(PrefKeys.readinessHistory, next);
+    return true;
+  }
+
+  // ---- Story uses (A4) ----
+
+  Future<List<StoryUse>> storyUses() =>
+      (db.select(db.careerStoryUses)
+            ..where((u) => u.deleted.not())
+            ..orderBy([(u) => OrderingTerm.desc(u.at)]))
+          .get();
+
+  /// Records that [s] went into an application, a supporting statement or
+  /// an interview answer (kinds in storyUseKinds). Returns a warning when
+  /// the story was already used with the same employer, else null. The
+  /// same story for the same criterion of the same [refId] is logged once.
+  Future<String?> useStory(
+    Story s, {
+    required String kind,
+    String refId = '',
+    String employer = '',
+    String role = '',
+    String criterion = '',
+    required String at,
+  }) async {
+    final uses = await storyUses();
+    final warning = reuseWarning(uses, storyId: s.id, employer: employer, refId: refId, criterion: criterion);
+    final again = uses.any(
+      (u) =>
+          u.storyId == s.id &&
+          u.kind == kind &&
+          u.refId == refId &&
+          u.criterion == criterion &&
+          refId.isNotEmpty,
+    );
+    if (!again) {
+      final id = newId();
+      await save(
+        db.careerStoryUses,
+        CareerStoryUsesCompanion.insert(
+          id: id,
+          storyId: s.id,
+          kind: kind,
+          refId: Value(refId),
+          employer: Value(employer),
+          role: Value(role),
+          criterion: Value(criterion),
+          at: at,
+        ),
+        id,
+      );
+    }
+    return warning;
+  }
+
+  /// Adds [tag] to [s] if it is not there yet.
+  Future<void> tagStory(Story s, StoryTag tag) async {
+    final tags = tagsOf(s);
+    if (tags.contains(tag)) return;
+    await saveStory(s.copyWith(tags: encodeTags([...tags, tag])));
+  }
+
+  /// The story bank in one line per story, for the AI, with the standards
+  /// it is tagged with (see storyTagLine) so a tailored CV or statement
+  /// can name them. [roles] names person-specification tags.
+  static String storyLine(Story s, {List<EvidenceFramework> roles = const []}) => [
     '${s.title}${s.confirmed ? '' : ' (draft)'}:',
     if (s.situation.isNotEmpty) s.situation,
     s.action,
     if (s.result.isNotEmpty) 'Result: ${s.result}',
+    if (storyTagLine(s, roles: roles) case final tags when tags.isNotEmpty) tags,
   ].join(' ');
+
+  /// The uses already logged for the draft [refId] (a tailored CV).
+  Future<List<StoryUse>> draftUses(String refId) async => [
+    for (final u in await storyUses())
+      if (u.refId == refId && (u.kind == 'cv' || u.kind == 'statement')) u,
+  ];
+
+  /// Logs that the tailored draft [refId] drew on [chosen], each with its
+  /// kind ('cv' or 'statement'), and drops the uses of stories no longer
+  /// ticked. Returns the same-employer warnings, one per story at most.
+  Future<List<String>> saveDraftUses(
+    Map<Story, String> chosen, {
+    required String refId,
+    String employer = '',
+    String role = '',
+    required String at,
+  }) async {
+    final before = await draftUses(refId);
+    final keep = {for (final e in chosen.entries) (e.key.id, e.value)};
+    for (final u in before) {
+      if (!keep.contains((u.storyId, u.kind))) await remove(db.careerStoryUses, u.id);
+    }
+    final warnings = <String>[];
+    for (final e in chosen.entries) {
+      final w = await useStory(e.key, kind: e.value, refId: refId, employer: employer, role: role, at: at);
+      if (w != null && !before.any((u) => u.storyId == e.key.id)) warnings.add('${e.key.title}: $w');
+    }
+    return warnings;
+  }
 }

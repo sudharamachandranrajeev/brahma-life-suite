@@ -1,7 +1,7 @@
 name: anveshana
 description: "Graha Anveshana - property search, renting, buying, investment, development and lettings (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.4.1+5
+version: 0.17.0+27
 
 environment:
   sdk: ^3.13.5
@@ -11,14 +11,24 @@ dependencies:
   # local checkout during development.
   brahma_core:
     git:
-      url: https://github.com/sudharamachandranrajeev/brahma.git
+      url: https://github.com/sudharamachandranrajeev/brahma-life-suite.git
       path: core
   drift: ^2.35.2
+  file_picker: ^13.1.0
   flutter:
     sdk: flutter
+  # The in-app browser, for sites that need one. 6.2 (beta) is the first
+  # with a Linux plugin; 6.1's Android build fails under AGP 9.
+  flutter_inappwebview: 6.2.0-beta.3
+  flutter_map: ^8.3.2
   flutter_riverpod: ^3.4.3
+  google_mlkit_text_recognition: ^1.0.0
   http: ^1.6.0
   intl: ^0.20.3
+  latlong2: ^0.10.1
+  package_info_plus: ^10.2.2
+  path_provider: ^2.1.6
+  pdfrx: 2.6.5
   url_launcher: ^6.3.2
 
 dev_dependencies:
@@ -27,6 +37,12 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   drift_dev: ^2.35.1
   build_runner: ^2.16.2
+
+dependency_overrides:
+  # The web view's Linux plugin with libwpe made optional: WPE WebKit 2.52+
+  # (Arch, Fedora) no longer ships it. See packages/flutter_inappwebview_linux.
+  flutter_inappwebview_linux:
+    path: packages/flutter_inappwebview_linux
 
 flutter:
   uses-material-design: true
@@ -40,6 +56,16 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 # Bundle SQLite3MultipleCiphers instead of plain SQLite so the local database
 # is encrypted at rest on every platform (see doc/hook.md in package:sqlite3).

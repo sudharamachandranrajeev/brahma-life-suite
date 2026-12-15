@@ -3,21 +3,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/navigation.dart';
+import '../app/explore_providers.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/expiry.dart';
 import '../domain/conversations.dart';
+import '../domain/employers.dart';
+import '../domain/evidence.dart' show captureNudgeDue;
+import '../domain/licence_watch.dart';
 import '../domain/pipeline.dart';
 import '../domain/profile.dart';
+import '../domain/visa_clock.dart';
 import 'applications_page.dart';
 import 'coach_page.dart';
+import 'archive_page.dart';
 import 'common.dart';
 import 'contacts_page.dart';
+import 'eligibility_view.dart';
 import 'job_page.dart';
 import 'jobs_page.dart';
 import 'kit/kit.dart';
 import 'look.dart' hide Pace;
 import 'offer_checks.dart';
 import 'today_hero.dart';
+import 'todos.dart';
+import 'vidya_practice_ui.dart' show pendingPractiseProvider;
+import '../domain/todos.dart' show todoClosed;
+import '../domain/tracks.dart';
+import 'story_editor.dart' show captureHandled;
+import 'switch_path_page.dart';
+import '../domain/switch_path.dart';
 
 /// Next steps, from setting up to the day's chasing.
 List<({IconData icon, String text})> nextSteps({
@@ -63,7 +78,20 @@ class TodayPage extends ConsumerWidget {
     final now = today();
     final profile = ref.watch(profileProvider).value ?? const CandidateProfile();
     final hasAi = ref.watch(advisorProvider).value != null;
-    final jobs = ref.watch(jobsProvider).value ?? const <Job>[];
+    // Jobs the user's exclusions rule out never show.
+    final jobs = notExcluded(
+      ref.watch(liveJobsProvider).value ?? const <Job>[],
+      ref.watch(profileProvider).value,
+    );
+    final todos = todosIn(ref.watch(growthProvider).value ?? const <GrowthItem>[]);
+    final openTodos = todos.where((t) => !todoClosed(t)).toList();
+    final dueTodos = openTodos.where((t) => isDue(t, now)).length;
+    // A right to work that ends: its reminder at 18, 12, 6 and 3 months.
+    final visas = [
+      for (final c in visaClocks(profile.rights, today: now))
+        if (c.current case final m?) (clock: c, milestone: m),
+    ];
+    final milestones = trackDeadlines(ref.watch(tracksProvider).value ?? const <RouteTrack>[]);
     final apps = ref.watch(applicationsProvider).value ?? const <JobApplication>[];
     final leads = ref.watch(leadsProvider).value ?? const <Lead>[];
     final events = ref.watch(eventsProvider).value ?? const <JobEvent>[];
@@ -74,10 +102,12 @@ class TodayPage extends ConsumerWidget {
     final checkIn = (ref.watch(journalProvider).value ?? const <CheckIn>[])
         .where((c) => c.day == now)
         .firstOrNull;
-    final toConfirm = (ref.watch(questionsProvider).value ?? const <ProfileQuestion>[])
+    final openQuestions = (ref.watch(questionsProvider).value ?? const <ProfileQuestion>[])
         .where((q) => q.status == 'open')
-        .length;
+        .toList();
+    final toConfirm = openQuestions.length;
     final checkInTime = ref.watch(checkInSettingsProvider).value?.time ?? '18:30';
+    final fromVidya = (ref.watch(pendingPractiseProvider).value ?? const []).length;
     final eveningNow = nowLocal().substring(11).compareTo(checkInTime) >= 0;
 
     final open = apps.where((a) => Stage.of(a.stage).open).toList();
@@ -102,6 +132,11 @@ class TodayPage extends ConsumerWidget {
             )
             .toList()
           ..sort((a, b) => a.at.compareTo(b.at));
+    // New openings at the employers the user watches.
+    final watched = watchedNewJobs(
+      jobs,
+      ref.watch(watchedEmployersProvider).value ?? const <WatchedEmployer>[],
+    );
     final fresh = jobs.where((j) => j.status == 'new').toList()
       ..sort((a, b) => (b.fit ?? -1).compareTo(a.fit ?? -1));
     // Saved jobs, and jobs with an application still being written.
@@ -144,6 +179,45 @@ class TodayPage extends ConsumerWidget {
           open: () =>
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => ApplicationPage(c.applicationId))),
         ),
+      for (final t in openTodos)
+        if (t.target != null && t.target!.compareTo(now) >= 0 && t.target!.compareTo(addDays(now, 7)) <= 0)
+          (
+            title: t.title,
+            detail: 'To-do',
+            date: t.target!,
+            when: relativeDay(t.target!, now),
+            open: () => goToPage(ref, 'growth'),
+          ),
+      // Route-track milestones in the next two weeks (or overdue) that are
+      // not already on the to-do list.
+      for (final d in milestones)
+        if (d.milestone.todo == null && d.milestone.due!.compareTo(addDays(now, 14)) <= 0)
+          (
+            title: d.milestone.title,
+            detail: d.track.title,
+            date: d.milestone.due!,
+            when: relativeDay(d.milestone.due!, now),
+            open: () => goToPage(ref, 'explore'),
+          ),
+      for (final plan in ref.watch(switchPlansProvider).value ?? const <SwitchPlan>[])
+        for (final r in switchDue(plan, now))
+          if (r.date.compareTo(now) >= 0)
+            (
+              title: r.title,
+              detail: plan.path.employer,
+              date: r.date,
+              when: relativeDay(r.date, now),
+              open: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SwitchPathPage())),
+            ),
+      for (final v in visas)
+        (
+          title: v.milestone.title,
+          detail: v.milestone.detail,
+          date: v.clock.right.until!,
+          when: v.clock.label,
+          open: () => goToPage(ref, 'profile'),
+        ),
     ]..sort((a, b) => a.date.compareTo(b.date));
     final next = deadlines.firstOrNull;
     // Threads where they wrote last, or that are marked replied.
@@ -158,6 +232,11 @@ class TodayPage extends ConsumerWidget {
     final keepInTouch = ref.watch(dueFollowUpsProvider).value ?? const <FollowUpDue>[];
     final chaseLeads = dueLeads.where((l) => !keepInTouch.any((d) => d.contact.id == l.id)).toList();
     final followUps = dueApps.length + chaseLeads.length + keepInTouch.length;
+    final licence = ref.watch(licenceNoticesProvider).value ?? const <LicenceNotice>[];
+    // Care worker switch plans with a date in the next 30 days, or a problem.
+    final switches = (ref.watch(switchPlansProvider).value ?? const <SwitchPlan>[])
+        .where((p) => p.blocked || switchDue(p, now).isNotEmpty)
+        .toList();
     final pace = ref.watch(paceProvider).value;
     final sent = apps.where((a) => a.applied != null).length;
     // Heard back: shortlisted or further, up to accepted.
@@ -239,22 +318,22 @@ class TodayPage extends ConsumerWidget {
             if (replies.isNotEmpty)
               SectionCard(
                 title: 'Replies waiting',
-                child: _FirstFew([
+                child: _FirstFew('Replies waiting', [
                   for (final r in replies) _ReplyTile(r, onTap: () => openThread(ref, r.thread.id)),
-                ], onMore: () => goToPage(ref, 'conversations')),
+                ]),
               ),
             if (dueApps.isNotEmpty || chaseLeads.isNotEmpty)
               SectionCard(
                 title: 'Follow up today',
-                child: _FirstFew([
+                child: _FirstFew('Follow up today', [
                   for (final a in dueApps) ApplicationTile(a),
                   for (final l in chaseLeads) LeadTile(l),
-                ], onMore: () => goToPage(ref, dueApps.isNotEmpty ? 'applications' : 'contacts')),
+                ]),
               ),
             if (keepInTouch.isNotEmpty)
               SectionCard(
                 title: 'Keep in touch',
-                child: _FirstFew([
+                child: _FirstFew('Keep in touch', [
                   for (final d in keepInTouch)
                     _KeepInTouchTile(
                       d,
@@ -262,7 +341,7 @@ class TodayPage extends ConsumerWidget {
                           ? () => openConversationWith(context, ref, d.contact)
                           : () => openThread(ref, d.thread!.id),
                     ),
-                ], onMore: () => goToPage(ref, 'contacts')),
+                ]),
               ),
             if (checks.isNotEmpty)
               SectionCard(
@@ -284,23 +363,93 @@ class TodayPage extends ConsumerWidget {
                   ],
                 ),
               ),
+            if (switches.isNotEmpty) SwitchTodayCard(switches),
+            if (licence.isNotEmpty)
+              SectionCard(
+                title: 'Sponsor licence changes',
+                hint: 'today.licence',
+                child: Column(
+                  children: [
+                    for (final n in licence)
+                      ListTile(
+                        key: ValueKey('licence-${n.employer}'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          n.removed ? Icons.gpp_bad_outlined : Icons.gpp_maybe_outlined,
+                          color: n.removed ? Theme.of(context).colorScheme.error : null,
+                        ),
+                        title: Text(
+                          n.removed ? 'Licence may be revoked: ${n.employer}' : '${n.employer} is B-rated',
+                        ),
+                        subtitle: Text('${n.message} Seen ${niceDate(n.on)}.'),
+                        trailing: IconButton(
+                          tooltip: 'Dismiss',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => ref.mutate((s) => s.book.dismissLicenceNotice(n.employer)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (dueTodos > 0)
+              TodoCard(
+                openTodos,
+                limit: 5,
+                onMore: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const OpenTodosPage())),
+              ),
+            for (final v in visas)
+              SectionCard(
+                title: 'Visa clock',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.hourglass_bottom),
+                  title: Text('${v.milestone.title} (${v.clock.label})'),
+                  subtitle: Text(
+                    [
+                      v.milestone.detail,
+                      if (v.clock.next case final n?) 'Next reminder ${niceDate(n.date)}',
+                      for (final p in ref.watch(switchPlansProvider).value ?? const <SwitchPlan>[])
+                        'Care worker switch with ${p.path.employer}: apply by ${niceDate(p.applyBy)}',
+                    ].join('\n'),
+                  ),
+                  onTap: () => goToPage(ref, 'profile'),
+                ),
+              ),
+            if (watched.isNotEmpty)
+              SectionCard(
+                title: 'From employers you watch',
+                hint: 'today.watched',
+                child: _FirstFew('From employers you watch', [
+                  for (final w in watched) JobTile(w.job, list: 'watched'),
+                ]),
+              ),
             if (closing.isNotEmpty)
               SectionCard(
                 title: 'Closing this week',
-                child: _FirstFew([
-                  for (final j in closing) JobTile(j, list: 'closing'),
-                ], onMore: () => goToPage(ref, 'jobs')),
+                child: _FirstFew('Closing this week', [for (final j in closing) JobTile(j, list: 'closing')]),
               ),
           ],
-          count: replies.length + followUps + checks.length + closing.length,
+          count:
+              replies.length +
+              followUps +
+              checks.length +
+              closing.length +
+              dueTodos +
+              visas.length +
+              licence.length +
+              switches.length +
+              watched.length,
           pace: pace == null || pace.level == PaceLevel.calm ? null : pace,
           nothingLabel: fresh.isEmpty ? 'Open Jobs' : 'See new matches',
           onNothing: () => goToPage(ref, 'jobs'),
         ),
-        if ((eveningNow && (checkIn == null || checkIn.entry.isEmpty)) || toConfirm > 0)
+        if ((eveningNow && (checkIn == null || checkIn.entry.isEmpty)) || toConfirm > 0 || fromVidya > 0)
           SectionCard(
             title: 'Your coach',
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (eveningNow && (checkIn == null || checkIn.entry.isEmpty))
                   ListTile(
@@ -310,7 +459,26 @@ class TodayPage extends ConsumerWidget {
                     onTap: () =>
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoachPage())),
                   ),
-                if (toConfirm > 0)
+                if (eveningNow &&
+                    (checkIn == null || checkIn.entry.isEmpty) &&
+                    captureNudgeDue(
+                      ref.watch(storiesProvider).value ?? const [],
+                      wins: ref.watch(growthProvider).value ?? const [],
+                      today: today(),
+                    ))
+                  CaptureStoryNudge(onTap: () => captureHandled(context, ref)),
+                if (fromVidya > 0)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.school_outlined),
+                    title: Text(
+                      fromVidya == 1
+                          ? 'Vidya asked you to practise 1 interview question aloud.'
+                          : 'Vidya asked you to practise $fromVidya interview questions aloud.',
+                    ),
+                    onTap: () => goToPage(ref, 'interview'),
+                  ),
+                if (toConfirm > 0) ...[
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.fact_check_outlined),
@@ -319,11 +487,32 @@ class TodayPage extends ConsumerWidget {
                           ? '1 question to confirm your profile.'
                           : '$toConfirm questions to confirm your profile.',
                     ),
-                    onTap: () =>
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoachPage())),
                   ),
+                  // The first two, answered here as on the Coach page.
+                  for (final q in openQuestions.take(2))
+                    ProfileQuestionTile(q, key: ValueKey('today-${q.id}')),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () =>
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoachPage())),
+                      child: Text(
+                        toConfirm > 2
+                            ? 'See the other ${toConfirm - 2} on the Coach page'
+                            : 'Update your profile on the Coach page',
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
+          ),
+        if (dueTodos == 0 && openTodos.isNotEmpty)
+          TodoCard(
+            openTodos,
+            limit: 5,
+            onMore: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OpenTodosPage())),
           ),
         if (steps.isNotEmpty)
           SectionCard(
@@ -354,6 +543,20 @@ class TodayPage extends ConsumerWidget {
                   ),
               ],
             ),
+          ),
+        if (expiredUntouchedThisWeek(ref.watch(jobArchiveProvider).value ?? const [], now) case final n
+            when n > 0)
+          ListTile(
+            key: const Key('today-expired-week'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.inventory_2_outlined),
+            title: Text(
+              '$n ${n == 1 ? 'job' : 'jobs'} closed this week before you looked at ${n == 1 ? 'it' : 'them'}',
+            ),
+            subtitle: const Text('See them in the archive, and check your search plans run often enough.'),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ArchivePage(category: ArchiveCategory.untouched))),
           ),
         SectionCard(
           title: 'Best new matches',
@@ -463,7 +666,13 @@ class _NeedsYou extends StatelessWidget {
                   const SizedBox(width: 12),
                   const Expanded(child: Text('Nothing needs you today.')),
                   const SizedBox(width: 8),
-                  TextButton(onPressed: onNothing, child: Text(nothingLabel)),
+                  // At 320 px the label would push past the card; it wraps.
+                  Flexible(
+                    child: TextButton(
+                      onPressed: onNothing,
+                      child: Text(nothingLabel, textAlign: TextAlign.center),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -475,12 +684,13 @@ class _NeedsYou extends StatelessWidget {
   }
 }
 
-/// The first few of a long list, with a link to the page holding the rest,
-/// so thirty follow-ups don't bury everything below them.
+/// The first few of a long list, with a link to a page listing every one of
+/// them, so thirty follow-ups don't bury everything below them and "See all
+/// 21" shows exactly 21.
 class _FirstFew extends StatelessWidget {
-  const _FirstFew(this.tiles, {required this.onMore});
+  const _FirstFew(this.title, this.tiles);
+  final String title;
   final List<Widget> tiles;
-  final VoidCallback onMore;
   static const shown = 5;
 
   @override
@@ -492,12 +702,26 @@ class _FirstFew extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: onMore,
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _AllOfThem(title, tiles))),
             icon: const Icon(Icons.arrow_forward, size: 18),
             label: Text('See all ${tiles.length}'),
           ),
         ),
     ],
+  );
+}
+
+/// Every row of one Needs you card, on a page of its own.
+class _AllOfThem extends StatelessWidget {
+  const _AllOfThem(this.title, this.tiles);
+  final String title;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => PageScaffold(
+    title: '$title (${tiles.length})',
+    children: [Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: tiles)],
   );
 }
 

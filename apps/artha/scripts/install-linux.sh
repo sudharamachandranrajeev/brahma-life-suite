@@ -76,7 +76,7 @@ if [[ -z $bundle ]]; then
   command -v gh >/dev/null || fail "GitHub CLI (gh) is required to download a release"
   command -v tar >/dev/null || fail "tar is required"
   temp="$(mktemp -d)"
-  repo=sudharamachandranrajeev/artha
+  repo=sudharamachandranrajeev/artha-personal-finance
   if [[ -z $version ]]; then
     version="$(gh release list --repo "$repo" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')" || fail "could not find a release; sign in with gh auth login"
     [[ -n $version && $version != null ]] || fail "no published release found"
@@ -114,10 +114,10 @@ case "$ids" in
       t64_info="$(apt-cache show libgtk-3-0t64 2>/dev/null || true)"
       if [[ $t64_info == *$'Package: libgtk-3-0t64'* ]]; then gtk=libgtk-3-0t64; fi
     fi
-    packages=("$gtk" libsecret-1-0 gnome-keyring)
+    packages=("$gtk" libsecret-1-0 gnome-keyring tesseract-ocr tesseract-ocr-eng)
     ;;
-  *" fedora "*) manager=dnf; packages=(gtk3 libsecret gnome-keyring) ;;
-  *" arch "*|*" manjaro "*) manager=pacman; packages=(gtk3 libsecret gnome-keyring) ;;
+  *" fedora "*) manager=dnf; packages=(gtk3 libsecret gnome-keyring tesseract tesseract-langpack-eng) ;;
+  *" arch "*|*" manjaro "*) manager=pacman; packages=(gtk3 libsecret gnome-keyring tesseract tesseract-data-eng) ;;
 esac
 missing=()
 if [[ -n $manager ]]; then
@@ -144,7 +144,7 @@ if [[ -n $manager ]]; then
     fi
   fi
 else
-  echo "Could not identify a supported package manager; ensure GTK 3, libsecret and GNOME Keyring are installed." >&2
+  echo "Could not identify a supported package manager; ensure GTK 3, libsecret, GNOME Keyring and tesseract (to read scanned statements) are installed." >&2
 fi
 
 # Copy to a sibling directory and retain the old installation until the new

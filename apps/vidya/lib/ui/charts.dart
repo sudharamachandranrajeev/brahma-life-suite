@@ -23,7 +23,7 @@ class Ring extends StatelessWidget {
     final c = color ?? Theme.of(context).colorScheme.primary;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: value.clamp(0, 1)),
-      duration: const Duration(milliseconds: 700),
+      duration: _motion(context, 700),
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => SizedBox(
         width: size,
@@ -80,41 +80,46 @@ class BarChart extends StatelessWidget {
     final top = values.fold<num>(1, math.max);
     final primary = Theme.of(context).colorScheme.primary;
     final t = Theme.of(context).textTheme.labelSmall?.copyWith(color: muted(context));
-    return SizedBox(
-      height: height + 22,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final (i, v) in values.indexed)
-            Expanded(
-              child: Tooltip(
-                message: '${labels[i]}: $v$unit',
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: v / top),
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, f, _) => Container(
-                        height: math.max(4, (height - 4) * f),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: i == (highlight ?? values.length - 1)
-                              ? primary
-                              : primary.withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(6),
+    // The bars keep a fixed height; the label row takes whatever height the
+    // text needs, so large text grows the chart instead of overflowing it.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, v) in values.indexed)
+          Expanded(
+            child: Tooltip(
+              message: '${labels[i]}: $v$unit',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: height,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: v / top),
+                        duration: _motion(context, 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, f, _) => Container(
+                          height: math.max(4, (height - 4) * f),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: i == (highlight ?? values.length - 1)
+                                ? primary
+                                : primary.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(labels[i], style: t, maxLines: 1, overflow: TextOverflow.clip),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(labels[i], style: t, maxLines: 1, overflow: TextOverflow.clip),
+                ],
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -185,9 +190,19 @@ class Meter extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
-            if (trailing != null)
-              Text(trailing!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted(context))),
+            Expanded(flex: 3, child: Text(label, overflow: TextOverflow.ellipsis)),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              // May wrap under large text rather than push the row off screen.
+              Flexible(
+                flex: 2,
+                child: Text(
+                  trailing!,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted(context)),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 6),
@@ -195,7 +210,7 @@ class Meter extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: value.clamp(0, 1)),
-            duration: const Duration(milliseconds: 600),
+            duration: _motion(context, 600),
             curve: Curves.easeOutCubic,
             builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 7, color: color),
           ),
@@ -204,3 +219,7 @@ class Meter extends StatelessWidget {
     ),
   );
 }
+
+/// [ms] of animation, or none when the system asks for reduced motion.
+Duration _motion(BuildContext context, int ms) =>
+    MediaQuery.maybeDisableAnimationsOf(context) ?? false ? Duration.zero : Duration(milliseconds: ms);

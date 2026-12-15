@@ -5,6 +5,7 @@ import 'package:anveshana/app/security_checks.dart';
 import 'package:anveshana/domain/contact_links.dart';
 import 'package:anveshana/domain/lettings.dart';
 import 'package:anveshana/domain/listing.dart';
+import 'package:anveshana/domain/pipeline.dart';
 import 'package:anveshana/domain/research.dart';
 import 'package:anveshana/domain/tax.dart';
 import 'package:anveshana/domain/watch_client.dart';
@@ -134,7 +135,90 @@ void main() {
     });
   });
 
+  group('pipeline', () {
+    test('silence after your message is counted until they reply', () {
+      ({String channel, String direction, String at}) m(String c, String d, String at) =>
+          (channel: c, direction: d, at: at);
+      expect(daysWithoutReply([m('email', 'out', '2026-11-01T09:00')], '2026-11-06'), 5);
+      expect(
+        daysWithoutReply([
+          m('email', 'out', '2026-11-01T09:00'),
+          m('call', 'in', '2026-11-02T10:00'),
+        ], '2026-11-06'),
+        isNull,
+      );
+      expect(
+        daysWithoutReply([
+          m('email', 'out', '2026-11-01T09:00'),
+          m('email', 'out', '2026-11-04T09:00'),
+        ], '2026-11-06'),
+        2,
+        reason: 'counted from the latest message',
+      );
+      expect(daysWithoutReply([m('note', 'out', '2026-10-01T09:00')], '2026-11-06'), isNull);
+      expect(daysWithoutReply(const [], '2026-11-06'), isNull);
+    });
+
+    test('the rent record is a safe CSV, oldest first', () {
+      final csv = rentRecordCsv(
+        address: '1 High St, Leeds',
+        tenant: '=HYPERLINK("x")',
+        payments: [
+          (date: '2026-02-01', amount: 650, note: 'Feb'),
+          (date: '2026-01-01', amount: 650, note: 'say "hi"'),
+        ],
+      );
+      expect(csv.split('\n'), [
+        'Date,Property,Tenant,Amount (GBP),Note',
+        '2026-01-01,"1 High St, Leeds","\'=HYPERLINK(""x"")",650,"say ""hi"""',
+        '2026-02-01,"1 High St, Leeds","\'=HYPERLINK(""x"")",650,Feb',
+      ]);
+    });
+
+    test('tax quarters run from 6 April', () {
+      expect(taxQuarter('2026-04-05'), (taxYear: 2025, quarter: 4));
+      expect(taxQuarter('2026-04-06'), (taxYear: 2026, quarter: 1));
+      expect(taxQuarter('2026-07-05'), (taxYear: 2026, quarter: 1));
+      expect(taxQuarter('2026-07-06'), (taxYear: 2026, quarter: 2));
+      expect(taxQuarter('2026-10-06'), (taxYear: 2026, quarter: 3));
+      expect(taxQuarter('2027-01-05'), (taxYear: 2026, quarter: 3));
+      expect(taxQuarter('2027-01-06'), (taxYear: 2026, quarter: 4));
+      expect(taxQuarterDates(2026, 4), (from: '2027-01-06', to: '2027-04-05'));
+      expect(taxYearLabel(2099), '2099-00');
+    });
+
+    test('rent by tax quarter adds up per property', () {
+      final csv = rentByQuarterCsv([
+        (date: '2026-05-01', property: 'B Flat', amount: 500),
+        (date: '2026-04-06', property: 'A House, Leeds', amount: 700),
+        (date: '2026-05-06', property: 'A House, Leeds', amount: 700),
+        (date: '2026-04-01', property: 'A House, Leeds', amount: 700),
+      ]);
+      expect(csv.split('\n'), [
+        'Tax year,Quarter,From,To,Property,Rent received (GBP)',
+        '2025-26,Q4,2026-01-06,2026-04-05,"A House, Leeds",700',
+        '2026-27,Q1,2026-04-06,2026-07-05,"A House, Leeds",1400',
+        '2026-27,Q1,2026-04-06,2026-07-05,B Flat,500',
+      ]);
+    });
+  });
+
   group('lettings', () {
+    test('a rent rise waits for two months notice and a year since the last', () {
+      expect(
+        earliestRentIncrease(noticeServed: '2026-11-05', lastIncreaseOrStart: '2025-10-01'),
+        '2027-01-05',
+      );
+      expect(
+        earliestRentIncrease(noticeServed: '2026-11-05', lastIncreaseOrStart: '2026-06-15'),
+        '2027-06-15',
+      );
+      expect(
+        earliestRentIncrease(noticeServed: '2026-12-31', lastIncreaseOrStart: '2020-01-01'),
+        '2027-02-28',
+      );
+    });
+
     test('rent falls due monthly, on short months at the month end', () {
       expect(rentDueDates(start: '2026-01-15', day: 15, asOf: '2026-04-14'), [
         '2026-01-15',
@@ -274,8 +358,11 @@ void main() {
           );
         }
         if (path.contains('/ukhpi/')) {
-          // Only July has data; later months are empty, as before publication.
-          if (!path.endsWith('2026-07.json')) return http.Response('{"result":{}}', 200);
+          // Only July has data. Later months answer as the real API does before
+          // publication: primaryTopic is the string "elda:missingEndpoint".
+          if (!path.endsWith('2026-07.json')) {
+            return http.Response('{"result":{"primaryTopic":"elda:missingEndpoint"}}', 200);
+          }
           return http.Response(
             jsonEncode({
               'result': {
@@ -314,6 +401,70 @@ void main() {
       expect(asked.any((u) => u.contains('fermanagh-and-omagh/month/2026-07')), isTrue);
       expect(asked.any((u) => u.contains('/ppi/')), isFalse, reason: 'no Price Paid for NI');
       expect(AreaReport.fromJson(jsonDecode(jsonEncode(r.toJson()))).toJson(), r.toJson());
+    });
+
+    test('flood warnings keep only those in force, most severe first', () async {
+      Uri? asked;
+      final client = MockClient((req) async {
+        asked = req.url;
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'description': 'River Aire at Leeds', 'severity': 'Flood alert', 'severityLevel': 3},
+              {'description': 'Old one', 'severity': 'Warning no longer in force', 'severityLevel': 4},
+              {
+                'description': 'River Calder',
+                'severity': 'Flood warning',
+                'severityLevel': 2,
+                'floodArea': {'county': 'West Yorkshire'},
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final f = await Research(client: client).floods(53.8, -1.55);
+      expect(asked!.queryParameters, {'lat': '53.8', 'long': '-1.55', 'dist': '5'});
+      expect(f.map((x) => x.area), ['West Yorkshire River Calder', 'River Aire at Leeds']);
+      expect(f.first.level, 2);
+      expect(FloodWarning.fromJson(f.first.toJson()).area, f.first.area);
+    });
+
+    test('street sales ask for the street and town, newest first', () async {
+      Uri? asked;
+      final client = MockClient((req) async {
+        asked = req.url;
+        return http.Response(
+          jsonEncode({
+            'result': {
+              'items': [
+                {
+                  'transactionDate': 'Tue, 29 May 2018',
+                  'pricePaid': 100000,
+                  'propertyAddress': {'paon': '3', 'street': 'ALMA ROAD', 'town': 'LEEDS'},
+                  'propertyType': [
+                    {'_value': 'terraced'},
+                  ],
+                },
+                {
+                  'transactionDate': 'Thu, 28 Aug 2025',
+                  'pricePaid': 120000,
+                  'propertyAddress': {'paon': '5', 'street': 'ALMA ROAD', 'town': 'LEEDS'},
+                  'propertyType': [
+                    {'_value': 'terraced'},
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      });
+      final sales = await Research(client: client).salesOnStreet('Alma Road', 'Leeds');
+      expect(asked!.queryParameters['propertyAddress.street'], 'ALMA ROAD');
+      expect(asked!.queryParameters['propertyAddress.town'], 'LEEDS');
+      expect(sales.map((s) => s.date), ['2025-08-28', '2018-05-29']);
+      expect((sales.first.street, sales.first.town), ('ALMA ROAD', 'LEEDS'));
     });
 
     test('sold prices in England, newest first', () async {

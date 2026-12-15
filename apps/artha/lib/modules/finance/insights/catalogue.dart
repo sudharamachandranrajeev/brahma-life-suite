@@ -53,14 +53,26 @@ class UkRates {
   static const premiumBondsPrize = 4.35; // prize fund rate, tax-free
   static const premiumBondsOdds = '21,000 to 1';
   static const fscsLimit = 12000000; // pence, per person per banking licence
-  static const cashIsaFrom = '2027-04-06';
-  static const cashIsaUnder65 = 1200000; // pence a year from [cashIsaFrom]
+  // Budget 2026 (28 Oct 2026): tax on savings interest above the personal
+  // savings allowance rises from [savingsTaxFrom]. The planned £12,000 cash ISA
+  // limit was dropped; cash ISAs keep the full ISA allowance.
+  static const savingsTaxFrom = '2027-04-06';
+  static const savingsTaxBasic = 24; // percent, was 20
+  static const savingsTaxHigher = 44; // was 40
+  static const savingsTaxAdditional = 49; // was 45
   static const nextRateDecision = '2026-11-05';
   static const sources = [
     ('Moneyfacts best buys, 23 Oct 2026', 'https://moneyfactscompare.co.uk/savings-accounts/'),
     ('NS&I Premium Bonds', 'https://www.nsandi.com/products/premium-bonds'),
     ('FSCS deposit protection', 'https://www.fscs.org.uk/check/check-your-money-is-protected/'),
-    ('Cash ISA changes from April 2027', 'https://www.gov.uk/individual-savings-accounts'),
+    (
+      'HMRC: cash ISA limit stays £20,000 (Oct 2026)',
+      'https://www.gov.uk/government/publications/tax-free-savings-newsletter-24/tax-free-savings-newsletter-24-october-2026',
+    ),
+    (
+      'Budget 2026: tax rates and legislation',
+      'https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/budget-2026-overview-of-tax-legislation-and-rates-ootlar',
+    ),
     (
       'Bank of England Bank Rate',
       'https://www.bankofengland.co.uk/monetary-policy/the-interest-rate-bank-rate',
@@ -69,6 +81,88 @@ class UkRates {
 
   /// More than two months old: rates move, so say so.
   static bool stale(String today) => daysBetween(today, asOf) > 60;
+}
+
+/// One spending group from ONS Family Spending: the average UK household's
+/// weekly spend ([weekly], pence) and the Artha categories that fall in it.
+class OnsLine {
+  const OnsLine(
+    this.id,
+    this.label,
+    this.weekly,
+    this.categories, {
+    this.confirmed = true,
+    this.note = '',
+    this.cuttable = true,
+  });
+  final String id;
+  final String label;
+  final int weekly;
+  final Set<String> categories;
+
+  /// False when the figure comes from a secondary ONS source not yet checked
+  /// against the workbook; the app says so next to it.
+  final bool confirmed;
+  final String note;
+
+  /// False when the ONS average is no fair target to cut towards (housing:
+  /// it averages in outright owners and leaves mortgages out).
+  final bool cuttable;
+
+  /// Per month: weekly x 52 / 12.
+  int get monthly => (weekly * 52 / 12).round();
+}
+
+/// ONS Family Spending in the UK, financial year ending 2025 (April 2024 to
+/// March 2025), published 11 June 2026. Average across all UK households,
+/// not adjusted for size, income or region. Every figure was checked on
+/// [asOf] against the primary source: Family Spending Workbook 1 (detailed
+/// expenditure and trends), Table A1, column "Average weekly expenditure all
+/// households (£)". Refresh once a year when the next release comes out.
+class OnsFamilySpending {
+  static const asOf = '2026-11-16';
+  static const published = '2026-06-11';
+  static const period = 'April 2024 to March 2025';
+  static const sourceLabel =
+      'ONS Family Spending, April 2024 to March 2025: Workbook 1, Table A1 (average weekly expenditure, '
+      'all UK households)';
+  static const url =
+      'https://www.ons.gov.uk/peoplepopulationandcommunity/personalandhouseholdfinances/expenditure/'
+      'datasets/familyspendingworkbook1detailedexpenditureandtrends';
+  static const bulletinUrl =
+      'https://www.ons.gov.uk/peoplepopulationandcommunity/personalandhouseholdfinances/expenditure/'
+      'bulletins/familyspendingintheuk/april2024tomarch2025';
+
+  /// Table A1 "Total expenditure" (£676.60).
+  static const totalWeekly = 67660;
+  static const lines = [
+    // Table A1, COICOP 4 "Housing (net), fuel & power": £118.40.
+    OnsLine(
+      'housing',
+      'Housing, fuel and power',
+      11840,
+      {'cat.housing', 'cat.utilities'},
+      note:
+          'ONS counts rent net of housing benefit and leaves mortgage interest and council tax out '
+          '(they are in its category 13).',
+      cuttable: false,
+    ),
+    // Table A1, COICOP 7 "Transport": £96.40.
+    OnsLine('transport', 'Transport', 9640, {'cat.transport', 'cat.car'}),
+    // Table A1, COICOP 9 "Recreation & culture": £82.10; includes package
+    // holidays (9.6, £35.40).
+    OnsLine('recreation', 'Recreation and culture', 8210, {
+      'cat.entertainment',
+      'cat.subscriptions',
+      'cat.travel',
+    }),
+    // Table A1, COICOP 1 "Food & non-alcoholic drinks": £73.70 (eating out
+    // is COICOP 11, not compared).
+    OnsLine('food', 'Food and drink at home', 7370, {'cat.groceries'}),
+  ];
+
+  /// More than 15 months old: a newer release is likely out.
+  static bool stale(String today) => daysBetween(today, asOf) > 456;
 }
 
 /// First day of the UK tax year containing [iso] (yyyy-MM-dd).

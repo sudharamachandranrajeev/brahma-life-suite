@@ -41,11 +41,20 @@ or a Claude or ChatGPT plan.
 - 🎯 **An honest fit score** – every job gets a score. Open it to see what matches, what is
   missing and how to talk about the gaps.
 - ✍️ **A CV and cover letter per job** – reworded for one advert from your real experience only,
-  with a keyword check (the words hiring software looks for). Export to .docx.
+  with a keyword check (the words hiring software looks for). Export to .docx or PDF. A general
+  CV for no job in particular opens with your career narrative, in your own words.
 - 📋 **Every application on a board** – one column per stage. Drag a card to move it on.
   Follow-ups come round by themselves, and the AI drafts the chaser.
 - 🎤 **Interview practice** – type your answer and see how long it would take to say. Get scores,
   red flags and a stronger answer in your own voice.
+- 🗣️ **Answer aloud** – the interviewer reads each question aloud and you answer by voice (or
+  type). You see what each question tests first, then your transcript, your pace, pauses and
+  fillers against usual ranges (never a score), and can re-take and compare. It runs on your
+  device; recordings never leave it.
+- 📷 **Camera setup check** – optional, off every time until you turn it on. Before a video
+  interview it checks your face is in the picture, head and shoulders fit, the light is in front
+  of you, the camera is near eye height and the picture is steady, with a plain tip for each.
+  Frames are looked at on your device and dropped; nothing is scored.
 - 🧭 **A career map** – a blunt view of where you stand, and five to eight paths from here with
   steps, pay and how AI is changing each one.
 - 💼 **LinkedIn helper** – profile score, posts, comments and connection notes, all drafted for
@@ -55,6 +64,13 @@ or a Claude or ChatGPT plan.
 - 🧑‍🤝‍🧑 **People in your field** – who you already know at the employers you are applying to,
   search links for people in the same role, named contacts from job adverts, and NHS and
   digital-health communities to join.
+- 🇬🇧 **UK sponsorship checks** – on UK jobs, the likely occupation code, what the advert's
+  sponsorship wording really means, and whether the pay meets the rules. For care jobs, whether
+  the employer is a licensed sponsor and registered with CQC, and a plan for switching to a care
+  visa from inside the UK. Find care employers near you that can sponsor, and check a care advert
+  from Facebook, Instagram, TikTok or WhatsApp for signs of a scam. Optionally, census figures
+  for the people who live around a workplace. A guide to the rules, not advice:
+  [docs/sponsorship.md](docs/sponsorship.md).
 - 🔒 **Private by design** – data is encrypted on the device. Sync is optional, and one account
   works in every Brahma app.
 
@@ -63,7 +79,7 @@ or a Claude or ChatGPT plan.
 
 | Area | What is included |
 | --- | --- |
-| Profile | CV import (PDF, .docx, text, up to eight versions merged), target roles, countries, places and ways of working |
+| Profile | CV import (PDF, .docx, text, up to eight versions merged), target roles, countries, places and ways of working; an optional career narrative; a general CV (transferable skills first, optional right-to-work line) as Word, PDF or text, shared from Android's share sheet |
 | Jobs | Five free job-site feeds, plus an optional AI web search of employer and public-sector sites |
 | Fit | Quick score on every job; full verdict with matched requirements, gaps and how serious each is |
 | Applications | Preparing, applied, screening, interview, offer, closed; list or board; *No reply* after six weeks; drafted chasers, thank-you notes and feedback requests; reminders to your calendar or an `.ics` file |
@@ -72,11 +88,13 @@ or a Claude or ChatGPT plan.
 | E-mail | Gmail, iCloud, Yahoo, Fastmail or any IMAP server with an app password; only mail with people you saved is kept; send and reply from a thread |
 | Find people | Connections at your target employers (from the LinkedIn ZIP), search links by role, employer and place, named contacts from adverts, Bluesky search, a list of NHS and digital-health communities |
 | Posts | A weekly post plan with reminders; you post on LinkedIn yourself, and on Bluesky when you press Post |
-| Interview | Mixed, competency (STAR), technical, toughest panel, and AI and change rounds; live measures of length, speaking time, filler words, "I" against "we", figures and STAR coverage; seven-part AI review |
+| Interview | Mixed, competency (STAR), technical, toughest panel, and AI and change rounds; live measures of length, speaking time, filler words, "I" against "we", figures and STAR coverage; seven-part AI review; spoken rounds with on-device voice and transcripts |
 | Career | Assessment, career map of five to eight paths, redone monthly when the AI routine is on |
 | Growth | Certifications, courses and experience to get; *Ideas and wins* notes the AI reads in every request; LinkedIn data import (the ZIP LinkedIn sends you) |
 | LinkedIn studio | Eleven tools: profile score and rewrite, posts, comments, connection notes and follow-ups, inbox triage, replies, week plan, post audit, carousel PDF, repurposing; a five-check "sounds human" score |
 | Leads (optional) | Your own [n8n](https://n8n.io) workflow finds contacts from public search results: [docs/n8n](docs/n8n/README.md) |
+| Search plans | Several searches side by side, each with its own places, countries, titles, commute limit and table, visa needs and timing, synced to every device; immediate plans first, with a notification; an archive of closed jobs with what you did about each: [docs/search-plans.md](docs/search-plans.md) |
+| UK sponsorship | Rules per occupation code with the date checked; advert wording sorted into offer, NHS standard wording, refusal or UK-only; sponsor register with A/B rating and licence-loss notices; optional CQC data (Wi-Fi only on phones) and Companies House key; care worker switch plan with dates, pay checks and a checklist; care employer finder by distance with stance notes; new-entrant job filter; social media advert check with saved leads; optional area profile (census figures for a workplace's neighbourhood, never used to rank jobs): [docs/sponsorship.md](docs/sponsorship.md) |
 | Updates | Checks for a new release at start, verifies it and installs it after asking |
 
 </details>
@@ -114,7 +132,8 @@ the newest release, pick the file for your device:
 | --- | --- | --- |
 | 🐧 Linux computer | `Udyoga-<version>-linux-x64.tar.gz` | Ubuntu 24.04, Fedora, Arch and similar (64-bit x86) |
 | 🪟 Windows computer | `Udyoga-<version>-windows-x64-setup.exe` | Windows 10 and 11 |
-| 🤖 Android phone | `Udyoga-<version>-android.apk` | Android 7 and newer |
+| 🤖 Android phone | `Udyoga-<version>-android.apk` | Android 7 and newer, 64-bit (most phones) |
+| 🤖 Older 32-bit Android phone | `Udyoga-<version>-android-armeabi-v7a.apk` | Android 7 and newer |
 
 Each release also has `SHA256SUMS.txt`, a list of fingerprints to check the files are genuine.
 
@@ -122,6 +141,21 @@ Each release also has `SHA256SUMS.txt`, a list of fingerprints to check the file
 
 <details>
 <summary><b>🐧 Linux</b></summary>
+
+**One command, to install or update** (Arch, Omarchy, Ubuntu, Debian, Fedora). Paste it in a terminal
+(on Omarchy: `Super + Enter`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sudharamachandranrajeev/udyoga-career-manager/main/install-linux.sh | bash
+```
+
+It installs the few libraries Udyoga needs (on Arch and Omarchy with `pacman`), downloads the newest
+release, checks it is not damaged (SHA-256), and adds Udyoga to your app menu. Your password is asked
+once, for the libraries only. **To update, run the same line again**; your data is kept. To remove the
+app: `curl -fsSL https://raw.githubusercontent.com/sudharamachandranrajeev/udyoga-career-manager/main/install-linux.sh | bash -s -- --uninstall`. Prefer to read it first? It is
+[install-linux.sh](install-linux.sh).
+
+Or do it by hand:
 
 1. Open a terminal in the folder where the download landed.
 2. Unpack it and run the installer as your normal user (not `sudo`):
@@ -203,7 +237,7 @@ flowchart LR
 ```
 
 - **On each device**, Udyoga keeps your profile, jobs and applications in an encrypted database.
-- **Job sites** are asked for openings every few hours while the app is open.
+- **Job sites** are asked for openings on each search plan's own timing (every few hours unless you choose otherwise).
 - **The AI** (Gemini, Claude or ChatGPT) gets the text it needs for each task, such as your
   profile and one job advert. Your keys stay in the encrypted settings.
 - **LinkedIn** is only opened through its own links and the ZIP you import. Udyoga never signs in
@@ -238,6 +272,27 @@ against `SHA256SUMS.txt` on the release if you want to be sure it is genuine.
 
 The key that unlocks your data lives in the desktop keyring. Make sure your keyring app is
 running and unlocked, then start Udyoga again.
+</details>
+
+<details>
+<summary><b>Can it look for jobs while it is closed?</b></summary>
+
+Yes. Open **Settings → Background refresh** and turn on **Refresh while Udyoga is closed**, then
+pick how often (every 6 hours unless you change it). A notification tells you about new jobs and
+to-dos that are due.
+
+- **Android:** off until you turn it on. Udyoga offers it once, after you have set up your
+  profile. The phone runs it when there is a network and the battery is not low, so it can be
+  late.
+- **Linux:** Udyoga adds two small files, `udyoga-refresh.timer` and `udyoga-refresh.service`, to
+  `~/.config/systemd/user`. Turning the option off removes them. The refresh runs
+  `udyoga --refresh-once`, which opens no window. It needs your desktop session (for the
+  keyring), so it runs only while you are logged in to a desktop session. It does not run over
+  SSH, or on a machine without a screen (a headless server).
+- **Windows:** Udyoga adds a Task Scheduler entry called *Udyoga\Background refresh*. Turning the
+  option off, or uninstalling, removes it.
+
+The last run, what it found and the next run show on the same card.
 </details>
 
 <details>
@@ -281,11 +336,34 @@ scripts/make-icons.sh                                               # app icons 
 - `brahma_core` comes from the [brahma](https://github.com/sudharamachandranrajeev/brahma-life-suite) repo.
   To work on both at once, add a `pubspec_overrides.yaml` (ignored by git) with
   `dependency_overrides: brahma_core: path: ../brahma/core`.
+- `ui_kit` (the shared motion and components) comes from the
+  [pariksha-interview-kit](https://github.com/sudharamachandranrajeev/pariksha-interview-kit) repo
+  and paints in Udyoga's azure through a `KitPalette`. To work on it locally, add
+  `ui_kit: path: ../pariksha-interview-kit/packages/ui_kit` to the same overrides file.
 - Tests use made-up people and companies only. CI runs analyse and test on each push. A `v*` tag
   builds, smoke-tests and publishes the Android, Windows and Linux builds
   (`.github/workflows/release.yml`).
+- Android release builds are split per ABI (`flutter build apk --release --split-per-abi`), so each
+  APK carries one copy of the native speech engines. The 64-bit ARM APK is published as
+  `-android.apk`; the others as `-android-armeabi-v7a.apk` and `-android-x86_64.apk`. The in-app
+  updater fetches the one for the phone's ABI.
+- The mock interviewer (voice, camera set-up cues, question plans and verified-quote scoring) lives
+  in the shared `interview_engine` package
+  ([pariksha-interview-kit](https://github.com/sudharamachandranrajeev/pariksha-interview-kit)), also
+  used by Vidya. Udyoga keeps the database, the screens and its AI adapter
+  (`lib/domain/interview_brain.dart`).
+- Speech models are never bundled: the interview round downloads them on request, checked against
+  pinned SHA-256 hashes. On Linux, Windows and macOS they go in one folder Udyoga and Vidya share
+  (`~/.local/share/pariksha/models` on Linux, `%APPDATA%\pariksha\models` on Windows); models an
+  older Udyoga downloaded move there once, after the same check. Android keeps them in the app's own
+  storage. To time the
+  speech stack on a device, build `tool/interview_spike.dart` or `tool/spoken_round_check.dart`
+  with `-t`; for the camera coach, `tool/camera_coach_check.dart` (results in
+  [docs/interview-spike.md](docs/interview-spike.md)).
 - Changes per version: [CHANGELOG.md](CHANGELOG.md). Lead workflow and LinkedIn study:
   [docs/n8n](docs/n8n/README.md).
+- Research behind the features (job sources and their terms, visa and occupation-code data,
+  interview scoring, what users of other apps hate and want): [docs/research.md](docs/research.md).
 
 </details>
 

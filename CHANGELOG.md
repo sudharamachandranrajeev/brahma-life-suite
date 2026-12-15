@@ -3,8 +3,13 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
-## Unreleased
+## 0.4.0 (2026-12-14)
 
+- **Choose your apps**: tap **Manage apps** on the home screen (or **Settings → Choose your apps**) to turn any built-in or linked app on or off, pin favourites to the top, and drag to reorder. Hiding an app pauses its background checks while keeping its encrypted data safe on your device.
+- **Upgraded Sentinel & global threat watch**: a new Security Posture Summary shows every security check at a glance, app cards show a badge when an app has a security item to look at, and Sentinel now tracks a wider set of CISA active threats (macOS, common office/PDF/desktop apps, and home routers, NAS and VPNs) with ransomware highlights and a Global Active Threats feed.
+- **Kosha** (encrypted files and cross-device sync) joins the home screen as a linked app, powered by the new shared Rust Brahma sync client (`sync-rs/`).
+- **Apps updated**: Graha Anveshana 0.17.0, Udyoga 0.11.0, Vidya 0.5.0, Bhojana 0.9.1, and the latest work from Artha, Vahana Anveshana and Vani.
+- **Security & reliability**: Apache-2.0 licence, Watch multi-photo advert alerts, and updated server/watch dependencies with zero known vulnerabilities.
 - Linux: an app's keychain entry, database key included, could be emptied after a restart once it
   signed in to sync. A password-less GNOME keyring (the usual autologin setup) could not read back
   the saved sync session. Every keychain value is now stored encoded; values saved before are

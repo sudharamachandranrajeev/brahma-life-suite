@@ -134,6 +134,20 @@ Future<void> askReminderPermissionOnce(CheckInScheduler scheduler, CareerBook bo
   await scheduler.requestPermission();
 }
 
+/// Reschedules the reminders whenever the check-in settings change from
+/// outside the Settings page, e.g. the career file's `checkIn.time`. Read
+/// once at start-up.
+final checkInReminderWatchProvider = Provider<void>((ref) {
+  ref.listen(checkInSettingsProvider, (before, now) {
+    final was = before?.value, next = now.value;
+    if (was == null || next == null || was == next) return;
+    syncCheckInReminders(
+      ref.read(checkInSchedulerProvider),
+      ref.read(sessionProvider).book,
+    ).catchError((_) {});
+  });
+});
+
 extension CheckInReminders on WidgetRef {
   Future<void> syncReminders() =>
       syncCheckInReminders(read(checkInSchedulerProvider), read(sessionProvider).book).catchError((_) {});

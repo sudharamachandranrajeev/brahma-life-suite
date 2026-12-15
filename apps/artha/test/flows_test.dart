@@ -1,5 +1,6 @@
 import 'package:artha/modules/finance/domain/accounting.dart';
 import 'package:artha/modules/finance/domain/ledger.dart';
+import 'package:artha/ui/components.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -265,12 +266,108 @@ void main() {
     await app.enter('Amount (GBP)', '450');
     await app.tapText('Save');
     expect(find.text('Car insurance'), findsOneWidget);
-    expect(find.text('-£450.00'), findsOneWidget);
+    // In the forecast list, and among this week's bills (planned for today).
+    expect(find.text('-£450.00'), findsNWidgets(2));
     expect(find.textContaining('1 planned one-off and'), findsOneWidget);
     await app.tapText('Car insurance');
     await app.tapText('Delete');
     expect(find.text('Car insurance'), findsNothing);
     expect(await tester.runAsync(app.ledger.planned), isEmpty);
+    expect(tester.takeException(), isNull);
+    await app.close();
+  });
+
+  testWidgets('a long list builds only what is on screen; search typing is not a command', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(
+      seed: (ledger) async {
+        await seed(ledger);
+        final bank = await ledger.saveAccount(name: 'Monzo', subtype: 'current', commodityId: 'GBP');
+        final ids = await ledger.saveEntries([
+          for (var i = 0; i < 400; i++)
+            simpleEntry(
+              date: addDays(today(), -i),
+              currency: 'GBP',
+              accountId: bank,
+              categoryId: uncategorizedId,
+              amount: 100 + i,
+              payee: 'SHOP $i',
+            ),
+        ]);
+        await ledger.setReviewed(ids, reviewed: false);
+      },
+    );
+    await app.run();
+    await app.tapText('400 imported entries to review');
+    expect(find.text('To review (400)'), findsOneWidget);
+    expect(find.text('SHOP 0'), findsOneWidget);
+    expect(find.byType(TxRow).evaluate().length, lessThan(60), reason: 'rows off screen are not built');
+    await app.tap(find.byType(TextField).first);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await app.settle();
+    expect(find.text('To review (400)'), findsOneWidget, reason: 'R typed in search marks nothing');
+    // The account's own ledger is built lazily too.
+    await tester.pageBack();
+    await app.settle();
+    await app.go('Accounts');
+    await app.tapText('Monzo');
+    expect(find.text('SHOP 0'), findsOneWidget);
+    expect(find.byType(TxRow).evaluate().length, lessThan(60));
+    expect(tester.takeException(), isNull);
+    await app.close();
+  });
+
+  testWidgets('review: swipe, undo, C for category and Ctrl+Z', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    late List<String> ids;
+    await app.open(
+      seed: (ledger) async {
+        await seed(ledger);
+        final bank = await ledger.saveAccount(name: 'Monzo', subtype: 'current', commodityId: 'GBP');
+        ids = [
+          for (final (i, payee) in ['TESCO STORES', 'PRET A MANGER'].indexed)
+            await ledger.saveEntry(
+              simpleEntry(
+                date: addDays(today(), -i),
+                currency: 'GBP',
+                accountId: bank,
+                categoryId: uncategorizedId,
+                amount: 500 + i,
+                payee: payee,
+              ),
+            ),
+        ];
+        await ledger.setReviewed(ids, reviewed: false);
+      },
+    );
+    await app.run();
+    await app.tapText('2 imported entries to review');
+    expect(find.text('To review (2)'), findsOneWidget);
+
+    // Swipe right marks it reviewed; Undo brings it back.
+    await tester.drag(find.text('TESCO STORES'), const Offset(600, 0));
+    await app.settle();
+    expect(find.text('To review (1)'), findsOneWidget);
+    expect(find.text('TESCO STORES'), findsNothing);
+    await app.tapText('Undo');
+    expect(find.text('To review (2)'), findsOneWidget);
+    expect(find.text('TESCO STORES'), findsOneWidget);
+
+    // C files the row under the cursor; Ctrl+Z puts its category back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await app.settle();
+    await app.tapText('Groceries');
+    expect(find.text('Filed 1 entry'), findsOneWidget);
+    expect(find.text('To review (1)'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await app.settle();
+    expect(find.text('To review (2)'), findsOneWidget);
+    final legs = await tester.runAsync(
+      () => (app.ledger.db.select(app.ledger.db.postings)..where((p) => p.entryId.equals(ids[0]))).get(),
+    );
+    expect(legs!.map((p) => p.accountId), contains(uncategorizedId));
     expect(tester.takeException(), isNull);
     await app.close();
   });

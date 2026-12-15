@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:brahma_core/brahma_core.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,9 +7,12 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../db/database.dart';
+import '../modules/finance/bridge/money_bridge.dart';
 import '../modules/finance/domain/ledger.dart';
 import '../modules/finance/fx/fx_service.dart';
+import '../modules/finance/insights/forecast.dart' show ForecastEvent;
 import '../modules/finance/insights/insights.dart';
+import '../modules/finance/insights/money_check.dart';
 import '../modules/finance/insights/risk.dart';
 import '../modules/finance/insights/world.dart';
 import '../modules/finance/portfolio/portfolio.dart';
@@ -341,3 +346,145 @@ final plannedProvider = FutureProvider<List<PlannedRow>>((ref) {
   ref.watch(revisionProvider);
   return ref.watch(sessionProvider).ledger.planned();
 });
+
+/// Everything the money check shows: spending efficiency, the emergency
+/// cushion, freshness per account and the weekly recap. All worked out on
+/// the device from the ledger; the rate note uses the last world download.
+class MoneyCheck {
+  MoneyCheck({
+    required this.fixedCost,
+    required this.fixedCostRise,
+    required this.creep,
+    required this.lifestyle,
+    required this.ons,
+    required this.benchmarks,
+    required this.cuts,
+    required this.cushion,
+    required this.freshness,
+    required this.nudgeDays,
+    required this.recap,
+  });
+  final Measure fixedCost;
+  final Measure fixedCostRise;
+  final Creep creep;
+  final Measure lifestyle;
+  final Measure ons;
+  final List<Benchmark> benchmarks;
+  final List<CutCard> cuts;
+  final Cushion cushion;
+  final List<Freshness> freshness;
+  final int nudgeDays;
+  final WeeklyRecap recap;
+  List<Measure> get measures => [cushion.measure, fixedCost, fixedCostRise, creep.measure, lifestyle, ons];
+}
+
+final moneyCheckProvider = FutureProvider<MoneyCheck>((ref) async {
+  ref.watch(revisionProvider);
+  final s = ref.watch(sessionProvider);
+  final day = ref.watch(todayProvider);
+  final reports = await ref.watch(reportsProvider.future);
+  final data = await ref.watch(insightsProvider.future);
+  final world = await ref.watch(worldProvider.future);
+  final planned = await ref.watch(plannedProvider.future);
+  final engine = InsightEngine(s.db, reports, await ref.watch(portfolioProvider.future), day);
+  final target = await s.ledger.pref<int>(cushionTargetKey, defaultCushionTarget);
+  final nudge = await s.ledger.pref<int>(freshnessDaysKey, defaultFreshnessDays);
+  final nudgeDays = nudge > 0 ? nudge : defaultFreshnessDays;
+
+  // Complete months only: the running one is left out.
+  final complete = (await reports.monthlyFlows(day, months: 25)).sublist(0, 24);
+  final m = data.metrics;
+  final creep = subscriptionCreep(data.recurring, await engine.transactions(), day);
+  final cats = await engine.monthlyByCategory();
+  final benchmarks = compareWithOns(cats.byCategory, reports.base);
+  final cushion = emergencyCushion(
+    liquid: m.liquid,
+    essentialMonthly: m.monthlyEssential,
+    spendMonthly: m.monthlySpend,
+    target: cushionTargets.contains(target) ? target : defaultCushionTarget,
+    market: world.market,
+    asOf: day,
+  );
+  final freshness = accountFreshness(await engine.freshnessRows(), day, nudgeDays);
+  final from = weekStart(day).compareTo(monthStart(day)) < 0 ? weekStart(day) : monthStart(day);
+  return MoneyCheck(
+    fixedCost: fixedCostRatio(complete.sublist(18), data.recurring, reports.essential),
+    fixedCostRise: fixedCostRise(complete),
+    creep: creep,
+    lifestyle: lifestyleInflation(complete),
+    ons: onsMeasure(
+      benchmarks,
+      reports.base,
+      'Your average ${niceDate(cats.from).substring(2)} to ${niceDate(cats.to).substring(2)}',
+    ),
+    benchmarks: benchmarks,
+    cuts: cutThis(creep, benchmarks, reports.base),
+    cushion: cushion,
+    freshness: freshness,
+    nudgeDays: nudgeDays,
+    recap: weeklyRecap(
+      items: await engine.spendItems(from),
+      today: day,
+      budgets: await s.ledger.budgets(),
+      usualMonth: m.monthlySpend,
+      recurring: data.recurring,
+      oneOffs: [for (final p in planned) ForecastEvent(p.date, p.label, p.amount, oneOff: true, id: p.id)],
+      base: reports.base,
+      freshness: freshness,
+      cushion: cushion,
+      creep: creep,
+    ),
+  );
+});
+
+/// Samriddhi's wealth summary, read-only here; null until one has synced.
+final wealthBridgeProvider = FutureProvider<({WealthSnapshot snapshot, String updated})?>((ref) {
+  ref.watch(revisionProvider);
+  return readWealthSnapshot(ref.watch(sessionProvider).db);
+});
+
+/// Keeps the money row for Samriddhi up to date: a short while after
+/// imports and edits settle, it is worked out again and written only when it
+/// changed (then a sync is queued).
+final moneyBridgeProvider = Provider<MoneyBridgeWriter>((ref) {
+  final w = MoneyBridgeWriter(ref);
+  ref.listen(revisionProvider, (_, _) => w.schedule(), fireImmediately: true);
+  ref.onDispose(w.cancel);
+  return w;
+});
+
+class MoneyBridgeWriter {
+  MoneyBridgeWriter(this.ref);
+  final Ref ref;
+  static const delay = Duration(seconds: 3);
+  Timer? _timer;
+
+  void schedule() {
+    _timer?.cancel();
+    _timer = Timer(delay, () => run().ignore());
+  }
+
+  void cancel() => _timer?.cancel();
+
+  /// Works the row out now; true when it changed.
+  Future<bool> run() async {
+    try {
+      final s = ref.read(sessionProvider);
+      final day = ref.read(todayProvider);
+      final reports = await ref.read(reportsProvider.future);
+      final engine = InsightEngine(s.db, reports, await ref.read(portfolioProvider.future), day);
+      final snap = await buildMoneySnapshot(
+        engine: engine,
+        reports: reports,
+        planned: await ref.read(plannedProvider.future),
+        today: day,
+      );
+      final wrote = await writeMoneySnapshot(s.store, snap);
+      if (wrote) ref.read(syncProvider.notifier).soon();
+      return wrote;
+    } catch (_) {
+      // Never in the way: the next change tries again.
+      return false;
+    }
+  }
+}

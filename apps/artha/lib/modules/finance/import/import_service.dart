@@ -195,6 +195,18 @@ class ImportService {
     );
   }
 
+  /// Entries grouped by amount, in their original order, so matching a
+  /// statement line looks only at entries of the same amount.
+  static Map<int, List<({String id, String date, int amount})>> _byAmount(
+    Iterable<({String id, String date, int amount})> entries,
+  ) {
+    final out = <int, List<({String id, String date, int amount})>>{};
+    for (final e in entries) {
+      (out[e.amount] ??= []).add(e);
+    }
+    return out;
+  }
+
   Future<ImportPlan> plan(String accountId, ParsedStatement st) async {
     final account = await (db.select(db.accounts)..where((a) => a.id.equals(accountId))).getSingle();
     return planFor(account, st);
@@ -252,13 +264,15 @@ class ImportService {
     if (st.lines.isNotEmpty) {
       final first = st.lines.map((l) => l.date).reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
       final last = st.lines.map((l) => l.date).reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
-      final inPeriod = imported.where((e) => e.date.compareTo(first) >= 0 && e.date.compareTo(last) <= 0);
+      final inPeriod = _byAmount(
+        imported.where((e) => e.date.compareTo(first) >= 0 && e.date.compareTo(last) <= 0),
+      );
       for (final slack in [0, 3]) {
         for (var i = 0; i < st.lines.length; i++) {
           final line = st.lines[i];
           if (overlap.containsKey(i) || tokens.contains('$accountId/${refs[i]}')) continue;
-          final hits = inPeriod.where(
-            (e) => !used.contains(e.id) && e.amount == line.amount && daysBetween(e.date, line.date) <= slack,
+          final hits = (inPeriod[line.amount] ?? const []).where(
+            (e) => !used.contains(e.id) && daysBetween(e.date, line.date) <= slack,
           );
           if (hits.isEmpty) continue;
           final best = hits.reduce(
@@ -288,6 +302,8 @@ class ImportService {
         (id: r.read<String>('id'), date: r.read<String>('date'), amount: r.read<int>('amount')),
     ];
 
+    final unlinkedBy = _byAmount(unlinked);
+    final farBy = _byAmount(farSide);
     final cat = await categorizer();
     final rows = <ImportRow>[];
     for (var i = 0; i < st.lines.length; i++) {
@@ -309,10 +325,8 @@ class ImportService {
           ..existingEntryId = id;
         continue;
       }
-      final manual = unlinked
-          .where(
-            (e) => !used.contains(e.id) && e.amount == line.amount && daysBetween(e.date, line.date) <= 4,
-          )
+      final manual = (unlinkedBy[line.amount] ?? const [])
+          .where((e) => !used.contains(e.id) && daysBetween(e.date, line.date) <= 4)
           .firstOrNull;
       if (manual != null) {
         used.add(manual.id);
@@ -321,10 +335,8 @@ class ImportService {
           ..existingEntryId = manual.id;
         continue;
       }
-      final other = farSide
-          .where(
-            (e) => !used.contains(e.id) && e.amount == -line.amount && daysBetween(e.date, line.date) <= 3,
-          )
+      final other = (farBy[-line.amount] ?? const [])
+          .where((e) => !used.contains(e.id) && daysBetween(e.date, line.date) <= 3)
           .firstOrNull;
       if (other != null) {
         used.add(other.id);
@@ -369,6 +381,35 @@ class ImportService {
         plan
           ..openingBalance = opening
           ..openingDate = date;
+      }
+    }
+    // Tie-out: the books on the closing day, plus what this import adds,
+    // must equal the closing balance the statement prints. A gap means rows
+    // are missing on one side.
+    final closing = st.closingBalance, closingDay = st.closingDate;
+    if (closing != null && closingDay != null && existing.isNotEmpty) {
+      final before = (await ledger.balances(asOf: closingDay))[accountId]?.amount ?? 0;
+      final added = rows
+          .where(
+            (r) =>
+                (r.status == RowStatus.fresh || r.status == RowStatus.transfer) &&
+                r.line.date.compareTo(closingDay) <= 0,
+          )
+          .fold(0, (t, r) => t + r.line.amount);
+      final reanchored = plan.openingBalance == null
+          ? 0
+          : plan.openingBalance! -
+                ((existing.where((r) => r.read<String>('id') == '$accountId-opening').firstOrNull)?.read<int>(
+                      'amount',
+                    ) ??
+                    0);
+      final after = before + added + reanchored;
+      if (after != closing) {
+        plan.conflicts.add(
+          '${niceDate(closingDay)}: after this import the account would show ${money(after, code)}, '
+          'but the statement says ${money(closing, code)}. Rows may be missing from the file or from '
+          'Artha',
+        );
       }
     }
     final recorded = {
@@ -447,6 +488,7 @@ class ImportService {
           ),
         );
       }
+      final fresh = <EntryInput>[];
       for (final row in plan.rows) {
         if (!row.include) {
           skipped++;
@@ -458,7 +500,7 @@ class ImportService {
             skipped++;
           case RowStatus.fresh:
             final text = row.text;
-            await ledger.saveEntry(
+            fresh.add(
               EntryInput(
                 date: line.date,
                 currency: plan.currency,
@@ -481,6 +523,7 @@ class ImportService {
             merged++;
         }
       }
+      await ledger.saveEntries(fresh);
       // Every balance the statements print becomes a check, so the account
       // tallies statement by statement; a day already recorded keeps its value.
       final recorded = {

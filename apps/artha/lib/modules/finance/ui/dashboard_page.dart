@@ -9,12 +9,14 @@ import '../../../ui/theme.dart';
 import '../insights/forecast.dart';
 import '../insights/insights.dart' show Metrics, Recurring;
 import 'accounts_page.dart';
+import 'books_check_page.dart';
 import 'budgets_page.dart';
 import 'charts.dart';
 import 'common.dart';
 import 'entry_editor.dart';
 import 'import_page.dart';
 import 'insights_page.dart';
+import 'money_check_cards.dart';
 import 'recurring_page.dart';
 import 'transactions_page.dart';
 
@@ -70,6 +72,7 @@ class DashboardPage extends ConsumerWidget {
             final recurring = insights.value?.recurring ?? const <Recurring>[];
             final planned = ref.watch(plannedProvider).value ?? const <PlannedRow>[];
             final cur = ref.watch(setupProvider).value ?? 'GBP';
+            final check = ref.watch(moneyCheckProvider).value;
             if (!hasAccounts) {
               return Card(
                 child: EmptyState(
@@ -121,6 +124,10 @@ class DashboardPage extends ConsumerWidget {
                         leading: Icon(Status.critical.icon, color: Status.critical.color),
                         title: Text('${d.integrity.length} entries fail the integrity check'),
                         subtitle: const Text('See Reports > Checks. Do not rely on totals until fixed.'),
+                        trailing: TextButton(
+                          onPressed: () => openBooksCheck(context),
+                          child: const Text('Check'),
+                        ),
                       ),
                     ),
                   ),
@@ -270,6 +277,14 @@ class DashboardPage extends ConsumerWidget {
                       ),
                     ),
                   ),
+                if (check != null) ...[
+                  SectionHeader('This week'),
+                  Hint('card.recap', child: RecapCard(check.recap, cur)),
+                  if (check.freshness.any((f) => f.stale)) ...[
+                    SectionHeader('Data freshness'),
+                    Hint('card.freshness', child: FreshnessCard(check.freshness, check.nudgeDays)),
+                  ],
+                ],
                 SectionHeader(
                   'Your activity',
                   actionLabel: 'See all',
@@ -318,6 +333,7 @@ class DashboardPage extends ConsumerWidget {
                         liquid: m.liquid,
                         recurring: recurring,
                         monthlySpend: m.monthlySpend,
+                        lowestMonthIncome: m.lowestMonthIncome,
                         today: ref.watch(todayProvider),
                         oneOffs: [
                           for (final p in planned) ForecastEvent(p.date, p.label, p.amount, id: p.id),
@@ -328,6 +344,14 @@ class DashboardPage extends ConsumerWidget {
                       cur,
                     ),
                   ),
+                ],
+                if (check != null) ...[
+                  SectionHeader(
+                    'Emergency cushion',
+                    actionLabel: 'Spending check',
+                    onAction: () => _openInsights(context),
+                  ),
+                  Hint('card.cushion', child: CushionCard(check.cushion, cur)),
                 ],
                 SectionHeader('Your stats'),
                 _statsGrid(d, m, cur),
@@ -368,6 +392,12 @@ class DashboardPage extends ConsumerWidget {
                   SectionCard(
                     title: 'Statement tally',
                     hint: 'card.tally',
+                    trailing: d.tally.every((t) => t.tallied)
+                        ? null
+                        : TextButton(
+                            onPressed: () => openBooksCheck(context),
+                            child: const Text('Check my books'),
+                          ),
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Column(
                       children: [
@@ -440,7 +470,7 @@ class DashboardPage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ForecastChart(f, cur),
+            _ForecastView(f, cur),
             const SizedBox(height: 12),
             if (low.balance < 0)
               StatusLabel(
@@ -476,8 +506,9 @@ class DashboardPage extends ConsumerWidget {
               'From your current, savings and cash balances: $scheduled recurring '
               '${scheduled == 1 ? 'item' : 'items'} on schedule'
               '${oneOffs.isEmpty ? '' : ', ${oneOffs.length} planned one-off${oneOffs.length == 1 ? '' : 's'}'} '
-              'and ${money(f.everydayPerMonth, cur)} a month of everyday spending. Other irregular income '
-              'is left out.',
+              'and ${money(f.everydayPerMonth, cur)} a month of everyday spending'
+              '${f.irregularPerMonth > 0 ? ', plus ${money(f.irregularPerMonth, cur)} a month of irregular income '
+                        '(your lowest recent month)' : ''}.',
               style: caption,
             ),
           ],
@@ -616,6 +647,41 @@ class DashboardPage extends ConsumerWidget {
       },
     );
   }
+}
+
+/// The forecast as a line chart or a day-by-day calendar.
+class _ForecastView extends StatefulWidget {
+  const _ForecastView(this.f, this.cur);
+  final CashForecast f;
+  final String cur;
+
+  @override
+  State<_ForecastView> createState() => _ForecastViewState();
+}
+
+class _ForecastViewState extends State<_ForecastView> {
+  bool _calendar = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Chart'), icon: Icon(Icons.show_chart)),
+            ButtonSegment(value: true, label: Text('Day by day'), icon: Icon(Icons.calendar_month_outlined)),
+          ],
+          selected: {_calendar},
+          onSelectionChanged: (s) => setState(() => _calendar = s.first),
+        ),
+      ),
+      const SizedBox(height: 12),
+      _calendar ? ForecastCalendar(widget.f, widget.cur) : ForecastChart(widget.f, widget.cur),
+    ],
+  );
 }
 
 /// Mock activity card: overlapping discs, title, caption and a heavy value.

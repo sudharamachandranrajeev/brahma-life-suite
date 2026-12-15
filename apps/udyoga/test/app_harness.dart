@@ -1,13 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:udyoga/app/app.dart';
+import 'package:udyoga/app/background.dart';
 import 'package:udyoga/app/modules.dart';
 import 'package:udyoga/app/providers.dart';
 import 'package:udyoga/app/session.dart';
+import 'package:udyoga/domain/background.dart';
 import 'package:udyoga/domain/book.dart';
+import 'package:udyoga/domain/page_reader.dart';
 import 'package:udyoga/ui/site_browser.dart';
 
 import 'support.dart';
@@ -20,6 +26,10 @@ class AppHarness {
 
   /// Stands in for the in-app web view, which needs a real platform.
   final browser = FakeSiteBrowser();
+
+  /// Stands in for WorkManager, systemd and Task Scheduler, so no test
+  /// touches the machine's own timers.
+  final scheduler = FakeScheduler();
 
   CareerBook get book => session.book;
 
@@ -35,13 +45,15 @@ class AppHarness {
   }
 
   /// Starts the app; [overrides] stand in for more (a fake mail server),
-  /// and [home] shows one widget in place of the shell.
-  Future<void> run({List<Override> overrides = const [], Widget? home}) async {
+  /// [home] shows one widget in place of the shell, and [client] answers
+  /// the app's web requests (by default, [quietClient]).
+  Future<void> run({List<Override> overrides = const [], Widget? home, http.Client? client}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          ...udyogaOverrides(session, client: quietClient()),
+          ...udyogaOverrides(session, client: client ?? quietClient()),
           siteBrowserProvider.overrideWithValue(() => browser),
+          backgroundSchedulerProvider.overrideWithValue(scheduler),
           ...overrides,
         ],
         retry: (_, _) => null,
@@ -136,6 +148,49 @@ class FakeSiteBrowser implements SiteBrowser {
   @override
   Future<({String url, String title, String text})?> page() async => opened.isEmpty ? null : current;
 
+  /// What the page reader sees; built from [current] when not set.
+  PageSnapshot? snap;
+  Uint8List? canvas;
+
+  /// Each fill asked for, as (selector, text).
+  final fills = <(String, String)>[];
+
+  @override
+  Future<PageSnapshot?> snapshot() async {
+    if (opened.isEmpty) return null;
+    final c = current;
+    return snap ?? (c == null ? null : PageSnapshot(url: c.url, title: c.title, text: c.text));
+  }
+
+  @override
+  Future<Uint8List?> canvasImage() async => canvas;
+
+  @override
+  Future<Object?> fillTextBox(String selector, String text) async {
+    fills.add((selector, text));
+    return '{"ok": true}';
+  }
+
   @override
   Future<void> close() async {}
+}
+
+/// A background scheduler that only remembers what it was asked.
+class FakeScheduler implements BackgroundScheduler {
+  final applied = <BackgroundSettings>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  String get description => 'Adds a test timer.';
+
+  @override
+  Future<bool> installed() async => applied.lastOrNull?.on ?? false;
+
+  @override
+  Future<void> apply(BackgroundSettings s) async => applied.add(s);
+
+  @override
+  Future<DateTime?> nextRun() async => null;
 }

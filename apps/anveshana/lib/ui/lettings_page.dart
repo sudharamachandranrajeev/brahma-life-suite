@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/bank_import.dart';
 import '../domain/lettings.dart';
 import '../domain/pipeline.dart';
 import 'common.dart';
 import 'look.dart';
 import 'hunt_page.dart';
 import 'property_page.dart';
+import 'molten.dart';
 
 class LettingsPage extends ConsumerWidget {
   const LettingsPage({super.key});
@@ -36,6 +38,16 @@ class LettingsPage extends ConsumerWidget {
       );
       return sum + (b > 0 ? b : 0);
     });
+    // Rent received as landlord, for the tax-quarter totals.
+    final landlordOf = {
+      for (final t in tenancies)
+        if (t.role == 'landlord') t.id: byId[t.propertyId]?.address ?? 'Property removed',
+    };
+    final received = [
+      for (final p in payments)
+        if (landlordOf[p.tenancyId] case final address?) (date: p.date, property: address, amount: p.amount),
+    ];
+    final thisYear = taxQuarter(day).taxYear;
     final open = checks.where((c) => c.done == null).toList();
     final overdue = open.where((c) => c.due.compareTo(day) < 0).length;
     final soon = open.where((c) => c.due.compareTo(addDays(day, 30)) <= 0).length;
@@ -93,7 +105,7 @@ class LettingsPage extends ConsumerWidget {
         AsyncView(
           ref.watch(tenanciesProvider),
           builder: (tenancies) => tenancies.isEmpty
-              ? const EmptyState(
+              ? const EmptyNote(
                   icon: Icons.assignment_outlined,
                   title: 'No tenancies',
                   message: 'Add a tenancy for a home you let out, or for the home you rent.',
@@ -111,6 +123,40 @@ class LettingsPage extends ConsumerWidget {
                   ],
                 ),
         ),
+        if (received.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SectionCard(
+            title: 'Rent for tax returns',
+            trailing: TextButton.icon(
+              onPressed: () => copyText(
+                context,
+                rentByQuarterCsv(received),
+                what: 'Rent by tax quarter copied. Paste it into a spreadsheet or your tax software.',
+              ),
+              icon: const Icon(Icons.copy_all_outlined),
+              label: const Text('Copy by quarter'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var q = 1; q <= 4; q++)
+                  FigureRow(
+                    '${taxYearLabel(thisYear)} Q$q (to ${niceDate(taxQuarterDates(thisYear, q).to)})',
+                    gbp(
+                      received
+                          .where((r) => taxQuarter(r.date) == (taxYear: thisYear, quarter: q))
+                          .fold(0, (a, r) => a + r.amount),
+                    ),
+                  ),
+                Text(
+                  'Rent recorded as received, by Making Tax Digital quarter. Expenses are not kept here. '
+                  'The app does not send anything to HMRC.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         SectionCard(
           title: 'Landlord checks',
@@ -252,6 +298,31 @@ class _TenancyCard extends ConsumerWidget {
                 label: Text(landlord ? 'Record rent received' : 'Record rent paid'),
               ),
               TextButton.icon(
+                onPressed: () => _importFromBank(context, ref),
+                icon: const Icon(Icons.account_balance_outlined),
+                label: const Text('Import from bank'),
+              ),
+              if (payments.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => copyText(
+                    context,
+                    rentRecordCsv(
+                      address: p?.address ?? '',
+                      tenant: t.otherParty,
+                      payments: [for (final x in payments) (date: x.date, amount: x.amount, note: x.note)],
+                    ),
+                    what: 'Rent record copied. Paste it into a spreadsheet.',
+                  ),
+                  icon: const Icon(Icons.copy_all_outlined),
+                  label: const Text('Copy rent record'),
+                ),
+              if (landlord)
+                TextButton.icon(
+                  onPressed: () => _rentIncrease(context),
+                  icon: const Icon(Icons.trending_up),
+                  label: const Text('Rent rise dates'),
+                ),
+              TextButton.icon(
                 onPressed: () => editTenancy(context, ref, properties, t: t),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Edit'),
@@ -259,6 +330,155 @@ class _TenancyCard extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// England: when a rent rise can start and what it is as a percentage.
+  Future<void> _rentIncrease(BuildContext context) async {
+    final newRent = TextEditingController();
+    var notice = today(), last = t.start;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final from = earliestRentIncrease(noticeServed: notice, lastIncreaseOrStart: last);
+          final rent = intIn(newRent);
+          final rise = rent == null || t.rent == 0 ? null : (rent - t.rent) / t.rent * 100;
+          return AlertDialog(
+            title: const Text('Rent rise dates'),
+            scrollable: true,
+            content: SizedBox(
+              width: 480,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Notice served on'),
+                  DateField(value: notice, onChanged: (d) => setState(() => notice = d)),
+                  const SizedBox(height: 12),
+                  const Text('Last rent rise, or the tenancy start'),
+                  DateField(value: last, onChanged: (d) => setState(() => last = d)),
+                  const SizedBox(height: 12),
+                  Field(newRent, 'New rent a month', number: true, prefix: '£'),
+                  FigureRow('Earliest the new rent can start', niceDate(from), strong: true),
+                  if (rise != null) FigureRow('Rise on ${gbp(t.rent)}', '${rise.toStringAsFixed(1)}%'),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'England, from 1 May 2026: one rise a year, by a formal notice (section 13, Form 4A) '
+                    'giving at least two months. The tenant can ask a tribunal to set the market rent. '
+                    'Guidance only, not legal advice: check gov.uk before you serve it.',
+                  ),
+                ],
+              ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Paste a bank statement CSV; the rent lines it finds are offered ticked.
+  Future<void> _importFromBank(BuildContext context, WidgetRef ref) async {
+    final text = TextEditingController();
+    final landlord = t.role == 'landlord';
+    final skip = <BankLine>{};
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final parsed = text.text.trim().isEmpty ? null : parseStatement(text.text);
+          final found = parsed == null
+              ? const <BankLine>[]
+              : rentLines(
+                  parsed.lines,
+                  received: landlord,
+                  rent: t.rent,
+                  start: t.start,
+                  end: t.end,
+                  otherParty: t.otherParty,
+                  recorded: [for (final x in payments) (date: x.date, amount: x.amount)],
+                );
+          final chosen = [
+            for (final l in found)
+              if (!skip.contains(l)) l,
+          ];
+          return AlertDialog(
+            title: const Text('Import rent from a bank statement'),
+            scrollable: true,
+            content: SizedBox(
+              width: 560,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Download your statement from online banking as CSV, open it, copy everything and paste '
+                    'it here. It stays on this device. Lines for ${gbp(t.rent)}'
+                    '${t.otherParty.isEmpty ? '' : ' or naming ${t.otherParty}'} '
+                    '${landlord ? 'paid in' : 'paid out'} since ${niceDate(t.start)} are picked out.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: text,
+                    minLines: 4,
+                    maxLines: 8,
+                    autofocus: true,
+                    onChanged: (_) => setState(skip.clear),
+                    decoration: const InputDecoration(labelText: 'Statement CSV'),
+                  ),
+                  const SizedBox(height: 12),
+                  if (parsed?.error != null)
+                    StatusLabel(Status.warning, parsed!.error!)
+                  else if (parsed != null && found.isEmpty)
+                    Text(
+                      '${parsed.lines.length} lines read. None look like this rent, or all are already recorded.',
+                    )
+                  else
+                    for (final l in found)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: !skip.contains(l),
+                        onChanged: (v) => setState(() => v == true ? skip.remove(l) : skip.add(l)),
+                        title: Text('${niceDate(l.date)} · £${(l.amount.abs() / 100).toStringAsFixed(2)}'),
+                        subtitle: l.text.isEmpty
+                            ? null
+                            : Text(l.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: chosen.isEmpty
+                    ? null
+                    : () async {
+                        await ref.mutate((s) async {
+                          for (final l in chosen) {
+                            final id = newId();
+                            await s.book.save(
+                              s.db.rentPayments,
+                              RentPaymentsCompanion.insert(
+                                id: id,
+                                tenancyId: t.id,
+                                date: l.date,
+                                amount: (l.amount.abs() / 100).round(),
+                                note: const Value('From bank statement'),
+                              ),
+                              id,
+                            );
+                          }
+                        });
+                        if (context.mounted) Navigator.pop(context);
+                      },
+                child: Text('Record ${chosen.length}'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

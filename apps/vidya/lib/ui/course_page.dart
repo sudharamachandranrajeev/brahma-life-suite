@@ -3,12 +3,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
+import '../db/database.dart';
 import '../domain/book.dart';
+import '../domain/exam.dart';
+import '../domain/quiz.dart';
 import '../domain/stats.dart';
+import '../domain/study_items.dart' show topicQuiz;
+import 'capstone_page.dart';
+import 'scenario_page.dart';
 import 'charts.dart';
 import 'common.dart';
 import 'dialogs.dart';
 import 'focus_page.dart';
+import 'next_up_card.dart';
+import 'resource_search.dart';
+import 'ready_by_card.dart';
+import 'topic_page.dart';
 import 'zen.dart';
 
 class CoursePage extends ConsumerWidget {
@@ -27,10 +37,20 @@ class CoursePage extends ConsumerWidget {
         final tests = s.assessments.where((a) => a.courseId == id).toList()
           ..sort((a, b) => b.day.compareTo(a.day));
         final spent = s.hoursOn(id);
+        final items = ref.watch(itemsProvider).value ?? const [];
+        final quiz = lastQuizPercents(s.assessments);
         return Scaffold(
           appBar: AppBar(
-            title: Text(c.title),
+            title: CourseTitleHero(
+              id,
+              child: Text(c.title, style: Theme.of(context).appBarTheme.titleTextStyle),
+            ),
             actions: [
+              IconButton(
+                tooltip: 'Find free resources for this course',
+                icon: const Icon(Icons.travel_explore),
+                onPressed: () => openResourceSearch(context, query: c.title, topics: topics),
+              ),
               IconButton(
                 tooltip: 'Focus on this course',
                 icon: const Icon(Icons.self_improvement),
@@ -111,6 +131,9 @@ class CoursePage extends ConsumerWidget {
                             '${spent.toStringAsFixed(1)} h studied${c.hours > 0 ? ' of ~${c.hours} h' : ''}',
                       ),
                       const SizedBox(height: 12),
+                      NextUpCard(courseId: id),
+                      if (c.programId == null || !s.programs.any((p) => p.id == c.programId))
+                        ReadyByCard(courseId: id),
                       SectionCard(
                         title: 'Topics',
                         trailing: IconButton(
@@ -132,31 +155,55 @@ class CoursePage extends ConsumerWidget {
                                         child: const Icon(Icons.delete_outline),
                                       ),
                                       confirmDismiss: (_) => askSure(context, 'Delete topic?', tp.title),
-                                      onDismissed: (_) =>
-                                          ref.mutate((x) => x.book.remove(x.db.learnTopics, tp.id)),
-                                      child: CheckboxListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        controlAffinity: ListTileControlAffinity.leading,
-                                        value: tp.done != null,
-                                        title: Text(
-                                          tp.title,
-                                          style: tp.done != null
-                                              ? const TextStyle(decoration: TextDecoration.lineThrough)
-                                              : null,
-                                        ),
-                                        subtitle: Text(
-                                          tp.done != null
-                                              ? 'Done ${relativeDay(tp.done!, s.today)}'
-                                              : minutesText(tp.minutes),
-                                        ),
-                                        onChanged: (v) => ref.mutate(
-                                          (x) => x.book.setTopicDone(tp, v ?? false, today: s.today),
-                                        ),
+                                      onDismissed: (_) => ref.mutate((x) => x.book.removeTopic(tp.id)),
+                                      child: _TopicTile(
+                                        tp,
+                                        [
+                                          for (final i in items)
+                                            if (i.topicId == tp.id) i,
+                                        ],
+                                        today: s.today,
+                                        quizPercent: quiz[tp.id],
+                                        exams: examAttempts(s.assessments, tp.id),
                                       ),
                                     ),
                                 ],
                               ),
                       ),
+                      if ([
+                            for (final i in items)
+                              if (i.type == 'capstone' && topics.any((tp) => tp.id == i.topicId)) i,
+                          ]
+                          case final caps when caps.isNotEmpty)
+                        SectionCard(
+                          title: caps.length == 1 ? 'Capstone' : 'Capstones',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final c in caps) CapstoneCard(c.id, key: Key('course-capstone-${c.id}')),
+                            ],
+                          ),
+                        ),
+                      if ([
+                            for (final i in items)
+                              if (i.type == 'scenario' &&
+                                  i.retired.isEmpty &&
+                                  topics.any((tp) => tp.id == i.topicId))
+                                i,
+                          ]
+                          case final tests when tests.isNotEmpty)
+                        SectionCard(
+                          title: tests.length == 1 ? 'Stress test' : 'Stress tests',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final (k, c) in tests.indexed) ...[
+                                if (k > 0) const SizedBox(height: 12),
+                                ScenarioCard(c.id, key: Key('course-scenario-${c.id}')),
+                              ],
+                            ],
+                          ),
+                        ),
                       SectionCard(
                         title: 'Tests',
                         trailing: IconButton(
@@ -199,4 +246,47 @@ class CoursePage extends ConsumerWidget {
       },
     ),
   );
+}
+
+/// A topic on the course page: the box ticks it off, a tap opens its page.
+class _TopicTile extends ConsumerWidget {
+  const _TopicTile(this.tp, this.items, {required this.today, this.quizPercent, this.exams = const []});
+  final Topic tp;
+  final List<StudyItem> items;
+  final String today;
+  final int? quizPercent;
+
+  /// The topic's exam attempts, oldest first.
+  final List<Assessment> exams;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final done = items.where((i) => i.done != null).length;
+    final quiz = topicQuiz(items);
+    final exam = quiz == null ? null : examRules(quiz);
+    final nextExam = exam == null ? null : examNextDay(exams, exam);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Checkbox(
+        value: tp.done != null,
+        onChanged: (v) =>
+            tickTopic(context, ref, tp, items, v ?? false, today: today, quizPercent: quizPercent),
+      ),
+      title: Text(
+        tp.title,
+        style: tp.done != null ? const TextStyle(decoration: TextDecoration.lineThrough) : null,
+      ),
+      subtitle: Text(
+        [
+          tp.done != null ? 'Done ${relativeDay(tp.done!, today)}' : minutesText(tp.minutes),
+          if (items.isNotEmpty) '$done of ${items.length} items',
+          if (quizPercent != null) '${exam != null ? 'exam' : 'quiz'} $quizPercent%',
+          if (exam != null && quizPercent == null) 'exam not taken',
+          if (examLocked(nextExam, today)) 'next exam ${niceDate(nextExam!)}',
+        ].join(' · '),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => openTopic(context, tp.id),
+    );
+  }
 }

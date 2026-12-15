@@ -9,12 +9,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/navigation.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/evidence.dart' show storyFromWin, winDate;
 import '../domain/insights.dart';
 import '../domain/json.dart';
 import '../domain/linkedin_export.dart';
 import '../domain/pipeline.dart';
+import '../domain/todos.dart';
 import 'common.dart';
 import 'kit/kit.dart';
+import 'story_editor.dart' show storyFromWinEditor;
+import 'todos.dart';
 
 const _kindIcons = {
   'certification': Icons.verified_outlined,
@@ -83,12 +87,18 @@ class _GrowthPageState extends ConsumerState<GrowthPage> {
         AsyncList(
           ref.watch(growthProvider),
           builder: (items) {
-            final all = items.where((g) => !noteKinds.containsKey(g.kind)).toList();
+            final all = items.where((g) => !noteKinds.containsKey(g.kind) && g.kind != todoKind).toList();
             final notes = items.where((g) => noteKinds.containsKey(g.kind)).toList()
               ..sort((a, b) => b.added.compareTo(a.added));
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [_plan(all), const SizedBox(height: 12), _NotesCard(notes), const _LinkedInCard()],
+              children: [
+                TodoCard(todosIn(items), showDone: showDone),
+                _plan(all),
+                const SizedBox(height: 12),
+                _NotesCard(notes),
+                const _LinkedInCard(),
+              ],
             );
           },
         ),
@@ -355,47 +365,55 @@ class _NotesCard extends ConsumerWidget {
   final List<GrowthItem> notes;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SectionCard(
-    title: 'Ideas and wins',
-    hint: 'growth.notes',
-    trailing: TextButton.icon(
-      onPressed: () => editNote(context, ref, null),
-      icon: const Icon(Icons.add),
-      label: const Text('Note'),
-    ),
-    child: notes.isEmpty
-        ? const Text(
-            'Jot down anything that could help: an idea, a tip someone gave you, a company to watch, a win '
-            'or praise at work. The AI takes them into account in your assessment, career map, job search, '
-            'CVs and interview practice.',
-          )
-        : Column(
-            children: [
-              for (final n in notes)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(_kindIcons[n.kind]),
-                  title: Text(n.title),
-                  subtitle: Text(
-                    [if (n.why.isNotEmpty) n.why, '${noteKinds[n.kind]} · ${niceDate(n.added)}'].join('\n'),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stories = ref.watch(storiesProvider).value ?? const <Story>[];
+    return SectionCard(
+      title: 'Ideas and wins',
+      hint: 'growth.notes',
+      trailing: TextButton.icon(
+        onPressed: () => editNote(context, ref, null),
+        icon: const Icon(Icons.add),
+        label: const Text('Note'),
+      ),
+      child: notes.isEmpty
+          ? const Text(
+              'Jot down anything that could help: an idea, a tip someone gave you, a company to watch, a win '
+              'or praise at work. The AI takes them into account in your assessment, career map, job search, '
+              'CVs and interview practice.',
+            )
+          : Column(
+              children: [
+                for (final n in notes)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(_kindIcons[n.kind]),
+                    title: Text(n.title),
+                    subtitle: Text(
+                      [
+                        if (n.why.isNotEmpty) n.why,
+                        '${noteKinds[n.kind]} · ${niceDate(n.kind == 'win' ? winDate(n) : n.added)}',
+                        if (n.kind == 'win' && storyFromWin(stories, n) != null) 'Became a story',
+                      ].join('\n'),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => editNote(context, ref, n),
+                    trailing: n.url.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.open_in_new),
+                            tooltip: 'Open',
+                            onPressed: () => openLink(context, n.url),
+                          ),
                   ),
-                  onTap: () => editNote(context, ref, n),
-                  trailing: n.url.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.open_in_new),
-                          tooltip: 'Open',
-                          onPressed: () => openLink(context, n.url),
-                        ),
-                ),
-            ],
-          ),
-  );
+              ],
+            ),
+    );
+  }
 }
 
-/// Adds or edits an idea or win; an idea can become a goal in the plan.
+/// Adds or edits an idea or win; an idea can become a goal in the plan,
+/// and a win a STAR story (plan C3).
 Future<void> editNote(BuildContext context, WidgetRef ref, GrowthItem? n) {
   final title = TextEditingController(text: n?.title);
   final detail = TextEditingController(text: n?.why);
@@ -438,6 +456,20 @@ Future<void> editNote(BuildContext context, WidgetRef ref, GrowthItem? n) {
                 icon: const Icon(Icons.flag_outlined),
                 label: const Text('Make it a goal'),
               ),
+            if (n.kind == 'win')
+              TextButton.icon(
+                key: const ValueKey('win-to-story'),
+                onPressed: () async {
+                  Navigator.of(context, rootNavigator: true).pop(false);
+                  if (context.mounted) await storyFromWinEditor(context, ref, n);
+                },
+                icon: const Icon(Icons.auto_stories_outlined),
+                label: Text(
+                  storyFromWin(ref.read(storiesProvider).value ?? const [], n) == null
+                      ? 'Make a STAR story'
+                      : 'Open the story',
+                ),
+              ),
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
               onPressed: () async {
@@ -460,6 +492,8 @@ Future<void> editNote(BuildContext context, WidgetRef ref, GrowthItem? n) {
           detail: detail.text.trim(),
           url: url.text.trim(),
           added: n?.added ?? today(),
+          happened: n?.done,
+          tags: n?.provider ?? '',
         ),
       );
       return null;
