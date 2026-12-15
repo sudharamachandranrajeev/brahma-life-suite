@@ -1,0 +1,157 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/db/database.dart';
+import 'package:udyoga/domain/activity.dart';
+import 'package:udyoga/domain/book.dart';
+import 'package:udyoga/domain/todos.dart';
+import 'package:udyoga/ui/activity_ui.dart';
+import 'package:udyoga/ui/applications_page.dart';
+
+import 'app_harness.dart';
+
+/// Two made-up applications and a few steps.
+Future<void> seed(CareerBook b) async {
+  for (final (id, title, company) in [
+    ('a1', 'Care Assistant', 'Sample Trust'),
+    ('a2', 'Ward Clerk', 'Exampletown Health'),
+  ]) {
+    await b.save(
+      b.db.jobApplications,
+      JobApplicationsCompanion.insert(
+        id: id,
+        title: title,
+        company: Value(company),
+        stage: const Value('applied'),
+        applied: const Value('2026-12-10'),
+        updated: '2026-12-10',
+      ),
+      id,
+    );
+  }
+  await b.addStep(
+    ActivityKind.openPage,
+    'Opened the job site',
+    applicationId: 'a1',
+    url: 'https://jobs.example/apply/1',
+    at: DateTime(2026, 12, 11, 9),
+  );
+  await b.addStep(
+    ActivityKind.followUp,
+    'Chased the ward clerk post',
+    applicationId: 'a2',
+    at: DateTime(2026, 12, 12, 9),
+  );
+  await b.addStep(
+    ActivityKind.callLogged,
+    'Call with Sample Trust HR',
+    applicationId: 'a1',
+    at: DateTime(2026, 12, 13, 9),
+  );
+}
+
+void main() {
+  testWidgets('the application page shows its steps, logs a chase-up and keeps its rating', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: seed);
+    await app.run(home: const ApplicationPage('a1'));
+
+    expect(find.text('Steps you took'), findsOneWidget);
+    expect(find.text('Call with Sample Trust HR'), findsOneWidget);
+    expect(find.text('Opened the job site'), findsOneWidget);
+    expect(find.text('Chased the ward clerk post'), findsNothing, reason: 'another application');
+    // Newest first.
+    expect(
+      tester.getTopLeft(find.text('Call with Sample Trust HR')).dy,
+      lessThan(tester.getTopLeft(find.text('Opened the job site')).dy),
+    );
+
+    await app.tapText('I chased it up');
+    expect(find.text('How did that go?'), findsOneWidget, reason: 'the one-line feedback prompt');
+    await app.tap(find.byKey(const ValueKey('activity.feedback.4')));
+    final chased = (await tester.runAsync(() => app.book.activity(applicationId: 'a1')))!.first;
+    expect(
+      (chased.kind, chased.title, chased.feedbackRating),
+      (ActivityKind.followUp.name, 'Chased it up', 4),
+    );
+    expect(find.text('Kept: 4 of 5.'), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('the feedback prompt can be skipped: the step stays without a rating', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: seed);
+    await app.run(home: const ApplicationPage('a1'));
+    await app.tapText('I chased it up');
+    expect(find.text('How did that go?'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+    await app.settle();
+    expect(find.text('How did that go?'), findsNothing);
+    final chased = (await tester.runAsync(() => app.book.activity(applicationId: 'a1')))!.first;
+    expect((chased.title, chased.feedbackRating), ('Chased it up', null));
+    await app.close();
+  });
+
+  testWidgets('Log a call keeps who, when, outcome and next step, and adds the to-do', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: seed);
+    await app.run(home: const ApplicationPage('a2'));
+
+    await app.tap(find.byKey(const ValueKey('activity.logCall')));
+    await app.tapText('Log it');
+    expect(find.text('Say who the call was with, so you can find it later.'), findsOneWidget);
+
+    await app.enter('Who', 'Robin Example, ward manager');
+    await app.enter('Time', '15:45');
+    await app.enter('Outcome', 'Invited to interview');
+    await app.enter('Next step', 'Book the interview slot');
+    await app.tap(find.byKey(const ValueKey('call.todo')));
+    await app.tapText('Log it');
+
+    final step = (await tester.runAsync(() => app.book.activity(applicationId: 'a2')))!.first;
+    expect(step.kind, ActivityKind.callLogged.name);
+    expect(step.title, 'Call with Robin Example, ward manager');
+    expect(step.at.substring(11, 16), '15:45');
+    expect(step.detail, 'Outcome: Invited to interview\nNext step: Book the interview slot');
+    expect((await tester.runAsync(app.book.todos))!.single.title, 'Book the interview slot');
+    expect(find.text('Call with Robin Example, ward manager'), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('the journal lists every step and filters by kind and by application', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(seed: seed);
+    await app.run(home: const JournalPage());
+
+    expect(find.text('3 steps'), findsOneWidget);
+    expect(find.textContaining('Care Assistant at Sample Trust'), findsWidgets);
+
+    await app.tap(find.byKey(const ValueKey('journal.kind')));
+    await app.tapText('Call');
+    expect(find.text('1 step'), findsOneWidget);
+    expect(find.text('Call with Sample Trust HR'), findsOneWidget);
+    expect(find.text('Opened the job site'), findsNothing);
+
+    await app.tap(find.byKey(const ValueKey('journal.application')));
+    await app.tapText('Ward Clerk at Exampletown Health');
+    expect(find.text('No steps match'), findsOneWidget);
+    expect(find.textContaining('Choose Every kind and Every application'), findsOneWidget);
+
+    await app.tap(find.byKey(const ValueKey('journal.kind')));
+    await app.tapText('Every kind');
+    expect(find.text('1 step'), findsOneWidget);
+    expect(find.text('Chased the ward clerk post'), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('the journal sits under Jobs and explains itself when empty', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open();
+    await app.run();
+    await app.go('Journal');
+    expect(find.text('Your journal is empty'), findsOneWidget);
+    expect(find.textContaining('Start by logging a call'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await app.close();
+  });
+}

@@ -9,8 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/navigation.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/activity.dart';
 import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
+import 'activity_ui.dart';
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -330,10 +332,19 @@ class ApplicationBoard extends ConsumerWidget {
   }
 }
 
-/// Moves [a] to [stage] today, as the stage menu on its page does.
+/// Moves [a] to [stage] today, as the stage menu on its page does, logs
+/// the step and asks how it went.
 Future<void> moveApplication(BuildContext context, WidgetRef ref, JobApplication a, Stage stage) async {
   await ref.mutate((s) => s.book.moveTo(a.id, stage, date: today()));
-  if (context.mounted) showMessage(context, '${a.title}: ${stage.label}.');
+  if (!context.mounted) return;
+  await logFinishedStep(
+    context,
+    ref,
+    ActivityKind.other,
+    'Moved to ${stage.label}',
+    applicationId: a.id,
+    question: '${a.title}: ${stage.label}. How did it go?',
+  );
 }
 
 class _BoardColumn extends ConsumerWidget {
@@ -590,7 +601,18 @@ class ApplicationPage extends ConsumerWidget {
                 label: 'Stage',
                 value: stage,
                 options: {for (final s in Stage.values) s: s.label},
-                onChanged: (s) => ref.mutate((x) => x.book.moveTo(id, s, date: now)),
+                onChanged: (s) async {
+                  await ref.mutate((x) => x.book.moveTo(id, s, date: now));
+                  if (context.mounted) {
+                    await logFinishedStep(
+                      context,
+                      ref,
+                      ActivityKind.other,
+                      'Moved to ${s.label}',
+                      applicationId: id,
+                    );
+                  }
+                },
               ),
               Text(
                 [
@@ -647,9 +669,20 @@ class ApplicationPage extends ConsumerWidget {
                   runSpacing: 8,
                   children: [
                     FilledButton.tonalIcon(
-                      onPressed: () => ref.mutate(
-                        (s) => s.book.logEvent(id, 'followup', at: nowLocal(), summary: 'Chased up'),
-                      ),
+                      onPressed: () async {
+                        await ref.mutate(
+                          (s) => s.book.logEvent(id, 'followup', at: nowLocal(), summary: 'Chased up'),
+                        );
+                        if (context.mounted) {
+                          await logFinishedStep(
+                            context,
+                            ref,
+                            ActivityKind.followUp,
+                            'Chased it up',
+                            applicationId: id,
+                          );
+                        }
+                      },
                       icon: const Icon(Icons.done),
                       label: const Text('I chased it up'),
                     ),
@@ -723,6 +756,7 @@ class ApplicationPage extends ConsumerWidget {
                 ),
         ),
         KeptCopiesSection(id),
+        ActivitySection(id),
         SectionCard(
           title: 'Timeline',
           child: events.isEmpty
@@ -915,7 +949,7 @@ class ApplicationPage extends ConsumerWidget {
     if (!await confirm(
       context,
       title: 'Delete this application?',
-      message: 'It and its timeline are removed from every device.',
+      message: 'It, its timeline and its steps are removed from every device.',
       action: 'Delete',
       destructive: true,
     )) {
@@ -925,6 +959,9 @@ class ApplicationPage extends ConsumerWidget {
       final events = await (s.db.select(s.db.jobEvents)..where((e) => e.applicationId.equals(a.id))).get();
       for (final e in events) {
         await s.book.remove(s.db.jobEvents, e.id);
+      }
+      for (final step in await s.book.activity(applicationId: a.id)) {
+        await s.book.remove(s.db.careerActivity, step.id);
       }
       await s.book.remove(s.db.jobApplications, a.id);
     });

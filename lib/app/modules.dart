@@ -1,6 +1,7 @@
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
 
+import '../ui/activity_ui.dart';
 import '../ui/applications_page.dart';
 import '../ui/career_page.dart';
 import '../ui/coach_page.dart';
@@ -54,6 +55,15 @@ final applicationsPage = Destination(
   icon: Icons.send_outlined,
   selectedIcon: Icons.send,
   page: (_) => const ApplicationsPage(),
+);
+
+/// The case-study journal: every step of the search, filtered and exported.
+final journalPage = Destination(
+  id: 'journal',
+  label: 'Journal',
+  icon: Icons.menu_book_outlined,
+  selectedIcon: Icons.menu_book,
+  page: (_) => const JournalPage(),
 );
 
 /// Every conversation with every person, on any channel, as chat threads.
@@ -148,7 +158,7 @@ final pageGroups = <PageGroup>[
     label: 'Jobs',
     icon: Icons.work_outline,
     selectedIcon: Icons.work,
-    pages: [jobsPage, applicationsPage, explorePage],
+    pages: [jobsPage, applicationsPage, journalPage, explorePage],
   ),
   PageGroup(
     id: 'network',

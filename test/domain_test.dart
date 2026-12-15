@@ -376,11 +376,12 @@ void main() {
   });
 
   group('updates', () {
-    test('versions compare number by number, ignoring a pre-release suffix', () {
+    test('versions compare number by number, a test build before its release', () {
       expect(isNewer('0.10.0', '0.9.9'), isTrue);
       expect(isNewer('v0.3.0-beta.1', '0.2.0'), isTrue);
       expect(isNewer('0.2.0', '0.2.0'), isFalse);
       expect(isNewer('0.2', '0.2.1'), isFalse);
+      expect(isNewer('0.3.0', '0.3.0-beta.1'), isTrue);
     });
 
     Map<String, Object?> release(String tag, {bool draft = false}) => {

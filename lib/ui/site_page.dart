@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/page_tools.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/activity.dart';
 import '../domain/answer_pack.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
@@ -75,11 +76,23 @@ class _SitePageState extends ConsumerState<SitePage> {
           _embedded = w;
           _opened = true;
         });
+        if (_applying) {
+          await ref.mutate(
+            (s) => s.book.addStep(
+              ActivityKind.openPage,
+              'Opened the job site',
+              url: widget.url,
+              applicationId: widget.applicationId,
+            ),
+          );
+        }
       }
     } on Object catch (e) {
       // No web view on this device (Linux needs WebKitGTK 4.1): the system
       // browser still works, without page copies.
       _browser = null;
+      if (!mounted) return;
+      await ref.read(sessionProvider).book.reportProblem('browser', 'The in-app browser did not open', e);
       if (!mounted) return;
       showMessage(context, 'Opening it in your browser instead ($e).');
       await openLink(context, widget.url);

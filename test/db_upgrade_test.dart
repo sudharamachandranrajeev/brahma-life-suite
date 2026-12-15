@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 21;
+const latest = 22;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -41,6 +41,7 @@ const latest = 21;
       db.careerSocialLeads.actualTableName,
     ],
     20: [db.bridgeWorkLog.actualTableName],
+    22: [db.careerActivity.actualTableName, db.careerProblemReports.actualTableName],
   },
   columns: {
     4: {
@@ -238,6 +239,32 @@ void main() {
       await db.close();
     });
   }
+
+  test('a database from version 21 gains an empty activity log and report queue, synced', () async {
+    final file = File('${dir.path}/activity.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('DROP TABLE career_activity');
+    await db.customStatement('DROP TABLE career_problem_reports');
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Care Assistant', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 21');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Care Assistant');
+    expect(await db.select(db.careerActivity).get(), isEmpty);
+    expect(await db.select(db.careerProblemReports).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_activity', 'career_problem_reports']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'career_activity_application'",
+        )
+        .get();
+    expect(indexes, hasLength(1));
+    await db.close();
+  });
 
   test('a story from before version 14 reads with no tags, no date and no uses', () async {
     final file = File('${dir.path}/stories.db');

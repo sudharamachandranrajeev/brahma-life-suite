@@ -26,6 +26,7 @@ import 'resume.dart';
 import 'saved_searches.dart';
 import 'search_plans.dart' show withPlan;
 import 'subscription.dart';
+import 'update.dart' show UpdateChannel;
 import 'vidya_link.dart';
 import 'work_rights.dart';
 
@@ -94,6 +95,9 @@ abstract final class LocalKeys {
 
   /// 'off' when Udyoga should not look for a new version at start.
   static const updateOnStart = 'udyoga.update.on_start';
+
+  /// 'test' when this device takes test builds; stable otherwise.
+  static const updateChannel = 'udyoga.update.channel';
 
   /// Folders on this device to read documents from, JSON list of paths.
   static const documentFolders = 'udyoga.documents.folders';
@@ -439,6 +443,13 @@ class CareerBook {
   Future<bool> updateOnStart() async => await db.localSetting(LocalKeys.updateOnStart) != 'off';
 
   Future<void> setUpdateOnStart(bool on) => db.setLocalSetting(LocalKeys.updateOnStart, on ? 'on' : 'off');
+
+  /// Which releases this device takes (stable unless the user asked for
+  /// test builds). Kept on this device only.
+  Future<UpdateChannel> updateChannel() async =>
+      UpdateChannel.of(await db.localSetting(LocalKeys.updateChannel));
+
+  Future<void> setUpdateChannel(UpdateChannel c) => db.setLocalSetting(LocalKeys.updateChannel, c.name);
 
   /// The folders this device reads documents from.
   Future<List<String>> documentFolders() async =>

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/page_tools.dart';
 import '../app/providers.dart';
+import '../domain/activity.dart';
 import '../domain/ai.dart';
 import '../domain/assist_fill.dart';
 import '../domain/employers.dart';
@@ -26,7 +27,14 @@ Future<void> readOpenPage(BuildContext context, WidgetRef ref, SiteBrowser brows
   try {
     page = await browser.snapshot();
   } on Object catch (e) {
-    if (context.mounted) showMessage(context, 'Could not read the page: $e');
+    await ref.read(sessionProvider).book.reportProblem('pageReader', 'Could not read the open page', e);
+    if (context.mounted) {
+      showMessage(
+        context,
+        'Could not read the page: $e. Udyoga has noted the problem for a fix. Wait for the page to finish '
+        'loading, then try Read this page again.',
+      );
+    }
     return;
   }
   if (!context.mounted) return;

@@ -4,6 +4,7 @@ import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, che
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:http/http.dart' as http;
 
+import 'activity.dart';
 import 'advisor.dart';
 import 'ats.dart';
 import 'book.dart';
@@ -272,6 +273,15 @@ class Refresher {
             report
               ..found += s.postings.length
               ..problems.addAll(s.problems);
+            // Site names and technical errors only; the rules' names are the person's own.
+            for (final problem in s.problems) {
+              await book.reportProblem(
+                'siteWatch',
+                'A watched job site could not be read',
+                problem,
+                personal: [for (final r in rules) r.name],
+              );
+            }
             final fresh = await book.importPostings(s.postings, p, today: today);
             for (final id in fresh) {
               final j = await book.job(id);

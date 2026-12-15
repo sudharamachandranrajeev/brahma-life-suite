@@ -82,30 +82,84 @@ String androidAbi() => switch (Abi.current()) {
   _ => 'arm64-v8a',
 };
 
-/// "v0.10.2-beta.1" → [0, 10, 2]; anything after a '-' is dropped and a part
-/// that is not a number counts as 0.
+/// This build's full version, test suffix included ("0.12.0-beta.1"). The
+/// release workflow passes it in, because the platforms' own version fields
+/// take numbers only (a test build reports "0.12.0" there). Empty in local
+/// builds, which use the platform's version.
+const builtVersion = String.fromEnvironment('UDYOGA_VERSION');
+
+/// "v0.10.2-beta.1" → [0, 10, 2]: the numbers before any '-' or '+'; a part
+/// that is not a number counts as 0. The test suffix is [versionSuffix].
 List<int> versionParts(String version) => [
-  for (final p in version.trim().replaceFirst(RegExp(r'^[vV]'), '').split('-').first.split('.'))
-    int.tryParse(p) ?? 0,
+  for (final p in _bare(version).split('-').first.split('.')) int.tryParse(p) ?? 0,
 ];
 
-/// Whether [candidate] is newer than [current], number by number.
-bool isNewer(String candidate, String current) {
-  final a = versionParts(candidate), b = versionParts(current);
-  for (var i = 0; i < a.length || i < b.length; i++) {
-    final x = i < a.length ? a[i] : 0, y = i < b.length ? b[i] : 0;
-    if (x != y) return x > y;
-  }
-  return false;
+/// "0.12.0-beta.2" → "beta.2"; '' for a stable version.
+String versionSuffix(String version) {
+  final v = _bare(version);
+  final dash = v.indexOf('-');
+  return dash < 0 ? '' : v.substring(dash + 1);
 }
 
-/// The newest release in GitHub's list (pre-releases count, drafts do not).
-Release? newestRelease(Object? list) {
+/// Without the leading v and any "+build" part.
+String _bare(String version) => version.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
+
+/// Whether [version] is a test build: its tag has a suffix, as in
+/// v0.12.0-beta.1. Stable versions are plain numbers.
+bool isTestBuild(String version) => versionSuffix(version).isNotEmpty;
+
+/// Orders versions: number by number, then a test build before the release
+/// it leads to (0.12.0-beta.1 < 0.12.0-beta.2 < 0.12.0), and test builds of
+/// one version by their parts, numbers as numbers.
+int compareVersions(String a, String b) {
+  final x = versionParts(a), y = versionParts(b);
+  for (var i = 0; i < x.length || i < y.length; i++) {
+    final p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;
+    if (p != q) return p.compareTo(q);
+  }
+  final s = versionSuffix(a), t = versionSuffix(b);
+  if (s.isEmpty || t.isEmpty) return s.isEmpty == t.isEmpty ? 0 : (s.isEmpty ? 1 : -1);
+  final sp = s.split('.'), tp = t.split('.');
+  for (var i = 0; i < sp.length && i < tp.length; i++) {
+    final m = int.tryParse(sp[i]), n = int.tryParse(tp[i]);
+    final c = m != null && n != null
+        ? m.compareTo(n)
+        : m != null
+        ? -1
+        : n != null
+        ? 1
+        : sp[i].compareTo(tp[i]);
+    if (c != 0) return c;
+  }
+  return sp.length.compareTo(tp.length);
+}
+
+/// Whether [candidate] is newer than [current] (see [compareVersions]).
+bool isNewer(String candidate, String current) => compareVersions(candidate, current) > 0;
+
+/// Which releases this device takes: stable ones only (the default), or
+/// test builds too.
+enum UpdateChannel {
+  stable,
+  test;
+
+  static UpdateChannel of(String? name) => name == test.name ? test : stable;
+}
+
+/// "0.12.0-beta.1, test build" or "0.11.0, stable".
+String versionLabel(String version) => '$version, ${isTestBuild(version) ? 'test build' : 'stable'}';
+
+/// The newest release in GitHub's list that [channel] takes: the stable
+/// channel skips test builds (tags with a suffix), the test channel takes
+/// the newest of all. Drafts never count. GitHub's own pre-release mark is
+/// not used: every v0.* release carries it.
+Release? newestRelease(Object? list, {UpdateChannel channel = UpdateChannel.test}) {
   Release? best;
   for (final j in list is List ? list : const []) {
     if (obj(j)['draft'] == true) continue;
     final r = Release.fromJson(obj(j));
-    if (r.version.isNotEmpty && (best == null || isNewer(r.version, best.version))) best = r;
+    if (r.version.isEmpty || (channel == UpdateChannel.stable && isTestBuild(r.version))) continue;
+    if (best == null || isNewer(r.version, best.version)) best = r;
   }
   return best;
 }
@@ -140,9 +194,23 @@ class Updater {
 
   static const _agent = {'user-agent': 'Udyoga'};
 
-  /// The newest release when it is newer than this build and has a file for
-  /// this device, otherwise null.
-  Future<Release?> check() async {
+  /// The newest release [channel] takes when it is newer than this build and
+  /// has a file for this device, otherwise null.
+  Future<Release?> check({UpdateChannel channel = UpdateChannel.stable}) async {
+    final r = newestRelease(await _releases(), channel: channel);
+    return r != null && isNewer(r.version, current) && r.installerFor(os, abi: abi) != null ? r : null;
+  }
+
+  /// The newest stable release with a file for this device, even when it is
+  /// older than this build: the way back from a test build. Null when
+  /// there is none.
+  Future<Release?> newestStable() async {
+    final r = newestRelease(await _releases(), channel: UpdateChannel.stable);
+    return r != null && r.installerFor(os, abi: abi) != null ? r : null;
+  }
+
+  /// GitHub's list of releases, decoded.
+  Future<Object?> _releases() async {
     final http.Response response;
     try {
       response = await _http
@@ -158,8 +226,7 @@ class Updater {
     if (response.statusCode != 200) {
       throw UpdateException('GitHub answered with error ${response.statusCode}.');
     }
-    final r = newestRelease(jsonDecode(utf8.decode(response.bodyBytes)));
-    return r != null && isNewer(r.version, current) && r.installerFor(os, abi: abi) != null ? r : null;
+    return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
   /// Downloads this device's file of [release] and checks it against the

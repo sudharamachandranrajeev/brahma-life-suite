@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Test builds: Settings > Updates has a **Get test builds** switch, off by default. With it on, Udyoga offers test versions (named like 0.12.0-beta.1) as well as normal ones. With it off, test versions are never offered. The setting is kept on this device across restarts.
+- **Go back to stable** (Settings > Updates): on a computer, it installs the newest normal version, even when that is older than the test build, through the same checked install as any update. On a phone, it turns test builds off and explains that the next normal version installs as usual; nothing is uninstalled.
+- The version in Settings now says what kind it is, for example "0.12.0-beta.1, test build" or "0.11.0, stable".
+- Journal (under Jobs): every step you took, newest first, filtered by kind and by application. **Export** saves or shares it as a Markdown file.
+- Each application page has **Steps you took**: moving it to a new stage, chasing it up, opening its job site and calls you logged.
+- **Log a call** (on an application page and in the Journal): who, when, how it went and the next step. Tick the box to add the next step to your to-do list.
+- After moving an application, chasing it up or finishing a spoken practice round, a short "How did that go?" line asks for 1 to 5 stars. It is easy to skip; you can add a note.
+- Problem reports: when a mail check, the in-app browser, page reading or a watched job site fails, Udyoga keeps a short note of what failed (with the app version and device type) so it can be fixed. Names, e-mail addresses, links past the site name, file paths and long numbers are removed first. The notes sync with your other data; there is no separate upload.
+- Database schema 22 (activity log and problem reports).
+
 ## 0.11.0 (2026-12-14)
 
 - Today: each "See all N" opens a page with exactly those N rows (follow-ups, replies, keep in touch, watched employers, closing this week, and the to-do list). Before, it opened another page whose rows did not match the number.

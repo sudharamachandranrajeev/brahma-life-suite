@@ -31,7 +31,11 @@ jobs:
           else
             version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
           fi
-          # Platform version fields take numbers only: 0.1.0-beta.1 builds as 0.1.0.
+          # Platform version fields take numbers only: 0.1.0-beta.1 builds as 0.1.0,
+          # and the full version reaches the app as UDYOGA_VERSION (its updater
+          # tells test builds from stable ones by it). The build number is the
+          # run number, which only goes up, so Android's versionCode grows from
+          # each build to the next, test or stable, in the order they are tagged.
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "name=${version%%-*}" >> "$GITHUB_OUTPUT"
           echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
@@ -87,12 +91,14 @@ jobs:
           UDYOGA_KEYSTORE_PASSWORD: ${{ secrets.UDYOGA_KEYSTORE_PASSWORD }}
           UDYOGA_KEY_ALIAS: ${{ secrets.UDYOGA_KEY_ALIAS }}
           UDYOGA_KEY_PASSWORD: ${{ secrets.UDYOGA_KEY_PASSWORD }}
+          UDYOGA_VERSION: ${{ needs.version.outputs.version }}
         run: |
           # One APK per ABI keeps each download small (the speech engines are
           # native). The 64-bit ARM one keeps the plain -android.apk name, which
           # older Udyoga versions' updaters look for.
           flutter build apk --release --split-per-abi \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=UDYOGA_VERSION="$UDYOGA_VERSION"
           mkdir -p dist
           v=${{ needs.version.outputs.version }}
           out=build/app/outputs/flutter-apk
@@ -118,9 +124,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build
+        env:
+          UDYOGA_VERSION: ${{ needs.version.outputs.version }}
         run: |
           flutter build windows --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=UDYOGA_VERSION="$UDYOGA_VERSION"
       - name: Bundle the Visual C++ runtime
         run: |
           # So the app runs on a fresh Windows without the VC++ redistributable.
@@ -192,9 +201,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Build
+        env:
+          UDYOGA_VERSION: ${{ needs.version.outputs.version }}
         run: |
           flutter build linux --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=UDYOGA_VERSION="$UDYOGA_VERSION"
       - name: Tarball
         run: |
           version=${{ needs.version.outputs.version }}
