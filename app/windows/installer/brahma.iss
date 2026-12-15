@@ -2,8 +2,9 @@
 ; (flutter build windows) and compiles this with
 ;   iscc /DAppVersion=0.1.0 windows\installer\brahma.iss
 ; Installs for the current user by default (no admin prompt). Interactive
-; uninstall asks whether to also delete local data in %APPDATA%\Brahma and
-; %LOCALAPPDATA%\Brahma (default No). Silent uninstall keeps user data intact.
+; uninstall asks whether to also delete local Brahma Suite data in
+; %APPDATA%\Brahma\Brahma and %LOCALAPPDATA%\Brahma\Brahma (default No),
+; leaving sibling standalone apps untouched. Silent uninstall keeps user data.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -54,14 +55,26 @@ Filename: "{app}\brahma.exe"; Description: "{cm:LaunchProgram,Brahma}"; Flags: n
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
+  RoamingBase: string;
+  LocalBase: string;
   RoamingDir: string;
   LocalDir: string;
+  HasRoaming: Boolean;
+  HasLocal: Boolean;
 begin
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
   begin
-    RoamingDir := ExpandConstant('{userappdata}\Brahma');
-    LocalDir := ExpandConstant('{localappdata}\Brahma');
-    if DirExists(RoamingDir) or DirExists(LocalDir) then
+    RoamingBase := ExpandConstant('{userappdata}');
+    LocalBase := ExpandConstant('{localappdata}');
+    HasRoaming := (RoamingBase <> '') and (Length(RoamingBase) > 3);
+    HasLocal := (LocalBase <> '') and (Length(LocalBase) > 3);
+    RoamingDir := '';
+    LocalDir := '';
+    if HasRoaming then
+      RoamingDir := RoamingBase + '\Brahma\Brahma';
+    if HasLocal then
+      LocalDir := LocalBase + '\Brahma\Brahma';
+    if (HasRoaming and DirExists(RoamingDir)) or (HasLocal and DirExists(LocalDir)) then
     begin
       if MsgBox(
         'Do you also want to remove your local Brahma encrypted data and settings?' + #13#10 + #13#10 +
@@ -70,10 +83,16 @@ begin
         MB_YESNO or MB_DEFBUTTON2
       ) = IDYES then
       begin
-        if DirExists(RoamingDir) then
+        if HasRoaming and DirExists(RoamingDir) then
+        begin
           DelTree(RoamingDir, True, True, True);
-        if DirExists(LocalDir) then
+          RemoveDir(RoamingBase + '\Brahma');
+        end;
+        if HasLocal and DirExists(LocalDir) then
+        begin
           DelTree(LocalDir, True, True, True);
+          RemoveDir(LocalBase + '\Brahma');
+        end;
       end;
     end;
   end;
