@@ -9,6 +9,8 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' show newId;
 import 'package:crypto/crypto.dart' as crypto;
@@ -243,24 +245,134 @@ class BriefSourceException implements Exception {
   String toString() => message;
 }
 
-/// Fetches one of the employer's own pages (careers, values, about) for
-/// the brief and returns its title and text. Review sites, LinkedIn and
-/// Facebook are refused: those are read only from pages the person opens.
-Future<({String title, String text})> fetchBriefPage(http.Client client, String url) async {
-  final u = Uri.tryParse(url.trim());
-  if (u == null || !u.hasScheme || !(u.scheme == 'https' || u.scheme == 'http') || u.host.isEmpty) {
-    throw BriefSourceException('That is not a web address.');
+/// Looks up the addresses a host name stands for (the system's DNS).
+typedef HostLookup = Future<List<InternetAddress>> Function(String host);
+
+Future<List<InternetAddress>> _lookup(String host) => InternetAddress.lookup(host);
+
+/// The most bytes read from a brief page, the most redirects followed, and
+/// how long the whole fetch may take.
+const briefMaxBytes = 2 * 1024 * 1024, briefMaxRedirects = 5;
+const briefTimeout = Duration(seconds: 20);
+
+/// Whether [a] is an address on this device or a private network: loopback,
+/// private ranges (10/8, 172.16/12, 192.168/16), link-local, the shared
+/// range Tailscale uses (100.64/10), "this network" (0/8), multicast and
+/// IPv6 unique-local, link-local and site-local addresses. A page fetched
+/// for the brief must never be one of these.
+bool isPrivateAddress(InternetAddress a) {
+  var b = a.rawAddress;
+  if (a.type == InternetAddressType.IPv6 && b.length == 16) {
+    // An IPv4 address written as IPv6 (::ffff:a.b.c.d) is judged as IPv4.
+    final mapped = b.sublist(0, 10).every((x) => x == 0) && b[10] == 0xff && b[11] == 0xff;
+    if (mapped) {
+      b = b.sublist(12);
+    } else {
+      if (b.every((x) => x == 0)) return true; // ::
+      if (b.sublist(0, 15).every((x) => x == 0) && b[15] == 1) return true; // ::1
+      if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique-local
+      if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return true; // fe80::/10 link-local
+      if (b[0] == 0xfe && (b[1] & 0xc0) == 0xc0) return true; // fec0::/10 site-local
+      if (b[0] == 0xff) return true; // multicast
+      return false;
+    }
   }
-  if (isReviewSite(url) || isSocialSite(url)) {
+  if (b.length != 4) return true;
+  final x = b[0], y = b[1];
+  return x == 0 ||
+      x == 10 ||
+      x == 127 ||
+      (x == 100 && y >= 64 && y <= 127) ||
+      (x == 169 && y == 254) ||
+      (x == 172 && y >= 16 && y <= 31) ||
+      (x == 192 && y == 168) ||
+      (x == 192 && y == 0 && b[2] == 0) ||
+      (x == 198 && (y == 18 || y == 19)) ||
+      x >= 224;
+}
+
+/// Checks that [u] may be fetched for the brief: https, a public host
+/// name or address (every address it resolves to public), and not a
+/// review or social site. Throws [BriefSourceException] when not.
+Future<void> _checkBriefTarget(Uri u, HostLookup lookup) async {
+  if (u.scheme != 'https' || u.host.isEmpty) {
+    throw BriefSourceException('Udyoga reads employer pages only over a secure (https) address.');
+  }
+  if (isReviewSite(u.toString()) || isSocialSite(u.toString())) {
     throw BriefSourceException(
       'Udyoga reads review sites, LinkedIn and Facebook only from pages you open yourself in the in-app browser.',
     );
   }
-  final r = await client
-      .get(u.scheme == 'http' ? u.replace(scheme: 'https') : u, headers: {'Accept': 'text/html'})
-      .timeout(const Duration(seconds: 20));
+  final host = u.host.toLowerCase();
+  if (!RegExp(r'^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)$').hasMatch(host)) {
+    throw BriefSourceException('That is not a web address.');
+  }
+  final private = BriefSourceException(
+    'That address is on your own device or a private network, not a public web page.',
+  );
+  if (host == 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')) {
+    throw private;
+  }
+  final literal = InternetAddress.tryParse(host.startsWith('[') ? host.substring(1, host.length - 1) : host);
+  final addresses = literal != null ? [literal] : await lookup(host);
+  if (addresses.isEmpty || addresses.any(isPrivateAddress)) throw private;
+}
+
+/// Fetches one of the employer's own pages (careers, values, about) for
+/// the brief and returns its title and text. Only https; redirects are
+/// followed by hand (at most [briefMaxRedirects]) and each hop is checked
+/// again; hosts on this device or a private network are refused; at most
+/// [briefMaxBytes] are read within [briefTimeout]. Review sites, LinkedIn
+/// and Facebook are refused: those are read only from pages the person
+/// opens.
+Future<({String title, String text})> fetchBriefPage(http.Client client, String url, {HostLookup? lookup}) =>
+    _fetchBriefPage(
+      client,
+      url,
+      lookup ?? _lookup,
+    ).timeout(briefTimeout, onTimeout: () => throw BriefSourceException('The site took too long to answer.'));
+
+Future<({String title, String text})> _fetchBriefPage(
+  http.Client client,
+  String url,
+  HostLookup lookup,
+) async {
+  final typed = url.trim();
+  // An address typed without "https://" gets it; plain http is refused.
+  var u = Uri.tryParse(typed.contains('://') ? typed : 'https://$typed');
+  if (u == null || u.host.isEmpty) throw BriefSourceException('That is not a web address.');
+  http.StreamedResponse r;
+  for (var hop = 0; ; hop++) {
+    await _checkBriefTarget(u!, lookup);
+    final req = http.Request('GET', u)
+      ..followRedirects = false
+      ..headers['Accept'] = 'text/html';
+    r = await client.send(req);
+    final location = r.headers['location'];
+    if (r.statusCode >= 300 && r.statusCode < 400 && location != null) {
+      await r.stream.drain<void>();
+      if (hop >= briefMaxRedirects) {
+        throw BriefSourceException('The site sent Udyoga round too many redirects.');
+      }
+      u = u.resolve(location);
+      continue;
+    }
+    break;
+  }
   if (r.statusCode != 200) throw BriefSourceException('The site answered ${r.statusCode}.');
-  final doc = html.parse(r.body);
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in r.stream) {
+    final room = briefMaxBytes - bytes.length;
+    if (chunk.length >= room) {
+      bytes.add(chunk.sublist(0, room));
+      break;
+    }
+    bytes.add(chunk);
+  }
+  final doc = html.parse(utf8.decode(bytes.takeBytes(), allowMalformed: true));
   for (final s in doc.querySelectorAll('script, style, noscript, nav, footer, header')) {
     s.remove();
   }
@@ -285,6 +397,19 @@ extension EmployerNotesBook on CareerBook {
           )
           ..orderBy([(n) => OrderingTerm.desc(n.seen)]))
         .get();
+  }
+
+  /// Deletes one item of the brief or one research note, on every device.
+  Future<void> deleteEmployerNote(String id) => remove(db.careerEmployerNotes, id);
+
+  /// Deletes every note of [kind] (all research notes with
+  /// [NoteKind.capture]); returns how many. Synced like any other change.
+  Future<int> deleteEmployerNotes({required NoteKind kind}) async {
+    final notes = await employerNotes(kind: kind);
+    for (final n in notes) {
+      await remove(db.careerEmployerNotes, n.id);
+    }
+    return notes.length;
   }
 
   /// Keeps [items] from [url] about [employer], each once (the same kind

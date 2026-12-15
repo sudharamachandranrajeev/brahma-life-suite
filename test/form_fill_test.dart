@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,7 +127,7 @@ void main() {
 
   group('never submits', () {
     test('the fill and list scripts press nothing', () {
-      final fill = fillFormScript([(selector: '#a', value: 'x')]);
+      final fill = fillFormScript([(selector: '#a', value: 'x')], origin: 'https://jobs.example.org');
       for (final script in [fill, listFieldsScript]) {
         for (final banned in [
           '.click(',
@@ -148,6 +149,24 @@ void main() {
         for (final banned in ['.click(', '.submit(', 'requestSubmit', 'MouseEvent', 'KeyboardEvent']) {
           expect(code.contains(banned), isFalse, reason: '$path has $banned');
         }
+      }
+    });
+
+    test('the fill runs only on the page the boxes were listed from', () {
+      final fill = fillFormScript([(selector: '#a', value: 'x')], origin: "https://jobs.example.org'};x()//");
+      // The origin is embedded as a JSON string, so a crafted one stays text.
+      expect(fill, contains(r'location.origin !== "https://jobs.example.org'));
+      expect(fill.indexOf('location.origin'), lessThan(fill.indexOf('querySelector')));
+      expect(fill, contains('pageChanged'));
+      expect(fillPageChanged('{"pageChanged":true,"results":[]}'), isTrue);
+      expect(fillPageChanged('{"results":[{"s":"#a","ok":true}]}'), isFalse);
+      expect(fillPageChanged(null), isFalse);
+      expect(listFieldsScript, contains('origin: location.origin'));
+    });
+
+    test('boxes that cannot be seen are not listed', () {
+      for (final check in ['aria-hidden', 'inert', 'opacity', 'clipPath', 'scrollWidth', 'visibility']) {
+        expect(listFieldsScript, contains(check), reason: check);
       }
     });
 
@@ -181,6 +200,72 @@ void main() {
         filledAnswersText([(label: 'First name', value: 'Sam'), (label: 'Why us?', value: 'Because ...')]),
         'First name\nSam\n\nWhy us?\nBecause ...',
       );
+    });
+  });
+
+  group('what the page says is not trusted', () {
+    test('only http and https addresses with a site are kept', () {
+      expect(safeWebUrl('https://jobs.example.org/apply'), 'https://jobs.example.org/apply');
+      expect(safeWebUrl('http://jobs.example.org/'), 'http://jobs.example.org/');
+      for (final bad in [
+        'javascript:alert(1)',
+        'file:///C:/x',
+        'data:text/html,x',
+        'intent://x',
+        'https://',
+        '',
+        42,
+        null,
+        'https://jobs.example.org/${'a' * 3000}',
+      ]) {
+        expect(safeWebUrl(bad), '', reason: '$bad');
+      }
+    });
+
+    test("the web view's own address wins over the page's", () {
+      const native = 'https://jobs.example.org/apply';
+      expect(
+        trustedPageUrl(native, 'https://jobs.example.org/apply#step2'),
+        'https://jobs.example.org/apply#step2',
+      );
+      expect(trustedPageUrl(native, 'https://elsewhere.example.com/'), native);
+      expect(trustedPageUrl(native, 'javascript:x'), native);
+      expect(trustedPageUrl(null, 'https://jobs.example.org/'), 'https://jobs.example.org/');
+      expect(trustedPageUrl(null, 'file:///etc/passwd'), '');
+      expect(originOf('https://jobs.example.org:8443/a?b'), 'https://jobs.example.org:8443');
+    });
+
+    test('boxes are capped in number and length', () {
+      final long = {
+        'selector': '#${'s' * 900}',
+        'name': 'n' * 900,
+        'label': 'L' * 5000,
+        'nearby': 'N' * 5000,
+        'type': 'text',
+        'options': [for (var i = 0; i < 500; i++) 'o' * 900],
+      };
+      final raw = jsonEncode({
+        'url': 'https://jobs.example.org/apply',
+        'title': 'Apply',
+        'fields': [
+          long,
+          for (var i = 0; i < 400; i++) {'selector': '#b$i', 'label': 'Box $i', 'type': 'text'},
+        ],
+      });
+      final page = decodeBoxes(raw);
+      expect(page.url, 'https://jobs.example.org/apply');
+      expect(page.origin, 'https://jobs.example.org');
+      expect(page.boxes, hasLength(maxBoxes));
+      final b = page.boxes.first;
+      expect(b.selector.length, lessThanOrEqualTo(maxSelector));
+      expect(b.name.length, lessThanOrEqualTo(maxSelector));
+      expect(b.label.length, lessThanOrEqualTo(maxLabel));
+      expect(b.nearby.length, lessThanOrEqualTo(maxLabel));
+      expect(b.options.length, lessThanOrEqualTo(maxOptions));
+      expect(b.options.every((o) => o.length <= maxSelector), isTrue);
+      expect(decodeBoxes(jsonEncode({'url': 'javascript:x', 'fields': []})).url, '');
+      // Far too much text from a page is not read at all.
+      expect(decodeBoxes('"${'x' * 4000001}"').boxes, isEmpty);
     });
   });
 }

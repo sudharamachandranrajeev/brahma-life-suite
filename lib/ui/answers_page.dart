@@ -111,12 +111,15 @@ class _GroupCard extends ConsumerWidget {
                     ].join(' · '),
                   ),
                   trailing: PopupMenuButton<String>(
-                    tooltip: 'Group',
-                    onSelected: (v) => _regroup(context, ref, q, v),
+                    key: ValueKey('inventory.question.${q.id}'),
+                    tooltip: 'Question',
+                    onSelected: (v) =>
+                        v == 'delete' ? _delete(context, ref, q) : _regroup(context, ref, q, v),
                     itemBuilder: (_) => [
                       if (g.questions.length > 1)
                         const PopupMenuItem(value: 'own', child: Text('Not the same question')),
                       if (all.length > 1) const PopupMenuItem(value: 'move', child: Text('Same as another…')),
+                      const PopupMenuItem(value: 'delete', child: Text('Delete this question')),
                     ],
                   ),
                 ),
@@ -179,6 +182,7 @@ class _GroupCard extends ConsumerWidget {
               'master' => ref.mutate((s) => s.book.makeMasterAnswer(a.id)),
               'edit' => openDraftAnswer(context, ref, g, editing: a),
               'copy' => copyText(context, a.body, what: 'Answer copied.'),
+              'delete' => ref.mutate((s) => s.book.deleteFormAnswer(a.id)),
               _ => null,
             },
             itemBuilder: (_) => [
@@ -186,10 +190,26 @@ class _GroupCard extends ConsumerWidget {
               if (!a.master) const PopupMenuItem(value: 'master', child: Text('Make it the master')),
               const PopupMenuItem(value: 'edit', child: Text('Edit')),
               const PopupMenuItem(value: 'copy', child: Text('Copy')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete this answer')),
             ],
           ),
         ),
     ];
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref, FormQuestion q) async {
+    final last = g.questions.length == 1;
+    final ok = await confirm(
+      context,
+      title: 'Delete this question?',
+      message: last && g.answers.isNotEmpty
+          ? 'It is the only question in this group, so its ${g.answers.length} saved '
+                '${g.answers.length == 1 ? 'answer goes' : 'answers go'} too, on all your devices.'
+          : 'It is deleted on all your devices.',
+      action: 'Delete',
+      destructive: true,
+    );
+    if (ok) await ref.mutate((s) => s.book.deleteFormQuestion(q.id));
   }
 
   Future<void> _regroup(BuildContext context, WidgetRef ref, FormQuestion q, String how) async {

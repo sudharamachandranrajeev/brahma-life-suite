@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
+import '../domain/employer_notes.dart';
 import '../domain/research_mode.dart';
 
 /// Whether research mode is on, on this device. Off until the person turns
@@ -12,13 +13,22 @@ final researchModeProvider = FutureProvider<bool>((ref) async {
   return await ref.watch(sessionProvider).db.localSetting(researchModeKey) == 'on';
 });
 
-/// Settings > Research mode: the switch and its warning.
+/// How many research notes are kept (screens from research mode and pages
+/// read with Read this page), on all devices.
+final researchNoteCountProvider = FutureProvider<int>((ref) async {
+  ref.watch(revisionProvider);
+  return (await ref.watch(sessionProvider).book.employerNotes(kind: NoteKind.capture)).length;
+});
+
+/// Settings > Research mode: the switch, its warning, and deleting the
+/// research notes kept.
 class ResearchModeCard extends ConsumerWidget {
   const ResearchModeCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final on = ref.watch(researchModeProvider).value ?? false;
+    final notes = ref.watch(researchNoteCountProvider).value ?? 0;
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SectionCard(
       title: 'Research mode',
@@ -42,6 +52,20 @@ class ResearchModeCard extends ConsumerWidget {
             'Udyoga never scrolls, clicks or opens pages on these sites. Text inside pictures is not read there: '
             'the sites do not let a page script read their pictures, so only the picture descriptions are kept.',
             style: muted,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(notes == 1 ? '1 research note kept' : '$notes research notes kept'),
+              TextButton.icon(
+                key: const ValueKey('research.deleteAll'),
+                onPressed: notes == 0 ? null : () => deleteResearchNotes(context, ref, notes),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Delete all research notes'),
+              ),
+            ],
           ),
         ],
       ),
@@ -71,4 +95,20 @@ Future<void> setResearchMode(BuildContext context, WidgetRef ref, bool on) async
   }
   await ref.read(sessionProvider).db.setLocalSetting(researchModeKey, on ? 'on' : 'off');
   ref.invalidate(researchModeProvider);
+}
+
+/// Deletes every research note, on all devices, after asking.
+Future<void> deleteResearchNotes(BuildContext context, WidgetRef ref, int count) async {
+  final ok = await confirm(
+    context,
+    title: 'Delete all research notes?',
+    message:
+        'The $count ${count == 1 ? 'note' : 'notes'} kept from LinkedIn and Facebook screens are deleted on all '
+        'your devices. Employer brief items from other pages stay.',
+    action: 'Delete',
+    destructive: true,
+  );
+  if (!ok) return;
+  final n = await ref.mutate((s) => s.book.deleteEmployerNotes(kind: NoteKind.capture));
+  if (context.mounted) showMessage(context, 'Deleted $n research ${n == 1 ? 'note' : 'notes'}.');
 }

@@ -10,6 +10,7 @@ library;
 import 'dart:convert';
 
 import 'employer_notes.dart' show isSocialSite;
+import 'form_fill.dart' show capText, maxLabel, safeWebUrl;
 
 /// Local setting: 'on' when research mode is on, on this device.
 const researchModeKey = 'udyoga.research.mode';
@@ -38,7 +39,8 @@ const scrollProbeScript =
 ({String url, int y})? decodeScroll(Object? raw) {
   final v = _json(raw);
   if (v is! Map) return null;
-  return (url: v['url'] is String ? v['url'] as String : '', y: v['y'] is num ? (v['y'] as num).toInt() : 0);
+  // The page says where it is; only an http(s) address is believed.
+  return (url: safeWebUrl(v['url']), y: v['y'] is num ? (v['y'] as num).toInt().clamp(0, 100000000) : 0);
 }
 
 Object? _json(Object? raw) {
@@ -88,15 +90,32 @@ class ScreenText {
   /// Picture descriptions in view.
   final List<String> alts;
 
+  /// Most lines and picture descriptions kept from one screen, and the
+  /// most characters of text in all, whatever the page's script sends.
+  static const maxLines = 400, maxAlts = 40, maxChars = 20000;
+
+  /// From what the page's script said, which the page controls: the
+  /// address only when http(s), and everything capped.
   static ScreenText? decode(Object? raw) {
     final v = _json(raw);
     if (v is! Map) return null;
-    List<String> list(Object? x) => [for (final e in (x is List ? x : const [])) ?e is String ? e : null];
+    var room = maxChars;
+    List<String> list(Object? x, int most) {
+      final out = <String>[];
+      for (final e in (x is List ? x : const []).take(most)) {
+        if (e is! String || room <= 0) continue;
+        final line = capText(e, room > 1000 ? 1000 : room);
+        room -= line.length;
+        out.add(line);
+      }
+      return out;
+    }
+
     return ScreenText(
-      url: v['url'] is String ? v['url'] as String : '',
-      title: v['title'] is String ? (v['title'] as String).trim() : '',
-      lines: list(v['lines']),
-      alts: list(v['alts']),
+      url: safeWebUrl(v['url']),
+      title: v['title'] is String ? capText((v['title'] as String).trim(), maxLabel) : '',
+      lines: list(v['lines'], maxLines),
+      alts: list(v['alts'], maxAlts),
     );
   }
 }

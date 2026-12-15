@@ -38,9 +38,14 @@ abstract class SiteBrowser {
   Future<Object?> fillTextBox(String selector, String text);
 
   /// Puts each value into its box ("Fill from my answers") and nothing
-  /// more. It runs [fillFormScript], which presses nothing. With
-  /// [fillTextBox], the only ways Udyoga changes a page.
-  Future<Object?> fillBoxes(List<({String selector, String value})> items);
+  /// more, and only while the page is still on [origin]. It runs
+  /// [fillFormScript], which presses nothing. With [fillTextBox], the only
+  /// ways Udyoga changes a page.
+  Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin});
+
+  /// The address the web view itself says it is on (not the page's own
+  /// script, which a page can fake), or null when it cannot say.
+  Future<String?> currentUrl();
 
   /// Runs one of Udyoga's read-only scripts ([listFieldsScript],
   /// [scrollProbeScript], [visibleTextScript]) and returns its reply.
@@ -84,6 +89,27 @@ SiteBrowser? platformSiteBrowser() {
 const _readPage =
     "JSON.stringify({url: location.href, title: document.title, text: document.body ? document.body.innerText : ''})";
 
+/// [page] with its address checked against the web view's own [native]
+/// one (see [trustedPageUrl]).
+({String url, String title, String text})? _trusted(
+  ({String url, String title, String text})? page,
+  String? native,
+) => page == null ? null : (url: trustedPageUrl(native, page.url), title: page.title, text: page.text);
+
+/// [s] with the web view's own address in place of the page's (see
+/// [trustedPageUrl]).
+PageSnapshot? _trustedSnapshot(PageSnapshot? s, String? native) => s == null
+    ? null
+    : PageSnapshot(
+        url: trustedPageUrl(native, s.url),
+        title: s.title,
+        text: s.text,
+        ld: s.ld,
+        html: s.html,
+        canvases: s.canvases,
+        pdf: s.pdf,
+      );
+
 ({String url, String title, String text})? _decodePage(Object? raw) {
   var v = raw;
   // Platforms return the JSON string either as is or quoted once more.
@@ -119,6 +145,7 @@ class _DesktopSiteBrowser implements SiteBrowser {
   @override
   Future<Widget?> open(String url, {required String title}) async {
     if (_view != null) {
+      _url = url;
       _view!.launch(url);
       return null;
     }
@@ -131,6 +158,13 @@ class _DesktopSiteBrowser implements SiteBrowser {
       ),
     );
     _view = view;
+    _url = url;
+    // The window's own record of each page it goes to (WebView2's
+    // navigation events), trusted over what a page's script says.
+    view.setOnUrlRequestCallback((u) {
+      _url = u;
+      return true;
+    });
     view.onClose.whenComplete(() {
       if (_view == null) return;
       _view = null;
@@ -141,8 +175,13 @@ class _DesktopSiteBrowser implements SiteBrowser {
   }
 
   @override
-  Future<Object?> fillBoxes(List<({String selector, String value})> items) async =>
-      _view?.evaluateJavaScript(fillFormScript(items));
+  Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) async =>
+      _view?.evaluateJavaScript(fillFormScript(items, origin: origin));
+
+  String? _url;
+
+  @override
+  Future<String?> currentUrl() async => _view == null ? null : _url;
 
   @override
   Future<Object?> read(String script) async => _view?.evaluateJavaScript(script);
@@ -154,14 +193,14 @@ class _DesktopSiteBrowser implements SiteBrowser {
   Future<({String url, String title, String text})?> page() async {
     final view = _view;
     if (view == null) return null;
-    return _decodePage(await view.evaluateJavaScript(_readPage));
+    return _trusted(_decodePage(await view.evaluateJavaScript(_readPage)), _url);
   }
 
   @override
   Future<PageSnapshot?> snapshot() async {
     final view = _view;
     if (view == null) return null;
-    return PageSnapshot.decode(await view.evaluateJavaScript(readPageScript));
+    return _trustedSnapshot(PageSnapshot.decode(await view.evaluateJavaScript(readPageScript)), _url);
   }
 
   @override
@@ -193,8 +232,11 @@ class _AndroidSiteBrowser implements SiteBrowser {
   void Function()? onClosed;
 
   @override
-  Future<Object?> fillBoxes(List<({String selector, String value})> items) async =>
-      _controller?.runJavaScriptReturningResult(fillFormScript(items));
+  Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) async =>
+      _controller?.runJavaScriptReturningResult(fillFormScript(items, origin: origin));
+
+  @override
+  Future<String?> currentUrl() async => _controller?.currentUrl();
 
   @override
   Future<Object?> read(String script) async => _controller?.runJavaScriptReturningResult(script);
@@ -213,14 +255,17 @@ class _AndroidSiteBrowser implements SiteBrowser {
   Future<({String url, String title, String text})?> page() async {
     final c = _controller;
     if (c == null) return null;
-    return _decodePage(await c.runJavaScriptReturningResult(_readPage));
+    return _trusted(_decodePage(await c.runJavaScriptReturningResult(_readPage)), await c.currentUrl());
   }
 
   @override
   Future<PageSnapshot?> snapshot() async {
     final c = _controller;
     if (c == null) return null;
-    return PageSnapshot.decode(await c.runJavaScriptReturningResult(readPageScript));
+    return _trustedSnapshot(
+      PageSnapshot.decode(await c.runJavaScriptReturningResult(readPageScript)),
+      await c.currentUrl(),
+    );
   }
 
   @override

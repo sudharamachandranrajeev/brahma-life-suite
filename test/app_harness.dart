@@ -186,8 +186,23 @@ class FakeSiteBrowser implements SiteBrowser {
   @override
   void Function()? onClosed;
 
+  /// The address the web view itself reports; [current]'s when not set.
+  String? nativeUrl;
+
   @override
-  Future<Object?> fillBoxes(List<({String selector, String value})> items) async {
+  Future<String?> currentUrl() async => opened.isEmpty ? null : nativeUrl ?? current?.url;
+
+  /// The origins fills were limited to, in order.
+  final fillOrigins = <String>[];
+
+  @override
+  Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) async {
+    fillOrigins.add(origin);
+    // Like fillFormScript: nothing is filled once the page is on another site.
+    final at = Uri.tryParse(nativeUrl ?? current?.url ?? '');
+    if (at == null || at.host.isEmpty || at.origin != origin) {
+      return jsonEncode({'pageChanged': true, 'results': []});
+    }
     boxFills.add(items);
     return jsonEncode({
       'results': [

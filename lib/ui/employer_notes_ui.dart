@@ -63,12 +63,12 @@ class EmployerNotesCard extends ConsumerWidget {
   }
 }
 
-class _NoteTile extends StatelessWidget {
+class _NoteTile extends ConsumerWidget {
   const _NoteTile(this.n);
   final EmployerNote n;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final host = Uri.tryParse(n.sourceUrl)?.host ?? '';
     final date = n.sourceDate.isNotEmpty
         ? 'dated ${niceDate(n.sourceDate)}'
@@ -79,6 +79,12 @@ class _NoteTile extends StatelessWidget {
       title: Text(n.body, maxLines: n.kind == NoteKind.capture.name ? 4 : 3, overflow: TextOverflow.ellipsis),
       subtitle: Text('${sourceKindOf(n.sourceUrl)} · $host · $date'),
       onTap: n.sourceUrl.isEmpty ? null : () => openLink(context, n.sourceUrl),
+      trailing: IconButton(
+        key: ValueKey('brief.delete.${n.id}'),
+        icon: const Icon(Icons.delete_outline),
+        tooltip: n.kind == NoteKind.capture.name ? 'Delete this research note' : 'Delete this item',
+        onPressed: () => ref.mutate((s) => s.book.deleteEmployerNote(n.id)),
+      ),
     );
   }
 }

@@ -534,6 +534,33 @@ extension QuestionInventory on CareerBook {
     await save(db.careerFormAnswers, a.copyWith(master: true, status: 'approved'), a.id);
   }
 
+  /// Deletes [answerId] and the record of where it was used, on every
+  /// device (synced like any other change).
+  Future<void> deleteFormAnswer(String answerId) async {
+    for (final u in await answerUses()) {
+      if (u.answerId == answerId) await remove(db.careerAnswerUses, u.id);
+    }
+    await remove(db.careerFormAnswers, answerId);
+  }
+
+  /// Deletes the question [questionId] and the record of answers used for
+  /// it. When it was the last question of its group, the group's answers
+  /// go too. Synced like any other change.
+  Future<void> deleteFormQuestion(String questionId) async {
+    final all = await formQuestions();
+    final q = all.where((x) => x.id == questionId).firstOrNull;
+    if (q == null) return;
+    for (final u in await answerUses()) {
+      if (u.questionId == questionId) await remove(db.careerAnswerUses, u.id);
+    }
+    await remove(db.careerFormQuestions, questionId);
+    if (!all.any((x) => x.id != questionId && x.groupId == q.groupId)) {
+      for (final a in await formAnswers(groupId: q.groupId)) {
+        await deleteFormAnswer(a.id);
+      }
+    }
+  }
+
   /// Notes that [applicationId] used [answerId] for [questionId].
   Future<void> recordAnswerUse({
     required String answerId,

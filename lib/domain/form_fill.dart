@@ -69,20 +69,22 @@ class FormBox {
   /// The words the matcher reads first: label, placeholder and name.
   String get own => _plain('$label $placeholder ${_words(name)}');
 
+  /// From what the page's script said. The page is not trusted: every
+  /// string is cut to a sane length and lists are capped.
   static FormBox fromJson(Map<String, Object?> j) {
-    String s(Object? v) => v is String ? v : '';
+    String s(Object? v, int max) => capText(v is String ? v : '', max);
+    final type = s(j['type'], 20).toLowerCase();
+    final options = j['options'] is List ? j['options'] as List : const [];
     return FormBox(
-      selector: s(j['selector']),
-      label: s(j['label']).trim(),
-      name: s(j['name']).trim(),
-      placeholder: s(j['placeholder']).trim(),
-      type: s(j['type']).isEmpty ? 'text' : s(j['type']).toLowerCase(),
-      nearby: s(j['nearby']).trim(),
-      maxLength: j['maxLength'] is num ? (j['maxLength'] as num).toInt() : 0,
+      selector: s(j['selector'], maxSelector),
+      label: s(j['label'], maxLabel).trim(),
+      name: s(j['name'], maxSelector).trim(),
+      placeholder: s(j['placeholder'], maxLabel).trim(),
+      type: type.isEmpty ? 'text' : type,
+      nearby: s(j['nearby'], maxLabel).trim(),
+      maxLength: j['maxLength'] is num ? (j['maxLength'] as num).toInt().clamp(0, 1000000) : 0,
       required: j['required'] == true,
-      options: [
-        for (final o in (j['options'] is List ? j['options'] as List : const [])) ?o is String ? o : null,
-      ],
+      options: [for (final o in options.take(maxOptions)) ?o is String ? capText(o, maxSelector) : null],
       hasValue: j['filled'] == true,
     );
   }
@@ -97,23 +99,69 @@ String _words(String name) => name
 /// Lower case, letters and digits only, single spaces.
 String _plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
-/// The page's address, title and its visible boxes, from [listFieldsScript].
-({String url, String title, List<FormBox> boxes}) decodeBoxes(Object? raw) {
+/// Limits on what is kept from a page's script, which the page controls.
+const maxBoxes = 150, maxLabel = 500, maxSelector = 200, maxOptions = 80, maxPageUrl = 2000;
+
+/// [text] cut to [max] characters.
+String capText(String text, int max) => text.length > max ? text.substring(0, max) : text;
+
+/// [raw] as an http or https address with a host, or '' when it is
+/// anything else (javascript:, data:, file:, an intent or a bare word).
+/// Addresses that came from a page are checked with this before they are
+/// kept, logged or opened.
+String safeWebUrl(Object? raw) {
+  if (raw is! String || raw.isEmpty || raw.length > maxPageUrl) return '';
+  final u = Uri.tryParse(raw.trim());
+  if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty) return '';
+  return u.toString();
+}
+
+/// The origin of a safe web address ("https://jobs.example.com"), or ''.
+String originOf(String url) {
+  final safe = safeWebUrl(url);
+  return safe.isEmpty ? '' : Uri.parse(safe).origin;
+}
+
+/// The page's address to keep: the page script's [fromPage] when it is on
+/// the same site as the web view's own [native] address (single-page apps
+/// change the path without a navigation), else [native]. Without a native
+/// address, [fromPage] when it is http or https. '' when neither is safe.
+String trustedPageUrl(String? native, String fromPage) {
+  final n = safeWebUrl(native);
+  final p = safeWebUrl(fromPage);
+  if (n.isEmpty) return p;
+  return p.isNotEmpty && originOf(p) == originOf(n) ? p : n;
+}
+
+/// [raw] decoded from the JSON a page script returned (web views may wrap
+/// it in a second string), or null.
+Object? pageJson(Object? raw) {
   var v = raw;
   for (var i = 0; i < 2 && v is String; i++) {
+    if (v.length > 4000000) return null;
     try {
       v = jsonDecode(v);
     } on FormatException {
-      return (url: '', title: '', boxes: const []);
+      return null;
     }
   }
-  if (v is! Map) return (url: '', title: '', boxes: const []);
+  return v;
+}
+
+/// The page's address, origin, title and visible boxes, from
+/// [listFieldsScript]. At most [maxBoxes]; the address is '' unless it is
+/// http or https, and the origin is the address's own.
+({String url, String origin, String title, List<FormBox> boxes}) decodeBoxes(Object? raw) {
+  final v = pageJson(raw);
+  if (v is! Map) return (url: '', origin: '', title: '', boxes: const []);
   final list = v['fields'] is List ? v['fields'] as List : const [];
+  final url = safeWebUrl(v['url']);
   return (
-    url: v['url'] is String ? v['url'] as String : '',
-    title: v['title'] is String ? (v['title'] as String).trim() : '',
+    url: url,
+    origin: originOf(url),
+    title: v['title'] is String ? capText((v['title'] as String).trim(), maxLabel) : '',
     boxes: [
-      for (final f in list)
+      for (final f in list.take(maxBoxes))
         if (f is Map) FormBox.fromJson(f.cast<String, Object?>()),
     ].where((b) => b.selector.isNotEmpty).toList(),
   );
@@ -479,13 +527,32 @@ String? pickOption(List<String> options, String value) {
 /// the text around it, its length limit, whether it is required, a
 /// drop-down's choices, and whether it already holds something. It reads
 /// only; it never reads what is typed in a box, and it skips password,
-/// hidden, tick and button boxes. Boxes inside frames from another site
-/// (some portals) cannot be read.
+/// hidden, tick and button boxes. Boxes a person cannot see are skipped
+/// too: off the page, see-through, clipped to nothing, aria-hidden or
+/// inside a hidden parent (a page could hide a box to collect data).
+/// Boxes inside frames from another site (some portals) cannot be read.
 const listFieldsScript = r'''(function () {
   function text(n) { return n ? (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
+  function hiddenParent(el) { return !!el.closest('[aria-hidden="true"], [hidden], [inert]'); }
   function visible(el) {
     var r = el.getBoundingClientRect(); var s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+    if (!(r.width > 1 && r.height > 1) || s.visibility !== 'visible' || s.display === 'none') return false;
+    if (hiddenParent(el)) return false;
+    var de = document.documentElement;
+    var left = r.left + window.scrollX, top = r.top + window.scrollY;
+    if (left + r.width <= 0 || top + r.height <= 0) return false;
+    if (left >= Math.max(de.scrollWidth, de.clientWidth) || top >= Math.max(de.scrollHeight, de.clientHeight)) return false;
+    for (var p = el; p && p.nodeType === 1; p = p.parentElement) {
+      var ps = getComputedStyle(p);
+      if (parseFloat(ps.opacity) === 0 || ps.display === 'none') return false;
+      if (ps.clipPath && ps.clipPath.indexOf('inset(50%') === 0) return false;
+      if (ps.clip && /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(ps.clip)) return false;
+      if (p !== el && ps.overflow !== 'visible') {
+        var pr = p.getBoundingClientRect();
+        if (pr.width < 2 || pr.height < 2) return false;
+      }
+    }
+    return true;
   }
   function labelOf(el) {
     if (el.id) { var l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return text(l); }
@@ -524,7 +591,7 @@ const listFieldsScript = r'''(function () {
     var el = els[k]; var tag = el.tagName.toLowerCase();
     var type = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : tag;
     if (skip.indexOf(type) >= 0 || el.disabled || el.readOnly) continue;
-    if (type !== 'file' && !visible(el)) continue;
+    if (type === 'file' ? hiddenParent(el) : !visible(el)) continue;
     out.push({
       selector: selectorOf(el), label: labelOf(el).slice(0, 400), name: el.name || el.id || '',
       placeholder: el.getAttribute('placeholder') || '', type: type, nearby: nearby(el),
@@ -533,7 +600,7 @@ const listFieldsScript = r'''(function () {
       filled: tag === 'select' ? el.selectedIndex > 0 : el.value !== ''
     });
   }
-  return JSON.stringify({url: location.href, title: document.title, fields: out});
+  return JSON.stringify({url: location.href, origin: location.origin, title: document.title, fields: out});
 })()''';
 
 /// The script that puts each value into its box: text boxes and text areas
@@ -541,11 +608,15 @@ const listFieldsScript = r'''(function () {
 /// choice, and the page is told with "input" and "change" events. It
 /// refuses password, file, tick and button boxes, and presses nothing, so
 /// nothing is sent: the person presses the site's own submit button.
-String fillFormScript(List<({String selector, String value})> items) {
+/// When the page is no longer on [origin] (the site the preview was made
+/// from), it fills nothing and says so.
+String fillFormScript(List<({String selector, String value})> items, {required String origin}) {
   final data = jsonEncode([
     for (final i in items) {'s': i.selector, 'v': i.value},
   ]);
+  final expected = jsonEncode(origin);
   return '''(function () {
+  if (location.origin !== $expected) return JSON.stringify({pageChanged: true, results: []});
   var items = $data; var out = [];
   for (var k = 0; k < items.length; k++) {
     var it = items[k]; var el = document.querySelector(it.s);
@@ -576,16 +647,16 @@ String fillFormScript(List<({String selector, String value})> items) {
 })()''';
 }
 
+/// Whether [fillFormScript] found the page on another site than the
+/// preview's, and so filled nothing.
+bool fillPageChanged(Object? raw) {
+  final v = pageJson(raw);
+  return v is Map && v['pageChanged'] == true;
+}
+
 /// The selectors [fillFormScript] reported as filled.
 Set<String> filledSelectors(Object? raw) {
-  var v = raw;
-  for (var i = 0; i < 2 && v is String; i++) {
-    try {
-      v = jsonDecode(v);
-    } on FormatException {
-      return const {};
-    }
-  }
+  final v = pageJson(raw);
   if (v is! Map || v['results'] is! List) return const {};
   return {
     for (final r in v['results'] as List)

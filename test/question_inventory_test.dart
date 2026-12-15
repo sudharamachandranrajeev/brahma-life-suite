@@ -55,6 +55,26 @@ void main() {
     expect(queued.map((o) => o.entity), contains('career_form_questions'));
   });
 
+  test('questions and answers can be deleted, and the deletes sync', () async {
+    final q1 = await book.noteQuestion(question: 'Why do you want to work for us?', applicationId: 'a1');
+    final q2 = await book.noteQuestion(question: 'Why are you applying to work for our organisation?');
+    final kept = await book.saveFormAnswer(groupId: q1.groupId, length: 'short', body: 'I value your care.');
+    final other = await book.saveFormAnswer(groupId: q1.groupId, length: 'full', body: 'Longer words.');
+    await book.recordAnswerUse(answerId: kept, questionId: q1.id, applicationId: 'a1');
+    await book.deleteFormAnswer(other);
+    expect((await book.formAnswers()).map((a) => a.id), [kept]);
+    await book.deleteFormQuestion(q1.id);
+    // The group still has a question, so its answer stays; the use record goes.
+    expect((await book.questionGroups()).single.questions.map((q) => q.id), [q2.id]);
+    expect(await book.formAnswers(), hasLength(1));
+    expect(await book.answerUses(), isEmpty);
+    await book.deleteFormQuestion(q2.id);
+    expect(await book.questionGroups(), isEmpty);
+    expect(await book.formAnswers(), isEmpty);
+    final queued = (await book.db.select(book.db.outbox).get()).map((o) => '${o.entity}/${o.rowId}');
+    expect(queued, containsAll(['career_form_questions/${q1.id}', 'career_form_answers/$other']));
+  });
+
   test('wordings: suggested until approved, first approved is master, best fit is picked', () async {
     final q = await book.noteQuestion(question: 'Why do you want to work for us?', applicationId: 'a1');
     final short = await book.saveFormAnswer(groupId: q.groupId, length: 'short', body: 'I value your care.');

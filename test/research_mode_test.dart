@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/research_mode.dart';
@@ -9,6 +11,35 @@ void main() {
     final store = await Store.open(memoryDatabase());
     addTearDown(store.db.close);
     expect(await store.db.localSetting(researchModeKey), isNull);
+  });
+
+  test('the setting stays on this device: it is never queued to sync', () async {
+    final store = await Store.open(memoryDatabase());
+    addTearDown(store.db.close);
+    await store.db.setLocalSetting(researchModeKey, 'on');
+    expect(await store.db.localSetting(researchModeKey), 'on');
+    expect((await store.db.customSelect('SELECT COUNT(*) AS n FROM outbox').getSingle()).read<int>('n'), 0);
+    expect(store.db.syncedTables, isNot(contains('local_settings')));
+  });
+
+  test("what a page's script sends is capped and its address checked", () {
+    final raw = jsonEncode({
+      'url': 'javascript:alert(1)',
+      'title': 'T' * 5000,
+      'lines': [for (var i = 0; i < 5000; i++) 'x' * 5000],
+      'alts': [for (var i = 0; i < 500; i++) 'a' * 50],
+    });
+    final s = ScreenText.decode(raw)!;
+    expect(s.url, '');
+    expect(s.title.length, lessThanOrEqualTo(500));
+    expect(s.lines.length, lessThanOrEqualTo(ScreenText.maxLines));
+    expect([...s.lines, ...s.alts].join().length, lessThanOrEqualTo(ScreenText.maxChars));
+    expect(s.alts.length, lessThanOrEqualTo(ScreenText.maxAlts));
+    expect(decodeScroll('{"url":"file:///C:/x","y":5}')?.url, '');
+    expect(
+      decodeScroll('{"url":"https://www.linkedin.com/feed/","y":5}')?.url,
+      'https://www.linkedin.com/feed/',
+    );
   });
 
   test('only on LinkedIn and Facebook, and only when on', () {
@@ -72,7 +103,7 @@ void main() {
     expect(guessEmployer(s, ['Sample Trust', 'Other']), 'Sample Trust');
     expect(guessEmployer(const ScreenText(url: 'u', title: 'Feed', lines: ['Hello']), ['Sample Trust']), '');
     expect(ScreenText.decode('{"url":"u","title":" T ","lines":["a"],"alts":["b"]}')?.title, 'T');
-    expect(decodeScroll('{"url":"u","y":12.7}')?.y, 12);
+    expect(decodeScroll('{"url":"https://www.example.com/","y":12.7}')?.y, 12);
   });
 
   test('the warning says what is at risk and whose account it is', () {

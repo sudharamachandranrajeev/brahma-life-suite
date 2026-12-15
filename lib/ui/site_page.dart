@@ -60,7 +60,10 @@ class _Tab {
   String? applicationId;
   Widget? embedded;
   var opened = false;
-  final submissions = <String>{};
+
+  /// Applications whose confirmation page this tab has already handled:
+  /// each is noted and offered once per tab.
+  final confirmed = <String>{};
   final capturer = ResearchCapturer();
   final watcher = ScrollWatcher();
   var researchLogged = false;
@@ -273,18 +276,22 @@ class _SitePageState extends ConsumerState<SitePage> {
     try {
       final at = decodeScroll(await t.browser.read(scrollProbeScript));
       if (at == null || !mounted) return;
-      final moved = at.url.isNotEmpty && at.url != t.url;
+      // The web view's own address wins over what the page's script says.
+      final url = trustedPageUrl(await t.browser.currentUrl(), at.url);
+      if (url.isEmpty || !mounted) return;
+      final moved = url != t.url;
       if (moved) {
-        t.url = at.url;
+        t.url = url;
         final app = t.applicationId;
-        if (app != null && at.url.startsWith('http') && !isSocialSite(at.url)) {
-          await ref.read(sessionProvider).db.setLocalSetting(applicationPageKey(app), at.url);
+        if (app != null && !isSocialSite(url)) {
+          await ref.read(sessionProvider).db.setLocalSetting(applicationPageKey(app), url);
         }
       }
       final research = ref.read(researchModeProvider).value ?? false;
-      if (researchActiveOn(at.url, on: research) && t.watcher.settled(at.url, at.y)) await _capture(t);
+      if (researchActiveOn(url, on: research) && t.watcher.settled(url, at.y)) await _capture(t);
       t.ticks++;
-      if (t.applicationId != null && !isSocialSite(at.url) && (moved || t.ticks % 3 == 0)) {
+      final app = t.applicationId;
+      if (app != null && !t.confirmed.contains(app) && !isSocialSite(url) && (moved || t.ticks % 3 == 0)) {
         await _checkSubmitted(t);
       }
     } on Object {
@@ -309,10 +316,21 @@ class _SitePageState extends ConsumerState<SitePage> {
         ?.id;
   }
 
+  /// The text on screen, with the address the web view itself reports;
+  /// null when the page cannot be read or is not on an http(s) address.
+  Future<ScreenText?> _screen(_Tab t) async {
+    final screen = ScreenText.decode(await t.browser.read(visibleTextScript));
+    if (screen == null) return null;
+    final url = trustedPageUrl(await t.browser.currentUrl(), screen.url);
+    return url.isEmpty
+        ? null
+        : ScreenText(url: url, title: screen.title, lines: screen.lines, alts: screen.alts);
+  }
+
   /// Research mode: keeps what is new on the screen the person stopped at.
   Future<void> _capture(_Tab t) async {
-    final screen = ScreenText.decode(await t.browser.read(visibleTextScript));
-    if (screen == null || !mounted) return;
+    final screen = await _screen(t);
+    if (screen == null || !mounted || !isSocialSite(screen.url)) return;
     final wasFull = t.capturer.full;
     final text = t.capturer.offer(screen);
     if (text == null) {
@@ -349,11 +367,16 @@ class _SitePageState extends ConsumerState<SitePage> {
   /// the answers filled through Udyoga with the application, and offers to
   /// move it to Applied.
   Future<void> _checkSubmitted(_Tab t) async {
-    final p = await t.browser.page();
-    if (p == null || !mounted) return;
-    final seen = submissionSeen(p.title, p.text);
-    if (seen == null || !t.submissions.add(p.url)) return;
-    final appId = t.applicationId!;
+    final appId = t.applicationId;
+    if (appId == null || t.confirmed.contains(appId)) return;
+    final page = await t.browser.page();
+    if (page == null || !mounted) return;
+    final url = safeWebUrl(page.url);
+    final seen = submissionSeen(page.title, page.text);
+    // Once per tab and application: a confirmation page seen again (a
+    // reload, the next look) is not noted or offered twice.
+    if (seen == null || url.isEmpty || !t.confirmed.add(appId)) return;
+    final p = (url: url, title: capText(page.title, maxLabel), text: page.text);
     final session = ref.read(sessionProvider);
     final a = await session.book.application(appId);
     final filled = await filledAnswers(session.db, appId);
@@ -401,11 +424,12 @@ class _SitePageState extends ConsumerState<SitePage> {
 
   Future<({String url, String title, String text})?> _page() async {
     final p = await _tab?.browser.page();
-    if (p == null || p.text.isEmpty) {
+    final url = safeWebUrl(p?.url);
+    if (p == null || p.text.isEmpty || url.isEmpty) {
       if (mounted) showMessage(context, 'Open the page in Udyoga first.');
       return null;
     }
-    return p;
+    return (url: url, title: capText(p.title, maxLabel), text: p.text);
   }
 
   Future<void> _keepCopy() async {
@@ -459,7 +483,7 @@ class _SitePageState extends ConsumerState<SitePage> {
   /// a research note, logs it, then offers the fit check (through saving
   /// the job) or AI help.
   Future<void> _readSocial(_Tab t) async {
-    final screen = ScreenText.decode(await t.browser.read(visibleTextScript).catchError((_) => null));
+    final screen = await _screen(t).catchError((_) => null);
     if (!mounted) return;
     if (screen == null || screen.lines.isEmpty) {
       return showMessage(

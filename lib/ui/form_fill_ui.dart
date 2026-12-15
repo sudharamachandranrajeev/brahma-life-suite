@@ -8,6 +8,7 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/activity.dart';
 import '../domain/answer_pack.dart';
+import '../domain/book.dart';
 import '../domain/form_fill.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
@@ -37,9 +38,33 @@ Resume? applicationCv(List<Resume> cvs, JobApplication a) =>
     cvs.where((r) => r.id == a.resumeId).firstOrNull ??
     cvs.where((r) => a.jobId != null && r.jobId == a.jobId).firstOrNull;
 
+/// The site a page is on, as shown to people ("jobs.example.com").
+String siteOf(String url) => (Uri.tryParse(url)?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
+
+/// Why the preview starts with every row unticked, or '' when the page is
+/// on the application's own site. [applicationUrl] is null when the tab
+/// is not linked to an application.
+String fillSiteWarning(String pageUrl, String? applicationUrl) {
+  final here = siteOf(pageUrl);
+  if (applicationUrl == null) {
+    return 'This page is not linked to one of your applications, so Udyoga cannot check it is the right site. '
+        'Check the address above is the employer\'s or job site\'s own, then tick what to fill.';
+  }
+  final there = siteOf(applicationUrl);
+  if (there.isEmpty) {
+    return 'The application has no job address saved, so Udyoga cannot check this is the right site. '
+        'Check the address above is the employer\'s or job site\'s own, then tick what to fill.';
+  }
+  if (there == here) return '';
+  return 'This page is on $here, but the job you are applying for is on $there. Some employers use another '
+      'site for applications; others are copies made to collect details. Only tick boxes if you trust $here.';
+}
+
 /// "Fill from my answers": reads the form's boxes on the page open in
 /// [browser], matches them to the person's approved data, shows the
-/// preview, and fills only the ticked rows. Never presses submit.
+/// preview, and fills only the ticked rows, only on the same site. Never
+/// presses submit. Questions go into the inventory only once Fill is
+/// pressed (or one is drafted).
 Future<void> fillFromAnswers(
   BuildContext context,
   WidgetRef ref,
@@ -48,9 +73,11 @@ Future<void> fillFromAnswers(
 }) async {
   final session = ref.read(sessionProvider);
   final book = session.book;
-  ({String url, String title, List<FormBox> boxes}) form;
+  ({String url, String origin, String title, List<FormBox> boxes}) form;
+  String url;
   try {
     form = decodeBoxes(await browser.read(listFieldsScript));
+    url = trustedPageUrl(await browser.currentUrl(), form.url);
   } on Object catch (e) {
     await book.reportProblem('browser', 'Could not list the boxes of a form', e);
     if (context.mounted) {
@@ -63,13 +90,13 @@ Future<void> fillFromAnswers(
     return;
   }
   if (!context.mounted) return;
+  final origin = originOf(url);
+  if (origin.isEmpty) {
+    return showMessage(context, 'Udyoga cannot tell which site this page is on, so it fills nothing here.');
+  }
   if (form.boxes.isEmpty) {
-    final host = Uri.tryParse(form.url)?.host ?? '';
-    await book.reportProblem(
-      'browser',
-      'A form was not understood: no boxes found',
-      host.isEmpty ? null : host,
-    );
+    // Which site it was stays out of the report: it can say where the person applies.
+    await book.reportProblem('browser', 'A form was not understood: no boxes found', null);
     if (!context.mounted) return;
     return showMessage(
       context,
@@ -109,35 +136,57 @@ Future<void> fillFromAnswers(
   }
 
   final plan = matchBoxes(form.boxes, data, answerFor: answerFor);
-  // Each question the form asks that has no profile field goes into the
-  // inventory, with where it was seen and its limit.
-  final host = Uri.tryParse(form.url)?.host ?? '';
-  final questionIds = <String, String>{};
-  final newQuestions = <FormQuestion>[];
-  await ref.mutate((s) async {
-    for (final b in [...plan.unmatched, for (final r in plan.rows.where((r) => r.answer != null)) r.box]) {
-      final limit = limitOf('${b.label} ${b.nearby}');
-      final q = await s.book.noteQuestion(
-        question: b.question,
-        host: host,
-        employer: a?.company ?? '',
-        jobId: a?.jobId,
-        applicationId: applicationId,
-        wordLimit: limit.words,
-        charLimit: limit.chars ?? (b.maxLength > 0 ? b.maxLength : null),
-      );
-      questionIds[b.selector] = q.id;
-      if (plan.unmatched.contains(b)) newQuestions.add(q);
+  final warning = fillSiteWarning(url, a?.url);
+  if (warning.isNotEmpty) {
+    for (final r in plan.rows) {
+      r.include = false;
     }
-  });
+  }
+  final host = Uri.parse(url).host;
+  // Keeps a question the form asks in the inventory, with where it was
+  // seen and its limit.
+  Future<FormQuestion> keep(CareerBook b, FormBox box) {
+    final limit = limitOf('${box.label} ${box.nearby}');
+    return b.noteQuestion(
+      question: box.question,
+      host: host,
+      employer: a?.company ?? '',
+      jobId: a?.jobId,
+      applicationId: applicationId,
+      wordLimit: limit.words,
+      charLimit: limit.chars ?? (box.maxLength > 0 ? box.maxLength : null),
+    );
+  }
+
   if (!context.mounted) return;
   final chosen = await Navigator.of(context).push<List<FillRow>>(
     MaterialPageRoute(
-      builder: (_) => FillPreviewPage(rows: plan.rows, unmatched: newQuestions, cv: cv),
+      builder: (_) => FillPreviewPage(
+        site: siteOf(url),
+        warning: warning,
+        rows: plan.rows,
+        unmatched: plan.unmatched,
+        cv: cv,
+        onDraft: (context, box) async {
+          final q = await ref.mutate((s) => keep(s.book, box));
+          final g = (await book.questionGroups()).where((g) => g.id == q.groupId).firstOrNull;
+          if (g != null && context.mounted) await openDraftAnswer(context, ref, g);
+        },
+      ),
     ),
   );
   if (chosen == null || chosen.isEmpty || !context.mounted) return;
-  final reply = await browser.fillBoxes([for (final r in chosen) (selector: r.box.selector, value: r.value)]);
+  final reply = await browser.fillBoxes([
+    for (final r in chosen) (selector: r.box.selector, value: r.value),
+  ], origin: origin);
+  if (!context.mounted) return;
+  if (fillPageChanged(reply)) {
+    return showMessage(
+      context,
+      'The page is no longer on ${siteOf(url)}, so nothing was filled. Open the form again and press '
+      'Fill from my answers again.',
+    );
+  }
   final ok = filledSelectors(reply);
   final done = chosen.where((r) => ok.contains(r.box.selector)).toList();
   await ref.mutate((s) async {
@@ -146,13 +195,17 @@ Future<void> fillFromAnswers(
       ActivityKind.fill,
       'Filled ${done.length} ${done.length == 1 ? 'box' : 'boxes'} from my answers',
       detail: done.map((r) => r.label).join('\n'),
-      url: form.url,
+      url: url,
       applicationId: applicationId,
     );
+    for (final b in plan.unmatched) {
+      await keep(s.book, b);
+    }
     for (final r in done.where((r) => r.answer != null)) {
+      final q = await keep(s.book, r.box);
       await s.book.recordAnswerUse(
         answerId: r.answer!.answerId,
-        questionId: questionIds[r.box.selector] ?? r.answer!.questionId,
+        questionId: q.id,
         applicationId: applicationId,
       );
     }
@@ -177,17 +230,33 @@ Future<void> fillFromAnswers(
   );
 }
 
-/// The preview: each box, what would go in it and where it comes from,
-/// ticked unless it should not be; nothing is typed until Fill is pressed.
+/// The preview: the site, each box, what would go in it and where it
+/// comes from, ticked unless it should not be (or none ticked when
+/// [warning] says the site may not be the right one); nothing is typed
+/// until Fill is pressed.
 class FillPreviewPage extends StatefulWidget {
-  const FillPreviewPage({super.key, required this.rows, this.unmatched = const [], this.cv});
+  const FillPreviewPage({
+    super.key,
+    required this.site,
+    required this.rows,
+    this.warning = '',
+    this.unmatched = const [],
+    this.cv,
+    this.onDraft,
+  });
+
+  /// The site the form is on, shown first.
+  final String site;
+  final String warning;
   final List<FillRow> rows;
 
-  /// Questions with no answer yet, already added to the inventory.
-  final List<FormQuestion> unmatched;
+  /// Questions with no answer yet; they go into the inventory when Fill is
+  /// pressed, or when one is drafted.
+  final List<FormBox> unmatched;
 
   /// The application's CV, for the file boxes.
   final Resume? cv;
+  final Future<void> Function(BuildContext context, FormBox box)? onDraft;
 
   @override
   State<FillPreviewPage> createState() => _FillPreviewPageState();
@@ -241,6 +310,12 @@ class _FillPreviewPageState extends State<FillPreviewPage> {
         ),
       ],
       children: [
+        SectionCard(
+          title: 'Site: ${widget.site}',
+          child: widget.warning.isEmpty
+              ? Text('Udyoga fills boxes only while the page is still on ${widget.site}.', style: muted)
+              : StatusLabel(Status.warning, widget.warning),
+        ),
         if (widget.rows.isEmpty)
           SectionCard(
             title: 'Nothing to fill from your answers',
@@ -294,30 +369,20 @@ class _FillPreviewPageState extends State<FillPreviewPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'They are added to your Answers. Fill them on the page yourself now, or draft an answer: next '
-                  'time Udyoga can fill it.',
+                  'Fill them on the page yourself. When you press Fill, they are added to your Answers, so next '
+                  'time Udyoga can fill them. Or draft an answer now.',
                   style: muted,
                 ),
-                for (final q in widget.unmatched)
-                  Consumer(
-                    builder: (context, ref, _) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(q.question, maxLines: 3, overflow: TextOverflow.ellipsis),
-                      subtitle: q.wordLimit == null && q.charLimit == null
-                          ? null
-                          : Text(
-                              'Limit: ${[if (q.wordLimit != null) '${q.wordLimit} words', if (q.charLimit != null) '${q.charLimit} characters'].join(', ')}',
-                            ),
-                      trailing: TextButton(
-                        onPressed: () async {
-                          final g = (await ref.read(sessionProvider).book.questionGroups())
-                              .where((g) => g.id == q.groupId)
-                              .firstOrNull;
-                          if (g != null && context.mounted) await openDraftAnswer(context, ref, g);
-                        },
-                        child: const Text('Draft an answer'),
-                      ),
-                    ),
+                for (final b in widget.unmatched)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(b.question, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    trailing: widget.onDraft == null
+                        ? null
+                        : TextButton(
+                            onPressed: () => widget.onDraft!(context, b),
+                            child: const Text('Draft an answer'),
+                          ),
                   ),
               ],
             ),
