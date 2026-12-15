@@ -129,7 +129,7 @@ Future<void> readEmployerPage(
   if (go != true || address.isEmpty || !context.mounted) return;
   final book = ref.read(sessionProvider).book;
   try {
-    final page = await fetchBriefPage(ref.read(httpClientProvider), address);
+    final page = await fetchBriefPage(address);
     final items = briefItemsFromPage(url: address, text: page.text);
     if (!context.mounted) return;
     await _keep(

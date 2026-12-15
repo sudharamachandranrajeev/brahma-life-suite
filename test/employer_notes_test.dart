@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -69,7 +70,7 @@ void main() {
         200,
       );
     });
-    final page = await fetchBriefPage(client, 'www.example.com/values', lookup: public);
+    final page = await fetchBriefPage('www.example.com/values', lookup: public, connect: (_, _) => client);
     expect(page.title, 'Our values');
     expect(page.text, 'We value kindness.');
     for (final url in [
@@ -80,12 +81,15 @@ void main() {
       'ftp://www.example.com/values',
       'not a link',
     ]) {
-      await expectLater(fetchBriefPage(client, url, lookup: public), throwsA(isA<BriefSourceException>()));
+      await expectLater(
+        fetchBriefPage(url, lookup: public, connect: (_, _) => client),
+        throwsA(isA<BriefSourceException>()),
+      );
     }
     expect(asked, 1);
     final failing = MockClient((_) async => http.Response('', 503));
     await expectLater(
-      fetchBriefPage(failing, 'https://www.example.com/', lookup: public),
+      fetchBriefPage('https://www.example.com/', lookup: public, connect: (_, _) => failing),
       throwsA(isA<BriefSourceException>()),
     );
   });
@@ -110,7 +114,7 @@ void main() {
       'https://[::ffff:192.168.1.1]/',
     ]) {
       await expectLater(
-        fetchBriefPage(client, url, lookup: public),
+        fetchBriefPage(url, lookup: public, connect: (_, _) => client),
         throwsA(isA<BriefSourceException>()),
         reason: url,
       );
@@ -118,12 +122,11 @@ void main() {
     // A public-looking name that resolves to a private address.
     Future<List<InternetAddress>> inside(String _) async => [InternetAddress('10.0.0.5')];
     await expectLater(
-      fetchBriefPage(client, 'https://intranet.example.com/', lookup: inside),
+      fetchBriefPage('https://intranet.example.com/', lookup: inside, connect: (_, _) => client),
       throwsA(isA<BriefSourceException>()),
     );
     expect(asked, 0);
     expect(isPrivateAddress(InternetAddress('203.0.113.10')), isFalse);
-    expect(isPrivateAddress(InternetAddress('2001:db8::1')), isFalse);
     expect(isPrivateAddress(InternetAddress('100.64.0.1')), isTrue);
     expect(isPrivateAddress(InternetAddress('172.15.0.1')), isFalse);
     expect(isPrivateAddress(InternetAddress('172.31.255.1')), isTrue);
@@ -147,13 +150,13 @@ void main() {
     }
 
     final client = MockClient((r) async => hop(r));
-    final page = await fetchBriefPage(client, 'https://www.example.com/a', lookup: lookup);
+    final page = await fetchBriefPage('https://www.example.com/a', lookup: lookup, connect: (_, _) => client);
     expect(page.title, 'B');
     expect(hops, ['https://www.example.com/a', 'https://www.example.com/b']);
     for (final start in ['/plain', '/inside', '/loop']) {
       hops.clear();
       await expectLater(
-        fetchBriefPage(client, 'https://www.example.com$start', lookup: lookup),
+        fetchBriefPage('https://www.example.com$start', lookup: lookup, connect: (_, _) => client),
         throwsA(isA<BriefSourceException>()),
         reason: start,
       );
@@ -162,10 +165,97 @@ void main() {
     expect(hops.length, briefMaxRedirects + 1);
   });
 
+  test('IPv6: only plain global addresses are public; IPv4 inside IPv6 is judged as IPv4', () {
+    bool private(String a) => isPrivateAddress(InternetAddress(a));
+    // Public.
+    for (final a in [
+      '203.0.113.10',
+      '2a00:1:2::1',
+      '2606:4700::1111',
+      '2002:cb00:710a::1',
+      '64:ff9b::cb00:710a',
+    ]) {
+      expect(private(a), isFalse, reason: a);
+    }
+    for (final a in [
+      '::', // unspecified
+      '::1', // loopback
+      '::a00:1', // ::10.0.0.1 (IPv4-compatible)
+      '::ffff:192.168.1.1', // IPv4-mapped
+      '::ffff:127.0.0.1',
+      '64:ff9b::a00:1', // NAT64 of 10.0.0.1
+      '64:ff9b::7f00:1', // NAT64 of 127.0.0.1
+      '64:ff9b:1::1', // NAT64 local use
+      '2002:a00:1::1', // 6to4 of 10.0.0.1
+      '2002:c0a8:101::1', // 6to4 of 192.168.1.1
+      '2002:6440:1::1', // 6to4 of 100.64.0.1
+      '2001::1', // Teredo
+      'fc00::1', 'fd12:3456::1', // unique-local
+      'fe80::1', // link-local
+      'fec0::1', // site-local
+      'ff02::1', // multicast
+      '100::1', // discard-only
+      '4000::1', 'e000::1', // outside 2000::/3
+    ]) {
+      expect(private(a), isTrue, reason: a);
+    }
+  });
+
+  test('each hop connects to the address that was checked, even if the name later changes', () async {
+    // A rebinding site: public on the first look-up, private afterwards.
+    var lookups = 0;
+    Future<List<InternetAddress>> rebinding(String _) async => [
+      InternetAddress(lookups++ == 0 ? '203.0.113.10' : '10.0.0.5'),
+    ];
+    final connected = <String>[];
+    final client = MockClient(
+      (r) async => r.url.path == '/a'
+          ? http.Response('', 302, headers: {'location': '/b'})
+          : http.Response('<p>Fine.</p>', 200),
+    );
+    http.Client connect(String host, InternetAddress address) {
+      connected.add('$host@${address.address}');
+      return client;
+    }
+
+    // One look-up per hop: the first hop goes to the checked public address;
+    // the second look-up says private, so the redirect is refused.
+    await expectLater(
+      fetchBriefPage('https://www.example.com/a', lookup: rebinding, connect: connect),
+      throwsA(isA<BriefSourceException>()),
+    );
+    expect(connected, ['www.example.com@203.0.113.10']);
+    expect(lookups, 2);
+  });
+
+  test('the real client connects only to the checked address, not a fresh look-up', () async {
+    // A local listener stands in for the checked address; the name is never
+    // looked up, so reaching it proves the connection is pinned.
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final reached = Completer<void>();
+    server.listen((s) {
+      if (!reached.isCompleted) reached.complete();
+      s.destroy();
+    });
+    final client = pinnedClient('brief.example.invalid', InternetAddress.loopbackIPv4);
+    addTearDown(client.close);
+    await expectLater(
+      client.get(Uri.parse('https://brief.example.invalid:${server.port}/')),
+      throwsA(anything),
+    );
+    await reached.future.timeout(const Duration(seconds: 5));
+    // Another name through the same client is refused before connecting.
+    await expectLater(
+      client.get(Uri.parse('https://other.example.invalid:${server.port}/')),
+      throwsA(anything),
+    );
+  });
+
   test('a brief page is read only up to its size cap', () async {
     final big = '<p>${'a' * (briefMaxBytes + 1000)}</p>';
     final client = MockClient((_) async => http.Response(big, 200));
-    final page = await fetchBriefPage(client, 'https://www.example.com/', lookup: public);
+    final page = await fetchBriefPage('https://www.example.com/', lookup: public, connect: (_, _) => client);
     expect(page.text.length, lessThanOrEqualTo(briefMaxBytes));
   });
 

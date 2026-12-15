@@ -17,6 +17,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:drift/drift.dart';
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../db/database.dart';
 import 'activity.dart' show activityTime;
@@ -255,29 +256,36 @@ Future<List<InternetAddress>> _lookup(String host) => InternetAddress.lookup(hos
 const briefMaxBytes = 2 * 1024 * 1024, briefMaxRedirects = 5;
 const briefTimeout = Duration(seconds: 20);
 
-/// Whether [a] is an address on this device or a private network: loopback,
-/// private ranges (10/8, 172.16/12, 192.168/16), link-local, the shared
-/// range Tailscale uses (100.64/10), "this network" (0/8), multicast and
-/// IPv6 unique-local, link-local and site-local addresses. A page fetched
-/// for the brief must never be one of these.
+/// Whether [a] is an address on this device or a private network, or one
+/// that is not plainly public. IPv4: "this network" (0/8), private ranges
+/// (10/8, 172.16/12, 192.168/16), loopback, link-local, the shared range
+/// Tailscale uses (100.64/10), 192.0.0/24, benchmarking (198.18/15),
+/// multicast and reserved. IPv6: everything outside the global range
+/// 2000::/3 (loopback, unique-local, link-local, multicast, NAT64 local
+/// use 64:ff9b:1::/48 and more), and Teredo 2001::/32. IPv6 forms that
+/// carry an IPv4 address (::a.b.c.d, ::ffff:a.b.c.d, NAT64 64:ff9b::/96,
+/// 6to4 2002::/16) are judged by that IPv4 address. A page fetched for
+/// the brief must never be one of these.
 bool isPrivateAddress(InternetAddress a) {
-  var b = a.rawAddress;
-  if (a.type == InternetAddressType.IPv6 && b.length == 16) {
-    // An IPv4 address written as IPv6 (::ffff:a.b.c.d) is judged as IPv4.
-    final mapped = b.sublist(0, 10).every((x) => x == 0) && b[10] == 0xff && b[11] == 0xff;
-    if (mapped) {
-      b = b.sublist(12);
-    } else {
-      if (b.every((x) => x == 0)) return true; // ::
-      if (b.sublist(0, 15).every((x) => x == 0) && b[15] == 1) return true; // ::1
-      if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique-local
-      if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return true; // fe80::/10 link-local
-      if (b[0] == 0xfe && (b[1] & 0xc0) == 0xc0) return true; // fec0::/10 site-local
-      if (b[0] == 0xff) return true; // multicast
-      return false;
-    }
+  final b = a.rawAddress;
+  if (b.length == 4) return _privateIPv4(b);
+  if (b.length != 16) return true;
+  bool zero(int from, int to) => b.sublist(from, to).every((x) => x == 0);
+  // ::/96 (including :: and ::1) and ::ffff:0:0/96 carry an IPv4 address.
+  if (zero(0, 12) || (zero(0, 10) && b[10] == 0xff && b[11] == 0xff)) return _privateIPv4(b.sublist(12));
+  // NAT64 well-known prefix 64:ff9b::/96.
+  if (b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && zero(4, 12)) {
+    return _privateIPv4(b.sublist(12));
   }
-  if (b.length != 4) return true;
+  // 6to4 2002::/16: the IPv4 address follows the prefix.
+  if (b[0] == 0x20 && b[1] == 0x02) return _privateIPv4(b.sublist(2, 6));
+  // Teredo 2001::/32 hides an IPv4 address; not a plain public one.
+  if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0) return true;
+  // Only the global unicast range 2000::/3 is public.
+  return (b[0] & 0xe0) != 0x20;
+}
+
+bool _privateIPv4(List<int> b) {
   final x = b[0], y = b[1];
   return x == 0 ||
       x == 10 ||
@@ -291,10 +299,37 @@ bool isPrivateAddress(InternetAddress a) {
       x >= 224;
 }
 
+/// The HTTP client one hop of [fetchBriefPage] uses: it must connect only
+/// to [address], the address that was checked for [host].
+typedef BriefClient = http.Client Function(String host, InternetAddress address);
+
+/// A client whose every connection goes to [address] (already checked),
+/// never to a fresh look-up of the name: a site cannot pass the check
+/// with a public address and then answer with a private one (DNS
+/// rebinding). TLS still checks the certificate against [host] and sends
+/// it as the server name; the Host header stays the name in the address.
+http.Client pinnedClient(String host, InternetAddress address) {
+  final client = HttpClient()
+    ..findProxy = ((_) => 'DIRECT')
+    ..connectionTimeout = const Duration(seconds: 10)
+    ..connectionFactory = (uri, proxyHost, proxyPort) async {
+      if (uri.host.toLowerCase() != host || uri.scheme != 'https') {
+        throw const SocketException('Udyoga connects only to the address it checked.');
+      }
+      final task = await Socket.startConnect(address, uri.port);
+      return ConnectionTask.fromSocket(
+        task.socket.then((socket) => SecureSocket.secure(socket, host: host)),
+        task.cancel,
+      );
+    };
+  return IOClient(client);
+}
+
 /// Checks that [u] may be fetched for the brief: https, a public host
 /// name or address (every address it resolves to public), and not a
-/// review or social site. Throws [BriefSourceException] when not.
-Future<void> _checkBriefTarget(Uri u, HostLookup lookup) async {
+/// review or social site. Returns the checked address to connect to.
+/// Throws [BriefSourceException] when not.
+Future<InternetAddress> _checkBriefTarget(Uri u, HostLookup lookup) async {
   if (u.scheme != 'https' || u.host.isEmpty) {
     throw BriefSourceException('Udyoga reads employer pages only over a secure (https) address.');
   }
@@ -304,7 +339,8 @@ Future<void> _checkBriefTarget(Uri u, HostLookup lookup) async {
     );
   }
   final host = u.host.toLowerCase();
-  if (!RegExp(r'^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)$').hasMatch(host)) {
+  // A name, an IPv4 address or an IPv6 address (Uri gives it without brackets).
+  if (!RegExp(r'^[a-z0-9.:-]+$').hasMatch(host)) {
     throw BriefSourceException('That is not a web address.');
   }
   final private = BriefSourceException(
@@ -316,9 +352,10 @@ Future<void> _checkBriefTarget(Uri u, HostLookup lookup) async {
       host.endsWith('.internal')) {
     throw private;
   }
-  final literal = InternetAddress.tryParse(host.startsWith('[') ? host.substring(1, host.length - 1) : host);
+  final literal = InternetAddress.tryParse(host);
   final addresses = literal != null ? [literal] : await lookup(host);
   if (addresses.isEmpty || addresses.any(isPrivateAddress)) throw private;
+  return addresses.first;
 }
 
 /// Fetches one of the employer's own pages (careers, values, about) for
@@ -328,51 +365,66 @@ Future<void> _checkBriefTarget(Uri u, HostLookup lookup) async {
 /// [briefMaxBytes] are read within [briefTimeout]. Review sites, LinkedIn
 /// and Facebook are refused: those are read only from pages the person
 /// opens.
-Future<({String title, String text})> fetchBriefPage(http.Client client, String url, {HostLookup? lookup}) =>
-    _fetchBriefPage(
-      client,
-      url,
-      lookup ?? _lookup,
-    ).timeout(briefTimeout, onTimeout: () => throw BriefSourceException('The site took too long to answer.'));
+Future<({String title, String text})> fetchBriefPage(
+  String url, {
+  HostLookup? lookup,
+  BriefClient connect = pinnedClient,
+}) => _fetchBriefPage(
+  url,
+  lookup ?? _lookup,
+  connect,
+).timeout(briefTimeout, onTimeout: () => throw BriefSourceException('The site took too long to answer.'));
 
 Future<({String title, String text})> _fetchBriefPage(
-  http.Client client,
   String url,
   HostLookup lookup,
+  BriefClient connect,
 ) async {
   final typed = url.trim();
   // An address typed without "https://" gets it; plain http is refused.
   var u = Uri.tryParse(typed.contains('://') ? typed : 'https://$typed');
   if (u == null || u.host.isEmpty) throw BriefSourceException('That is not a web address.');
   http.StreamedResponse r;
-  for (var hop = 0; ; hop++) {
-    await _checkBriefTarget(u!, lookup);
-    final req = http.Request('GET', u)
-      ..followRedirects = false
-      ..headers['Accept'] = 'text/html';
-    r = await client.send(req);
-    final location = r.headers['location'];
-    if (r.statusCode >= 300 && r.statusCode < 400 && location != null) {
-      await r.stream.drain<void>();
-      if (hop >= briefMaxRedirects) {
-        throw BriefSourceException('The site sent Udyoga round too many redirects.');
+  http.Client? client;
+  try {
+    for (var hop = 0; ; hop++) {
+      // Each hop is looked up once, checked, and connected to that address only.
+      final address = await _checkBriefTarget(u!, lookup);
+      client?.close();
+      client = connect(u.host.toLowerCase(), address);
+      final req = http.Request('GET', u)
+        ..followRedirects = false
+        ..headers['Accept'] = 'text/html';
+      r = await client.send(req);
+      final location = r.headers['location'];
+      if (r.statusCode >= 300 && r.statusCode < 400 && location != null) {
+        await r.stream.drain<void>();
+        if (hop >= briefMaxRedirects) {
+          throw BriefSourceException('The site sent Udyoga round too many redirects.');
+        }
+        u = u.resolve(location);
+        continue;
       }
-      u = u.resolve(location);
-      continue;
-    }
-    break;
-  }
-  if (r.statusCode != 200) throw BriefSourceException('The site answered ${r.statusCode}.');
-  final bytes = BytesBuilder(copy: false);
-  await for (final chunk in r.stream) {
-    final room = briefMaxBytes - bytes.length;
-    if (chunk.length >= room) {
-      bytes.add(chunk.sublist(0, room));
       break;
     }
-    bytes.add(chunk);
+    if (r.statusCode != 200) throw BriefSourceException('The site answered ${r.statusCode}.');
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in r.stream) {
+      final room = briefMaxBytes - bytes.length;
+      if (chunk.length >= room) {
+        bytes.add(chunk.sublist(0, room));
+        break;
+      }
+      bytes.add(chunk);
+    }
+    return _briefText(bytes.takeBytes());
+  } finally {
+    client?.close();
   }
-  final doc = html.parse(utf8.decode(bytes.takeBytes(), allowMalformed: true));
+}
+
+({String title, String text}) _briefText(Uint8List body) {
+  final doc = html.parse(utf8.decode(body, allowMalformed: true));
   for (final s in doc.querySelectorAll('script, style, noscript, nav, footer, header')) {
     s.remove();
   }
