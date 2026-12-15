@@ -252,8 +252,9 @@ running and unlocked, then start Brahma again.
 <details>
 <summary><b>Where is my data stored?</b></summary>
 
-Linux: `~/.local/share/dev.brahma.app`. Windows: under `%APPDATA%\Brahma`. Android: inside the
-app. Uninstalling on Linux or Windows leaves it in place.
+Linux: `~/.local/share/dev.brahma.app`. Windows: under `%APPDATA%\Brahma\Brahma`. Android: inside
+the app. On Linux uninstalling leaves your data in place; on Windows interactive uninstall asks
+whether to remove local Brahma data (default **No**, leaving standalone apps untouched).
 </details>
 
 <details>
