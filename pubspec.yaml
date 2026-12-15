@@ -54,6 +54,9 @@ dependencies:
   # The device checks in tool/ call sherpa_onnx directly; the app itself
   # gets it through interview_engine.
   sherpa_onnx: ^2.0.2
+  # Windows: job sites inside the Udyoga window (WebView2 drawn into a
+  # texture). Linux keeps desktop_webview_window; Android webview_flutter.
+  webview_windows: ^0.4.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
