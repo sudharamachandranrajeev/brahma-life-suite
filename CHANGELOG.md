@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+> [!WARNING]
+> **Update Udyoga on every device that syncs** (computer and phone) to this version. When an older Udyoga builds a career map it keeps only the newest 12 maps in all, so it would delete the maps of other objectives and your pinned maps, and sync those deletes to this device. Udyoga's sync has no way to turn an older version away, so this has to be done by hand.
+
+- **The career map follows your priorities.** The AI now gets your search plans that are not paused (name, immediate or backup, roles, places, commute limit, search radius and countries; never a plan's note) and your target roles, in your order. It ranks the paths by them, immediate plans first, recommends the path that best serves your top priority, and says plainly and kindly where a priority and the evidence differ (**Where your priorities and the evidence differ**). It is asked for up to eight realistic paths, without padding. Each map shows **Built for** and the priorities it used. With no search plans it maps your whole profile as before.
+- **No contact details go with a career map.** Your name, email, phone, LinkedIn and website are left out, and taken out of your CV text, as the map does not need them. The note on the card lists exactly what is sent.
+- **Your plan order is kept.** Plans with the same priority now keep the order of your career file (`targets.plans`), with plans you add in Udyoga after them, in the order you added them. Before, they were sorted by name. This order is used for running plans, the career map's ranking and its picker.
+- **A map for each objective.** Pick at the top of the Career map card: **Whole profile**, each search plan, or each target role. Each has its own map, built and refreshed on its own, with its date. A plan or role you removed or renamed is marked **(removed)**: its past maps stay to read, pin and export, but it has no **Build** or **Refresh**.
+- **Your priorities changed since this map was made — press Refresh** shows on a map made before you changed a plan's priority, added or paused a plan, or changed your target roles.
+- **Past maps.** Up to 12 versions of each map are kept. **Past maps** lists them; tap one to read it (read only). A line under each map says what changed since the version before: new paths, dropped paths and a change of recommended path, comparing the path names as the AI gave them (worked out on your device, no AI). **Pin** keeps a map past the 12; unpinning one past the 12 removes it. **Export** saves the map as a Markdown file (shares it on Android).
+- **The monthly AI routine** now refreshes the whole-profile map and the maps of your immediate search plans that you have built and not paused, each when it is 30 days old by date. The whole-profile map is also rebuilt, at most once a week, when your priorities changed since it was made. Maps for backup plans and target roles are refreshed when you press **Refresh**, to keep the AI cost down.
+- **Career file:** what Udyoga does not use is no longer dropped in silence. Settings > Career file names it ("Udyoga doesn't use these in your career file, so check them: …"), and so does the message after **Read now**: unknown keys at the top, under `targets` and on each plan in `targets.plans`, and a plan `priority` other than `immediate` or `backup` (read as backup). Keys starting with `$` or `_` count as comments and are not listed. A file that was already applied by an older version is checked once too.
+
 ## 0.12.0-beta.6 (2026-12-15)
 
 - **Didn't apply** (on each job, beside **Save** and **Not for me**): one tap marks it and takes it off your lists. Then, if you like, say why: pick any reasons that fit (Not seen, Not now, The job, Can't apply, The employer, or Something else) and add a note. Press **Skip** to leave it at that. **Not for me** now offers the same reasons, and still works in one tap.

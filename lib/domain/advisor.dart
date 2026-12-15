@@ -5,6 +5,7 @@ import 'package:interview_engine/interview_engine.dart';
 
 import '../db/database.dart';
 import 'avenues.dart';
+import 'career_maps.dart';
 import 'companion.dart';
 import 'ai.dart';
 import 'countries.dart';
@@ -27,6 +28,39 @@ typedef Progress = void Function(String status);
 String promptLine(String s, {int max = 300}) {
   final line = s.replaceAll(RegExp('[<>]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
   return line.length <= max ? line : line.substring(0, max).trimRight();
+}
+
+/// What the career map is asked to do for [brief]: map the paths (every
+/// one from the current role, or those towards one objective), then rank
+/// them by the stated priorities and say where a priority and the evidence
+/// disagree.
+String careerMapInstruction(MapBrief brief) {
+  final o = brief.objective;
+  const steps =
+      'For each path give two to four steps with timeframes, current salary ranges, likelihood, what each step '
+      'requires (experience, skills, certifications) and typical employers in their countries. Judge each '
+      'path\'s exposure to AI and say which parts will grow or shrink. Be honest about which paths are '
+      'ambitious.';
+  final scope = o.isWhole
+      ? 'Map every realistic career progression from the candidate\'s current role: up the same ladder, '
+            'sideways into related roles, specialist routes, management, a change of field, and independent work '
+            'where it fits.'
+      : 'This map is for one objective: "${promptLine(o.builtFor)}" (the ${o.kind == 'plan' ? 'search plan' : 'target role'} '
+            'of that name in <priorities>). Map the realistic paths from the candidate\'s current role towards '
+            'it: the most direct route, routes through stepping-stone roles, and the nearest alternatives in case '
+            'it is out of reach for now.';
+  final rank = brief.hasPriorities
+      ? 'The candidate\'s stated priorities are in <priorities>: their search plans in order (immediate ones '
+            'first, then backup ones) and their target roles in the order they gave them. Rank the paths by these '
+            'priorities, immediate ones first, and list the paths in that order. Recommend the path that best '
+            'serves their highest priority that the evidence supports; do not recommend a path that ignores their '
+            'priorities without saying why. Where a priority conflicts with the evidence (their CV, the market, '
+            'pay, right to work, the places or the commute), say so honestly and kindly in conflicts, with what '
+            'would close the gap. Fill builtFor with the objective\'s name and prioritiesUsed with the priorities '
+            'you ranked by, highest first.'
+      : 'Recommend one path and say why. Fill builtFor with the objective\'s name ("${promptLine(o.label)}") '
+            'and leave prioritiesUsed and conflicts empty.';
+  return '$scope $steps $rank Research current pay scales, grade structures and hiring trends.';
 }
 
 /// A CV to read: a PDF (the model reads the layout itself) or text, with the
@@ -161,16 +195,24 @@ Cover: where they stand today and how competitive they are; strengths with evide
     onProgress: onProgress,
   );
 
-  /// Every realistic career path from the current role.
-  Future<AiResult> careerMap(CandidateProfile p, {Assessment? assessment, Progress? onProgress}) => ai.ask(
+  /// The realistic career paths from the current role, for the objective
+  /// in [brief] (by default the whole profile), ranked by the person's
+  /// stated priorities: their search plans (immediate first) and target
+  /// roles in order. The plans go without contact details or notes.
+  Future<AiResult> careerMap(
+    CandidateProfile p, {
+    Assessment? assessment,
+    MapBrief brief = const MapBrief(),
+    Progress? onProgress,
+  }) => ai.ask(
     system: _system(p),
     content: [
-      _candidate(p),
+      // No name or contact details: a map needs the career, not the person.
+      _text('<candidate>\n${jsonEncode(mapCandidate(p))}\n</candidate>'),
       if (assessment != null) _text('<assessment>\n${jsonEncode(assessment.j)}\n</assessment>'),
-      _text(
-        '''
-Map every realistic career progression from the candidate's current role: up the same ladder, sideways into related roles, specialist routes, management, a change of field, and independent work where it fits. For each path give two to four steps with timeframes, current salary ranges, likelihood, what each step requires (experience, skills, certifications) and typical employers in their countries. Judge each path's exposure to AI and say which parts will grow or shrink. Be honest about which paths are ambitious. Recommend one path and say why. Research current pay scales, grade structures and hiring trends.''',
-      ),
+      if (brief.hasPriorities || !brief.objective.isWhole)
+        _text('<priorities>\n${jsonEncode(brief.forPrompt(p))}\n</priorities>'),
+      _text(careerMapInstruction(brief)),
     ],
     schema: CareerMap.schema,
     web: true,

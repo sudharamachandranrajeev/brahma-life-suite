@@ -13,6 +13,7 @@ import '../domain/advisor.dart';
 import '../domain/bluesky.dart';
 import '../domain/career_file_sync.dart';
 import '../domain/career_handoff.dart';
+import '../domain/career_maps.dart';
 import '../domain/helper_drafts.dart';
 import '../domain/helper_posts.dart';
 import '../domain/book.dart';
@@ -589,6 +590,12 @@ final profileProvider = FutureProvider<CandidateProfile>((ref) {
 final latestReportProvider = FutureProvider.family<Report?, String>((ref, kind) {
   ref.watch(revisionProvider);
   return ref.watch(sessionProvider).book.latestReport(kind);
+});
+
+/// Every kept career map, newest first (lib/domain/career_maps.dart).
+final careerMapsProvider = FutureProvider<List<Report>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.careerMaps();
 });
 
 /// The latest research on an employer, by name.

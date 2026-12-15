@@ -195,11 +195,23 @@ class CareerMap {
   String get rationale => str(j['rationale']);
   List<String> get trends => strs(j['marketTrends']);
 
+  /// Where a stated priority conflicts with the evidence, as the AI put it.
+  List<String> get conflicts => strs(j['conflicts']);
+
   static final schema = object({
     'current': object({'role': string(), 'level': string(), 'summary': string()}),
-    'paths': array(CareerPath.schema, description: 'Five to eight distinct paths'),
+    'paths': array(
+      CareerPath.schema,
+      description: 'Up to eight realistic, distinct paths; do not pad with weak ones. Ranked by the candidate\'s stated priorities, best first',
+    ),
     'recommended': string('Name of the path you recommend'),
-    'rationale': string(),
+    'rationale': string('Why, in terms of the candidate\'s priorities and the evidence'),
+    'builtFor': string('The objective this map serves, as given'),
+    'prioritiesUsed': strings('The priorities you ranked the paths by, highest first'),
+    'conflicts': strings(
+      'Where a stated priority conflicts with the evidence: said honestly and kindly, with what would close '
+      'the gap. Empty when none do.',
+    ),
     'marketTrends': strings('Current trends in hiring for this field, with dates'),
     'sources': sourcesSchema,
   });

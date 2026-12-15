@@ -8,6 +8,7 @@ import '../domain/book.dart';
 import '../domain/ai.dart';
 import '../domain/background.dart';
 import '../domain/career_data.dart';
+import '../domain/career_file.dart';
 import '../domain/career_file_sync.dart';
 import '../domain/feeds.dart';
 import '../domain/gemini.dart';
@@ -673,14 +674,22 @@ final _careerFileProvider = FutureProvider<CareerFileStatus>((ref) {
   return CareerFileSync(ref.watch(sessionProvider).book).status();
 });
 
+/// The keys of the career file applied here that Udyoga does not use.
+final _careerFileUnknownProvider = FutureProvider<List<String>>((ref) {
+  ref.watch(revisionProvider);
+  return CareerFile.unknownKeysApplied(ref.watch(sessionProvider).book);
+});
+
 /// Where the career file in force came from: this device's folder, or
-/// another device through sync. Removing it from sync tombstones every row.
+/// another device through sync, and any keys in it Udyoga does not use.
+/// Removing it from sync tombstones every row.
 class _CareerFileCard extends ConsumerWidget {
   const _CareerFileCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(_careerFileProvider).value;
+    final unknown = ref.watch(_careerFileUnknownProvider).value ?? const <String>[];
     if (s == null) return const SizedBox.shrink();
     final updated = DateTime.tryParse(s.updated ?? '')?.toLocal();
     final when = updated == null ? '' : DateFormat('d MMM y, HH:mm').format(updated);
@@ -700,6 +709,14 @@ class _CareerFileCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(line),
+          if (unknown.isNotEmpty && s.origin != CareerFileOrigin.none) ...[
+            const SizedBox(height: 4),
+            Text(
+              unknownKeysLine(unknown),
+              key: const ValueKey('careerfile.unknown'),
+              style: TextStyle(color: Status.warning.color),
+            ),
+          ],
           const SizedBox(height: 4),
           Text(
             s.sharing

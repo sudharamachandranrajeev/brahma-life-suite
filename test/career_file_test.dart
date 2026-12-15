@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/book.dart';
 import 'package:udyoga/domain/career_file.dart';
 import 'package:udyoga/domain/json.dart';
+import 'package:udyoga/domain/search_plans.dart';
 import 'package:udyoga/domain/todos.dart';
 import 'package:udyoga/domain/visa_clock.dart';
 import 'package:udyoga/domain/work_rights.dart';
@@ -143,6 +144,82 @@ void main() {
         expect(time(bad), isNull, reason: '$bad');
       }
       expect(CareerFileSettings.fromJson(const {}).checkInTime, isNull);
+    });
+
+    test('keys Udyoga does not use are listed, at the top and under targets', () async {
+      await write({
+        ...fixture(),
+        'priorities': ['Near home first'],
+        r'$schema': 'https://example.com/schema.json',
+        '_comment': 'notes for me',
+        'targets': {
+          ...obj(fixture()['targets']),
+          'objective': 'Band 4 admin',
+          '_note': 'ignored as a comment',
+        },
+      });
+      final r = await CareerFile(book).applyFrom([folder.path], today: today);
+      // needsSponsorship belongs on a search plan, not under targets.
+      expect(r!.unknownKeys, ['priorities', 'targets.needsSponsorship', 'targets.objective']);
+      expect(
+        r.unknownLine,
+        "Udyoga doesn't use these in your career file, so check them: priorities; "
+        'targets.needsSponsorship; targets.objective.',
+      );
+      // Kept on this device, so Settings can name them.
+      expect(await CareerFile.unknownKeysApplied(book), r.unknownKeys);
+
+      // A file Udyoga reads in full lists nothing, and clears the old list.
+      await write({
+        'targets': {
+          'roles': ['Clinical Informatics Nurse'],
+          'plans': [
+            {'id': 'near', 'name': 'Near home', 'priority': 'immediate'},
+          ],
+        },
+        'keyDates': [],
+        'checkIn': {'time': '19:00'},
+      });
+      final clean = await CareerFile(book).applyFrom([folder.path], today: today);
+      expect(clean!.unknownKeys, isEmpty);
+      expect(clean.unknownLine, '');
+      expect(await CareerFile.unknownKeysApplied(book), isEmpty);
+    });
+
+    test('a plan\'s unknown keys and a priority other than immediate or backup are listed', () async {
+      await write({
+        'targets': {
+          'plans': [
+            {'id': 'near', 'name': 'Near home', 'priority': 'high', 'rank': 1, '_note': 'a comment'},
+            {'id': 'far', 'priority': 'Backup'},
+          ],
+        },
+      });
+      final r = await CareerFile(book).applyFrom([folder.path], today: today);
+      expect(r!.unknownKeys, [
+        'targets.plans[Near home].rank',
+        'targets.plans[Near home].priority "high" (read as backup: use immediate or backup)',
+      ]);
+      expect(r.unknownLine, contains('targets.plans[Near home].rank'));
+      expect(await CareerFile.unknownKeysApplied(book), r.unknownKeys);
+      // Read as backup, as the message says.
+      expect((await book.searchPlans()).firstWhere((p) => p.id == 'near').priority, PlanPriority.backup);
+    });
+
+    test('an unchanged file applied by an older version still gets its unknown keys listed', () async {
+      await write({
+        ...fixture(),
+        'priorities': ['Near home first'],
+      });
+      await CareerFile(book).applyFrom([folder.path], today: today);
+      // As an older version left it: applied, but no list kept.
+      await book.db.customStatement('DELETE FROM local_settings WHERE key = ?', [
+        LocalKeys.careerFileUnknown,
+      ]);
+      expect(await CareerFile.unknownKeysApplied(book), isEmpty);
+      final again = await CareerFile(book).applyFrom([folder.path], today: today);
+      expect(again, isNull, reason: 'the file did not change, so nothing is applied again');
+      expect(await CareerFile.unknownKeysApplied(book), contains('priorities'));
     });
 
     test('no file, no change; a broken file throws', () async {

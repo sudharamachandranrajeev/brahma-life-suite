@@ -63,7 +63,10 @@ import 'work_rights.dart';
 ///   "needsSponsorship": false, "flagSponsors": true, "roles": "profile", "everyMinutes": 30}]}}
 /// ```
 ///
-/// Other keys are left alone.
+/// Other keys are left alone, but listed ([unknownKeys]) so the person sees
+/// that Udyoga does not use them (a priority written under a key Udyoga
+/// does not know would otherwise vanish without a word). Keys starting
+/// with `$` or `_` (such as `$schema` or `_comment`) are not listed.
 class CareerFileSettings {
   const CareerFileSettings({
     this.roles,
@@ -83,7 +86,93 @@ class CareerFileSettings {
     this.checkInTime,
     this.excludeAreas,
     this.plans = const [],
+    this.unknownKeys = const [],
   });
+
+  /// The keys at the top and under `targets` that Udyoga does not use, as
+  /// written ("priorities", "targets.objective"), in file order.
+  final List<String> unknownKeys;
+
+  /// The keys Udyoga reads at the top of the file.
+  static const topKeys = {
+    'targets',
+    'rightToWork',
+    'passport',
+    'languages',
+    'todos',
+    'keyDates',
+    'watchEmployers',
+    'siteWatches',
+    'checkIn',
+  };
+
+  /// The keys Udyoga reads under `targets`.
+  static const targetKeys = {
+    'roles',
+    'keywords',
+    'places',
+    'locations',
+    'radiusMiles',
+    'countries',
+    'salaryFloor',
+    'salaryMin',
+    'exclusions',
+    'excludeAreas',
+    'keyDates',
+    'plans',
+  };
+
+  /// The keys Udyoga reads on a search plan in `targets.plans`.
+  static const planKeys = {
+    'id',
+    'name',
+    'priority',
+    'places',
+    'locations',
+    'commuteMinutes',
+    'radiusMiles',
+    'commute',
+    'commuteTable',
+    'countries',
+    'needsSponsorship',
+    'flagSponsors',
+    'roles',
+    'everyMinutes',
+    'note',
+    'paused',
+  };
+
+  /// The keys in [j] that Udyoga does not use: at the top, under `targets`
+  /// as `targets.<key>`, and on a plan as `targets.plans[<name>].<key>`;
+  /// and a plan priority other than immediate or backup, which is read as
+  /// backup.
+  static List<String> unknownIn(Json j) {
+    bool note(String k) => k.startsWith(r'$') || k.startsWith('_');
+    final t = j['targets'];
+    final plans = t is Map ? t['plans'] : null;
+    return [
+      for (final k in j.keys)
+        if (!topKeys.contains(k) && !note(k)) k,
+      if (t is Map)
+        for (final k in t.keys.map((k) => '$k'))
+          if (!targetKeys.contains(k) && !note(k)) 'targets.$k',
+      if (plans is List)
+        for (final (i, o) in plans.indexed)
+          if (o is Map) ...[
+            for (final k in o.keys.map((k) => '$k'))
+              if (!planKeys.contains(k) && !note(k)) 'targets.plans[${_planName(o, i)}].$k',
+            if (o['priority'] case final v?
+                when !const {PlanPriority.immediate, PlanPriority.backup}.contains('$v'.toLowerCase()))
+              'targets.plans[${_planName(o, i)}].priority "$v" (read as backup: use immediate or backup)',
+          ],
+    ];
+  }
+
+  /// A plan's name for a message: its name, its id, or its place (from 1).
+  static String _planName(Map<Object?, Object?> o, int i) {
+    final n = str(o['name']).isNotEmpty ? str(o['name']) : str(o['id']);
+    return n.isNotEmpty ? n : '${i + 1}';
+  }
 
   /// Search plans from `targets.plans`; empty when the file has none, and
   /// then the targets are the default plan.
@@ -199,6 +288,7 @@ class CareerFileSettings {
               when p.id.isNotEmpty && !p.isDefault)
             p,
       ],
+      unknownKeys: unknownIn(j),
     );
   }
 
@@ -271,6 +361,11 @@ RightToWork _rightToWork(Json j) {
 String _words(String key) =>
     key.replaceAllMapped(RegExp(r'(?<=[a-z])([A-Z])'), (m) => ' ${m[1]!.toLowerCase()}').toLowerCase();
 
+/// The plain line naming the career-file [keys] Udyoga does not use, or ''
+/// when there are none.
+String unknownKeysLine(List<String> keys) =>
+    keys.isEmpty ? '' : 'Udyoga doesn\'t use these in your career file, so check them: ${keys.join('; ')}.';
+
 /// What applying the career file did.
 class CareerFileResult {
   const CareerFileResult({
@@ -283,8 +378,16 @@ class CareerFileResult {
     this.checkIn = false,
     this.excludeAreas = false,
     this.plans = 0,
+    this.unknownKeys = const [],
   });
   final String path;
+
+  /// Keys in the file Udyoga does not use ([CareerFileSettings.unknownKeys]).
+  final List<String> unknownKeys;
+
+  /// "Udyoga doesn't use these keys in your career file: a, b.", or '' when
+  /// it uses them all.
+  String get unknownLine => unknownKeysLine(unknownKeys);
 
   /// Search plans added, updated or removed.
   final int plans;
@@ -331,12 +434,31 @@ class CareerFile {
     return applyText(await file.readAsString(), today: today, path: file.path);
   }
 
+  static Object? _tryDecode(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Applies the file's [text] (from the folder or from sync) when it
   /// differs from what was last applied on this device. The error for
   /// broken JSON never quotes the file, so none of it reaches a report.
   Future<CareerFileResult?> applyText(String text, {required String today, String path = ''}) async {
     final mark = sha256.convert(utf8.encode(text)).toString();
-    if (await book.db.localSetting(LocalKeys.careerFile) == mark) return null;
+    if (await book.db.localSetting(LocalKeys.careerFile) == mark) {
+      // Applied by a version that did not list unknown keys or keep the
+      // plans' order: catch up on those two only, so nothing the person
+      // changed in the app since is overwritten.
+      if (await book.db.localSetting(LocalKeys.careerFileUnknown) == null) {
+        final j = obj(_tryDecode(text));
+        final s = CareerFileSettings.fromJson(j);
+        await book.importPlans(s.plans);
+        await book.db.setLocalSetting(LocalKeys.careerFileUnknown, jsonEncode(s.unknownKeys));
+      }
+      return null;
+    }
     final Object? decoded;
     try {
       decoded = jsonDecode(text);
@@ -347,6 +469,7 @@ class CareerFile {
       throw const FormatException('settings/udyoga.json is not a JSON object');
     }
     final r = await apply(CareerFileSettings.fromJson(decoded), today: today, path: path);
+    await book.db.setLocalSetting(LocalKeys.careerFileUnknown, jsonEncode(r.unknownKeys));
     await book.db.setLocalSetting(LocalKeys.careerFile, mark);
     return r;
   }
@@ -399,6 +522,12 @@ class CareerFile {
       siteWatches: watches,
       checkIn: checkIn,
       plans: plans,
+      unknownKeys: s.unknownKeys,
     );
   }
+
+  /// The keys of the career file last applied on this device that Udyoga
+  /// does not use.
+  static Future<List<String>> unknownKeysApplied(CareerBook book) async =>
+      strs(decodeList(await book.db.localSetting(LocalKeys.careerFileUnknown) ?? ''));
 }
