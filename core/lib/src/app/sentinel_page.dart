@@ -59,7 +59,8 @@ class SentinelPage extends ConsumerWidget {
     final threatsOn = ref.watch(threatWatchProvider).value ?? true;
     final osvOn = ref.watch(osvWatchProvider).value ?? true;
     final threatList = ref.watch(threatsProvider).value;
-    final rules = ref.watch(sentinelRulesProvider).value;
+    final rulesAsync = ref.watch(sentinelRulesProvider);
+    final rules = rulesAsync.hasError ? null : rulesAsync.value;
     final synced = ref.watch(syncProvider.select((s) => s.server != null));
     return PageScaffold(
       title: 'Sentinel',

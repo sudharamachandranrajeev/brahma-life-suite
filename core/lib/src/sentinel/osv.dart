@@ -30,7 +30,7 @@ class OsvPackage {
 const defaultOsvPackages = <OsvPackage>[
   OsvPackage(ecosystem: 'Pub', name: 'sqlite3', version: '3.8.0'),
   OsvPackage(ecosystem: 'Pub', name: 'drift', version: '2.35.3'),
-  OsvPackage(ecosystem: 'Pub', name: 'cryptography', version: '2.7.0'),
+  OsvPackage(ecosystem: 'Pub', name: 'cryptography', version: '2.9.0'),
   OsvPackage(ecosystem: 'Pub', name: 'http', version: '1.6.0'),
 ];
 
@@ -88,10 +88,12 @@ class OsvReport {
 /// Parses an OSV.dev `/v1/querybatch` JSON body against the queried [packages].
 List<OsvAdvisory> parseOsvBatch(Object? raw, List<OsvPackage> packages) {
   final results = raw is Map ? raw['results'] : null;
-  if (results is! List) throw const FormatException('Not an OSV batch response');
+  if (results is! List || results.length != packages.length) {
+    throw const FormatException('Not an OSV batch response');
+  }
   final seen = <String>{};
   final out = <OsvAdvisory>[];
-  for (var i = 0; i < results.length && i < packages.length; i++) {
+  for (var i = 0; i < packages.length; i++) {
     final entry = results[i];
     final vulns = entry is Map ? entry['vulns'] : null;
     if (vulns is! List) continue;
@@ -109,6 +111,7 @@ List<OsvAdvisory> parseOsvBatch(Object? raw, List<OsvPackage> packages) {
       );
     }
   }
+  out.sort((a, b) => (b.modified ?? '').compareTo(a.modified ?? ''));
   return out;
 }
 
@@ -139,17 +142,23 @@ final osvFeedProvider = FutureProvider<OsvReport>((ref) async {
         },
     ],
   });
-  final res = await ref
-      .read(releasesClientProvider)
-      .post(
-        Uri.parse(osvBatchUrl),
-        headers: const {'Content-Type': 'application/json', 'User-Agent': 'Brahma'},
-        body: payload,
-      )
-      .timeout(const Duration(seconds: 20));
-  if (res.statusCode != 200) throw CheckFailed('OSV.dev answered ${res.statusCode}');
-  final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-  return OsvReport(DateTime.now(), parseOsvBatch(decoded, packages));
+  try {
+    final res = await ref
+        .read(releasesClientProvider)
+        .post(
+          Uri.parse(osvBatchUrl),
+          headers: const {'Content-Type': 'application/json', 'User-Agent': 'Brahma'},
+          body: payload,
+        )
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) throw CheckFailed('OSV.dev answered ${res.statusCode}');
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    return OsvReport(DateTime.now(), parseOsvBatch(decoded, packages));
+  } on CheckFailed {
+    rethrow;
+  } on Object catch (e) {
+    throw CheckFailed('Could not reach osv.dev ($e)');
+  }
 }, retry: (_, _) => null);
 
 /// Cached OSV report: uses the kept copy while fresh; never poisons cache on error.
@@ -182,15 +191,18 @@ final osvReportProvider = FutureProvider<OsvReport?>((ref) async {
 /// Turns OSV advisories into plain-English Sentinel findings.
 List<Finding> osvFindings(List<OsvAdvisory> advisories) {
   if (advisories.isEmpty) return const [];
+  final sortedIds = [for (final a in advisories) a.id]..sort();
+  final distinctLibs = {for (final a in advisories) a.package}.length;
   final ids = [for (final a in advisories.take(3)) '${a.package} (${a.id})'];
   final more = advisories.length > 3 ? ', and ${advisories.length - 3} more' : '';
   return [
     Finding(
-      id: 'osv.${advisories.first.id}',
+      // Includes every active advisory id so a new CVE is never hidden by an older snooze.
+      id: 'osv.${sortedIds.join(',')}',
       status: Status.warning,
-      title: advisories.length == 1
+      title: distinctLibs == 1
           ? 'A bundled library has a known security advisory'
-          : '${advisories.length} bundled libraries have known security advisories',
+          : '$distinctLibs bundled libraries have known security advisories',
       why:
           'Google\'s Open Source Vulnerabilities database (OSV.dev) lists: '
           '${ids.join('; ')}$more.',

@@ -30,8 +30,9 @@ void main() {
     expect(parsed[1].id, 'CVE-2026-4242');
   });
 
-  test('parseOsvBatch throws FormatException on invalid payloads', () {
+  test('parseOsvBatch throws FormatException on invalid or truncated payloads', () {
     expect(() => parseOsvBatch({'unexpected': true}, defaultOsvPackages), throwsFormatException);
+    expect(() => parseOsvBatch({'results': const <Object>[]}, defaultOsvPackages), throwsFormatException);
   });
 
   test('OsvReport round-trips through JSON cleanly', () {
@@ -47,16 +48,20 @@ void main() {
     expect(restored.advisories.first.package, 'drift');
   });
 
-  test('osvFindings produces plain-English warning findings', () {
-    expect(osvFindings(const []), isEmpty);
-    final findings = osvFindings(const [
-      OsvAdvisory(id: 'GHSA-1', package: 'sqlite3'),
-      OsvAdvisory(id: 'GHSA-2', package: 'http'),
-    ]);
-    expect(findings, hasLength(1));
-    expect(findings.first.status, Status.warning);
-    expect(findings.first.id, 'osv.GHSA-1');
-    expect(findings.first.why, contains('sqlite3 (GHSA-1)'));
-    expect(findings.first.why, contains('http (GHSA-2)'));
-  });
+  test(
+    'osvFindings produces plain-English warning findings with distinct library count and composite id',
+    () {
+      expect(osvFindings(const []), isEmpty);
+      final findings = osvFindings(const [
+        OsvAdvisory(id: 'GHSA-2', package: 'sqlite3'),
+        OsvAdvisory(id: 'GHSA-1', package: 'sqlite3'),
+      ]);
+      expect(findings, hasLength(1));
+      expect(findings.first.status, Status.warning);
+      expect(findings.first.id, 'osv.GHSA-1,GHSA-2');
+      expect(findings.first.title, 'A bundled library has a known security advisory');
+      expect(findings.first.why, contains('sqlite3 (GHSA-1)'));
+      expect(findings.first.why, contains('sqlite3 (GHSA-2)'));
+    },
+  );
 }
