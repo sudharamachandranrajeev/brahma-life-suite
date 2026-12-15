@@ -27,6 +27,9 @@ class Listing {
     this.image,
     this.status = '',
     this.description = '',
+    this.listedOn,
+    this.reducedOn,
+    this.sqft,
   });
 
   final String source;
@@ -48,6 +51,13 @@ class Listing {
   /// toLet, letAgreed, forSale, saleAgreed...
   final String status;
   final String description;
+
+  /// When the site first showed it, and last cut its price (yyyy-MM-dd);
+  /// null when the site does not say.
+  final String? listedOn, reducedOn;
+
+  /// Floor area in square feet, when the advert gives it.
+  final int? sqft;
 
   /// For rent rather than for sale.
   bool get isRental =>
@@ -113,8 +123,10 @@ List<Listing> parsePropertyPalPage(String html) {
 
 /// A listing as Brahma Watch sends it (see watch/src/propertypal.ts).
 Listing listingFromWatch(Map<String, Object?> j) => Listing(
-  source: 'propertypal',
-  sourceId: '${j['id']}',
+  // Alert-email adverts carry their portal (rightmove, zoopla, ...) and its
+  // advert id, so they match the same advert pasted from that portal.
+  source: '${j['source'] ?? 'propertypal'}',
+  sourceId: '${j['sourceId'] ?? j['id']}',
   url: '${j['url'] ?? ''}',
   address: '${j['address'] ?? ''}',
   postcode: postcodeIn('${j['address'] ?? ''}') ?? '',
@@ -134,12 +146,42 @@ Listing listingFromWatch(Map<String, Object?> j) => Listing(
   status: '${j['status'] ?? ''}',
 );
 
+/// The floor area [text] gives, in square feet: "738 sq. ft.", "1,050 sq
+/// ft", or "65 m²" / "65 sqm" (converted). Null when it gives none, or an
+/// area no home has.
+int? sqftIn(String text) {
+  final ft = RegExp(
+    r'([\d,]{2,6})\s*(?:sq\.?\s*f(?:ee)?t\.?|sqft|ft²|ft2)',
+    caseSensitive: false,
+  ).firstMatch(text);
+  final m = RegExp(
+    r'([\d,]{2,5}(?:\.\d+)?)\s*(?:sq\.?\s*m(?:etres?|eters?)?\b|sqm\b|m²|m2\b)',
+    caseSensitive: false,
+  ).firstMatch(text);
+  final n = ft != null
+      ? int.tryParse(ft.group(1)!.replaceAll(',', ''))
+      : m == null
+      ? null
+      : ((double.tryParse(m.group(1)!.replaceAll(',', '')) ?? 0) * 10.7639).round();
+  return n != null && n >= 100 && n <= 20000 ? n : null;
+}
+
 final _postcode = RegExp(r'\b([A-Z]{1,2}[0-9][A-Z0-9]?) ?([0-9][A-Z]{2})\b', caseSensitive: false);
 
 /// The first full UK postcode in [text], normalised ("bt747hh" -> "BT74 7HH").
 String? postcodeIn(String text) {
   final m = _postcode.firstMatch(text);
   return m == null ? null : '${m.group(1)!.toUpperCase()} ${m.group(2)!.toUpperCase()}';
+}
+
+/// The postcode district in [text] ("LS6" from "Headingley, Leeds LS6" or
+/// from "LS6 1AA"), upper case: a full postcode's first half, else a
+/// district standing at the end of the text.
+String? outcodeIn(String text) {
+  final full = postcodeIn(text);
+  if (full != null) return full.split(' ').first;
+  final m = RegExp(r'\b([A-Z]{1,2}[0-9][A-Z0-9]?)\s*$', caseSensitive: false).firstMatch(text.trim());
+  return m?.group(1)!.toUpperCase();
 }
 
 /// Great-circle distance in kilometres.

@@ -8,11 +8,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/listing.dart';
+import '../domain/local_rules.dart';
 import '../domain/research.dart';
 import '../domain/tax.dart';
+import 'browser_page.dart';
 import 'common.dart';
 import 'look.dart';
+import 'safety_card.dart';
 import 'invest_page.dart';
+import 'molten.dart';
 
 /// What to check before buying land or a building to develop, by topic.
 const _devChecklist = <({String title, String body})>[
@@ -105,7 +109,7 @@ class _ResearchPageState extends ConsumerState<ResearchPage> {
   Widget build(BuildContext context) {
     final r = report;
     return PageScaffold(
-      title: 'Research',
+      title: 'Areas',
       banner: 'page.research',
       children: [
         SectionCard(
@@ -127,7 +131,7 @@ class _ResearchPageState extends ConsumerState<ResearchPage> {
                   FilledButton(onPressed: busy ? null : _lookUp, child: const Text('Look up')),
                 ],
               ),
-              if (busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+              if (busy) const Padding(padding: EdgeInsets.only(top: 12), child: LoadingBar()),
               if (error != null)
                 Padding(padding: const EdgeInsets.only(top: 12), child: StatusLabel(Status.critical, error!)),
             ],
@@ -196,6 +200,9 @@ class _ResearchPageState extends ConsumerState<ResearchPage> {
     );
   }
 
+  /// The ONS average rent where the app has it for the area's council.
+  int? _rentOf(AreaReport rep) => rentFor(rep.place.district, null).average;
+
   Widget _savedAreas() => AsyncView(
     ref.watch(areasProvider),
     builder: (areas) {
@@ -212,6 +219,8 @@ class _ResearchPageState extends ConsumerState<ResearchPage> {
               DataColumn(label: Text('Area')),
               DataColumn(label: Text('Average price'), numeric: true),
               DataColumn(label: Text('A year'), numeric: true),
+              DataColumn(label: Text('Average rent'), numeric: true),
+              DataColumn(label: Text('Rent against price'), numeric: true),
               DataColumn(label: Text('Crimes a month'), numeric: true),
               DataColumn(label: Text('')),
             ],
@@ -231,6 +240,15 @@ class _ResearchPageState extends ConsumerState<ResearchPage> {
                         rep.prices?.annualChange == null
                             ? '–'
                             : '${rep.prices!.annualChange!.toStringAsFixed(1)}%',
+                        style: tabular,
+                      ),
+                    ),
+                    DataCell(Text(_rentOf(rep) == null ? '–' : gbp(_rentOf(rep)!), style: tabular)),
+                    DataCell(
+                      Text(
+                        _rentOf(rep) == null || rep.prices == null
+                            ? '–'
+                            : '${grossYield(_rentOf(rep)!, rep.prices!.average).toStringAsFixed(1)}%',
                         style: tabular,
                       ),
                     ),
@@ -286,6 +304,54 @@ class _ReportView extends StatelessWidget {
   final AreaReport r;
   final VoidCallback onSave;
 
+  /// Rents, benefit rates and letting rules for the council area, where the
+  /// app has them (see domain/local_rules.dart).
+  List<Widget> _renting(BuildContext context) {
+    final district = r.place.district;
+    final rent = rentFor(district, null).average;
+    final byBeds = [for (var b = 1; b <= 4; b++) rentFor(district, b).forBeds];
+    final lha = lhaFor(district);
+    final notes = localNotes(r.place);
+    if (rent == null && lha == null && notes.isEmpty) return const [];
+    final price = r.prices?.average;
+    return [
+      const Divider(height: 24),
+      const Eyebrow('Renting here'),
+      if (rent != null) FigureRow('Average private rent a month (ONS, Sep 2026)', gbp(rent)),
+      for (var b = 0; b < 4; b++)
+        if (byBeds[b] != null) FigureRow('   ${b + 1} bed${b == 3 ? 's or more' : ''}', gbp(byBeds[b]!)),
+      if (rent != null && price != null)
+        FigureRow(
+          'Average rent against average price',
+          '${grossYield(rent, price).toStringAsFixed(1)}% a year',
+        ),
+      if (lha != null) ...[
+        FigureRow('Housing benefit rate, ${lha.area} (2026-27)', ''),
+        FigureRow('   1 bed', gbp(lha.b1)),
+        FigureRow('   2 beds', gbp(lha.b2)),
+        FigureRow('   3 beds', gbp(lha.b3)),
+        FigureRow('   4 beds', gbp(lha.b4)),
+      ],
+      for (final n in notes)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: StatusLabel(n.concern == Concern.caution ? Status.warning : Status.info, n.text),
+              ),
+              IconButton(
+                tooltip: 'Open the council page',
+                icon: const Icon(Icons.open_in_new, size: 18),
+                onPressed: () => openInApp(context, n.url),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = r.place;
@@ -338,6 +404,25 @@ class _ReportView extends StatelessWidget {
             for (final e in crimes.take(8))
               FigureRow('   ${e.key[0].toUpperCase()}${e.key.substring(1)}', '${e.value}'),
           ],
+          if (r.floods case final floods?) ...[
+            const Divider(height: 24),
+            const Eyebrow('Flood warnings today, within 5 km'),
+            if (floods.isEmpty)
+              const Text(
+                'None in force. These are warnings in force today, not the long-term risk: see the link below.',
+              )
+            else
+              for (final f in floods)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: StatusLabel(
+                    f.level == 3 ? Status.warning : Status.critical,
+                    '${f.severity}: ${f.area}',
+                  ),
+                ),
+          ],
+          SafetyCard(at: (lat: p.lat, lon: p.lon)),
+          ..._renting(context),
           for (final n in r.notes)
             Padding(padding: const EdgeInsets.only(top: 8), child: StatusLabel(Status.info, n)),
           const Divider(height: 24),
@@ -347,7 +432,7 @@ class _ReportView extends StatelessWidget {
             children: [
               for (final l in researchLinks(p))
                 TextButton.icon(
-                  onPressed: () => openUri(context, l.url),
+                  onPressed: () => openInApp(context, l.url),
                   icon: const Icon(Icons.open_in_new, size: 16),
                   label: Text(l.label),
                 ),

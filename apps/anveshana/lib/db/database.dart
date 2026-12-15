@@ -19,6 +19,9 @@ part 'database.g.dart';
     RentPayments,
     ComplianceItems,
     Areas,
+    Researches,
+    CatalogItems,
+    CatalogImages,
     Prefs,
     Outbox,
     SyncCursors,
@@ -43,24 +46,42 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'rent_payments',
     'compliance_items',
     'areas',
+    'property_researches',
+    'property_catalog_items',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      for (final sql in _indexes) {
+      for (final sql in [..._indexes, _catalogIndex]) {
         await customStatement(sql);
       }
     },
     // 2 and 3 added the car tables, which moved to Vahana Anveshana. Databases
     // already at those versions keep the tables, unused; nothing is dropped.
-    onUpgrade: (m, from, to) async {},
+    // 4 added email searches; 5 added researches and their catalogs.
+    onUpgrade: (m, from, to) async {
+      if (from < 4) {
+        await m.addColumn(searches, searches.source);
+        await m.addColumn(searches, searches.kind);
+        await m.addColumn(searches, searches.keywords);
+      }
+      if (from < 5) {
+        await m.createTable(researches);
+        await m.createTable(catalogItems);
+        await m.createTable(catalogImages);
+        await customStatement(_catalogIndex);
+      }
+    },
   );
+
+  static const _catalogIndex =
+      'CREATE INDEX IF NOT EXISTS catalog_items_research ON property_catalog_items (research_id)';
 
   static const _indexes = [
     'CREATE INDEX properties_source ON properties (source, source_id)',
