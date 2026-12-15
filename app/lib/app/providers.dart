@@ -2,6 +2,7 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import 'backup_reminder.dart';
 import 'session.dart';
 
 /// The open suite; main() overrides this before the first frame.
@@ -20,6 +21,7 @@ List<Override> suiteOverrides(SuiteSession s) => [
   sentinelChecksProvider.overrideWithValue([
     ...coreChecks,
     lockCheck,
+    backupSentinelCheck,
     for (final a in s.apps) ...a.securityChecks,
   ]),
   for (var i = 0; i < s.apps.length; i++) ...s.apps[i].overrides(s.sessions[i]),

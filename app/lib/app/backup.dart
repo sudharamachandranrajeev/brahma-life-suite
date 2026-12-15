@@ -140,13 +140,18 @@ Future<void> _atomicWriteBytes(File target, List<int> bytes) async {
 
 /// Lists existing `.brahma-backup` files inside `<dataDir>/backups`, newest first.
 Future<List<File>> listLocalBackups(Directory dataDir) async {
+  if (await FileSystemEntity.isLink(dataDir.path)) return const [];
   final dir = Directory('${dataDir.path}${Platform.pathSeparator}backups');
   if (!await dir.exists() || await FileSystemEntity.isLink(dir.path)) return const [];
   final files = <File>[];
-  await for (final entity in dir.list(followLinks: false)) {
-    if (entity is! File) continue;
-    final base = pathBasename(entity.path);
-    if (base.endsWith(backupExtension)) files.add(entity);
+  try {
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final base = pathBasename(entity.path);
+      if (base.endsWith(backupExtension)) files.add(entity);
+    }
+  } on FileSystemException {
+    return const [];
   }
   files.sort((a, b) => pathBasename(b.path).compareTo(pathBasename(a.path)));
   return files;
