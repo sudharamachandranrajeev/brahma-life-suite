@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -503,4 +504,114 @@ Future<BackupRestored> restoreEncryptedBackup({
     manifest: decoded.manifest,
     databaseKeyRestored: databaseKeyRestored,
   );
+}
+
+/// Validates the outer JSON envelope bytes of a `.brahma-backup` archive without requiring the passphrase.
+void _validateEnvelopeBytes(List<int> bytes) {
+  if (bytes.length > maxBackupFileBytes) {
+    throw CryptoException('Backup file exceeds the maximum supported size');
+  }
+  try {
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is! Map<String, Object?> ||
+        decoded['schema'] != backupSchema ||
+        decoded['salt'] is! String ||
+        decoded['ciphertext'] is! String) {
+      throw CryptoException('Not a valid Brahma backup file');
+    }
+    final saltBytes = base64Decode(decoded['salt']! as String);
+    final cipherBytes = base64Decode(decoded['ciphertext']! as String);
+    // 32-byte salt; XChaCha20-Poly1305 ciphertext has at least 24B nonce + 16B Poly1305 tag.
+    if (saltBytes.length != 32 || cipherBytes.length < 40) {
+      throw CryptoException('Not a valid Brahma backup file');
+    }
+  } on FormatException {
+    throw CryptoException('Not a valid Brahma backup file');
+  }
+}
+
+/// Validates and reads a `.brahma-backup` file (rejecting symlinks, special files,
+/// oversized archives, and malformed envelopes) without duplicating the byte buffer.
+Future<Uint8List> readValidatedBackupBytes(File source) async {
+  if (await FileSystemEntity.isLink(source.path)) {
+    throw FileSystemException('Refusing to read symlinked backup file', source.path);
+  }
+  final stat = await source.stat();
+  if (stat.type == FileSystemEntityType.notFound) {
+    throw FileSystemException('Backup file not found', source.path);
+  }
+  if (stat.type != FileSystemEntityType.file) {
+    throw CryptoException('Not a regular backup file');
+  }
+  if (stat.size > maxBackupFileBytes) {
+    throw CryptoException('Backup file exceeds the maximum supported size');
+  }
+  final bytes = await source.readAsBytes();
+  _validateEnvelopeBytes(bytes);
+  return bytes;
+}
+
+/// Sanitizes an imported backup filename stem so traversal or reserved names are impossible.
+String sanitizeBackupStem(String fileName) {
+  var stem = fileName;
+  if (stem.toLowerCase().endsWith(backupExtension)) {
+    stem = stem.substring(0, stem.length - backupExtension.length);
+  }
+  stem = stem.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  stem = stem.replaceAll(RegExp(r'^\.+|\.+$'), '');
+  stem = stem.replaceAll(RegExp(r'\.{2,}'), '_');
+  if (stem.length > 80) {
+    stem = stem.substring(0, 80).replaceAll(RegExp(r'\.+$'), '');
+  }
+  final dot = stem.indexOf('.');
+  final firstSegment = dot == -1 ? stem : stem.substring(0, dot);
+  if (stem.isEmpty || _windowsReservedStemRe.hasMatch(firstSegment)) {
+    stem = 'Brahma-imported';
+  }
+  return stem;
+}
+
+/// Imports validated `.brahma-backup` bytes (from a file picker or SAF stream) into `<dataDir>/backups/`.
+Future<File> importBackupBytes({
+  required String fileName,
+  required List<int> bytes,
+  required Directory dataDir,
+}) async {
+  if (await FileSystemEntity.isLink(dataDir.path)) {
+    throw FileSystemException('Refusing to import into symlinked data directory', dataDir.path);
+  }
+  _validateEnvelopeBytes(bytes);
+  final backupsDir = await _ensureSafeSubdir(dataDir, 'backups');
+  final stem = sanitizeBackupStem(pathBasename(fileName));
+  final target = await _uniqueOutputFile(backupsDir, stem, backupExtension);
+  await _atomicWriteBytes(target, bytes);
+  return target;
+}
+
+/// Copies an external `.brahma-backup` file (e.g. from USB or Downloads) into
+/// `<dataDir>/backups/` after validating its envelope and sanitizing its filename.
+Future<File> importBackupFile({required File sourceBackup, required Directory dataDir}) async {
+  final bytes = await readValidatedBackupBytes(sourceBackup);
+  return importBackupBytes(fileName: pathBasename(sourceBackup.path), bytes: bytes, dataDir: dataDir);
+}
+
+/// Saves a verified copy of [sourceBackup] to [destinationFile] atomically.
+Future<File> exportBackupFile({required File sourceBackup, required File destinationFile}) async {
+  final bytes = await readValidatedBackupBytes(sourceBackup);
+  if (await FileSystemEntity.isLink(destinationFile.parent.path)) {
+    throw FileSystemException('Refusing to export into symlinked directory', destinationFile.parent.path);
+  }
+  final rawBase = pathBasename(destinationFile.path);
+  final dot = rawBase.indexOf('.');
+  final firstSeg = dot == -1 ? rawBase : rawBase.substring(0, dot);
+  if (rawBase.isEmpty || rawBase == '.' || rawBase == '..' || _windowsReservedStemRe.hasMatch(firstSeg)) {
+    throw FileSystemException('Invalid export file name', destinationFile.path);
+  }
+  await destinationFile.parent.create(recursive: true);
+  final targetPath = destinationFile.path.toLowerCase().endsWith(backupExtension)
+      ? destinationFile.path
+      : '${destinationFile.path}$backupExtension';
+  final target = File(targetPath);
+  await _atomicWriteBytes(target, bytes);
+  return target;
 }

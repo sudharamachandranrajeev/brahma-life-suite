@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.4.0 (2026-12-15)
+
+- **Backup file picker (Import & Save copy)**: in **Settings → Backup & restore**, pick any `.brahma-backup` file from USB, Downloads, or another folder with **Import from file…** to verify or restore it, and use **Save copy** on any local backup to save an encrypted copy to another drive or folder.
+
 ## 1.3.0 (2026-12-15)
 
 - **Cross-device portable backups**: encrypted `.brahma-backup` archives now include your local database encryption key by default (sealed inside Argon2id + XChaCha20-Poly1305, with a plain toggle to turn it off) so backups restore cleanly on a new device or after a fresh install, with automatic rollback if restore fails.

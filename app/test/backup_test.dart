@@ -200,4 +200,62 @@ void main() {
     );
     expect(File('${emptyDir.path}${Platform.pathSeparator}brahma.sqlite').existsSync(), isFalse);
   });
+
+  test('exportBackupFile and importBackupFile validate envelopes, sanitize names, and round-trip', () async {
+    final srcData = await Directory.systemTemp.createTemp('brahma_export_src_');
+    final externalDir = await Directory.systemTemp.createTemp('brahma_export_usb_');
+    final dstData = await Directory.systemTemp.createTemp('brahma_import_dst_');
+    addTearDown(() async {
+      await srcData.delete(recursive: true);
+      await externalDir.delete(recursive: true);
+      await dstData.delete(recursive: true);
+    });
+
+    final db = File('${srcData.path}${Platform.pathSeparator}brahma.sqlite');
+    await db.writeAsBytes([11, 22, 33]);
+    const passphrase = 'export-import-strong-passphrase';
+    final created = await createEncryptedBackup(dataDir: srcData, passphrase: passphrase);
+
+    // Export to external folder (auto-appends .brahma-backup if omitted).
+    final exported = await exportBackupFile(
+      sourceBackup: created.file,
+      destinationFile: File('${externalDir.path}${Platform.pathSeparator}my-usb-copy'),
+    );
+    expect(pathBasename(exported.path), 'my-usb-copy.brahma-backup');
+    expect(exported.existsSync(), isTrue);
+
+    // Import into another dataDir and verify with original passphrase.
+    final imported = await importBackupFile(sourceBackup: exported, dataDir: dstData);
+    expect(pathBasename(imported.path), 'my-usb-copy.brahma-backup');
+    final manifest = await verifyEncryptedBackup(backupFile: imported, passphrase: passphrase);
+    expect(manifest.fileNames, ['brahma.sqlite']);
+
+    // Importing a non-backup file is rejected cleanly.
+    final badFile = File('${externalDir.path}${Platform.pathSeparator}not-a-backup.txt');
+    await badFile.writeAsString('hello world');
+    await expectLater(
+      importBackupFile(sourceBackup: badFile, dataDir: dstData),
+      throwsA(isA<CryptoException>()),
+    );
+
+    // Bogus salt/ciphertext JSON envelopes are rejected at import time.
+    final bogusEnvelope = File('${externalDir.path}${Platform.pathSeparator}bogus.brahma-backup');
+    await bogusEnvelope.writeAsString(jsonEncode({'schema': backupSchema, 'salt': 'bad', 'ciphertext': ''}));
+    await expectLater(
+      importBackupFile(sourceBackup: bogusEnvelope, dataDir: dstData),
+      throwsA(isA<CryptoException>()),
+    );
+
+    // Reserved Windows stems (including dotted variants) and unsafe characters are sanitized cleanly.
+    expect(sanitizeBackupStem('CON.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('CON.foo.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('..CON.foo.brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('CON..brahma-backup'), 'Brahma-imported');
+    expect(sanitizeBackupStem('..weird name!.brahma-backup'), 'weird_name_');
+    expect(sanitizeBackupStem('...brahma-backup'), 'Brahma-imported');
+
+    // readValidatedBackupBytes returns valid Uint8List bytes.
+    final validated = await readValidatedBackupBytes(exported);
+    expect(validated, isNotEmpty);
+  });
 }
