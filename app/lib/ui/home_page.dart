@@ -7,8 +7,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app/app.dart';
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
+import '../app/backup.dart';
 import '../app/linked_releases.dart';
 import '../app/providers.dart';
+import 'backup_page.dart';
 import 'command_palette.dart';
 import 'help_page.dart';
 import 'hosted_app.dart';
@@ -112,6 +114,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                   padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
                   children: [
                     FadeIn(child: _Hero(onSearch: _openSearch)),
+                    const SizedBox(height: 14),
+                    HomeGlanceStrip(
+                      activeAppCount: apps.length,
+                      pinnedAppCount: apps.where((a) => prefs.isPinned(a.identity.id)).length,
+                      onManageApps: _openManage,
+                      onSearch: _openSearch,
+                    ),
                     if (showWelcome) ...[
                       const SizedBox(height: 16),
                       _WelcomeAppsCard(
@@ -509,6 +518,104 @@ class _AppCardState extends ConsumerState<_AppCard> {
                         ),
                         const SizedBox(width: 8),
                       ],
+                      PopupMenuButton<String>(
+                        tooltip: 'Quick actions for ${app.identity.name}',
+                        padding: EdgeInsets.zero,
+                        icon: Icon(Icons.more_vert, size: 20, color: scheme.onSurfaceVariant),
+                        onSelected: (value) {
+                          if (value == 'open') {
+                            widget.onOpen(app);
+                          } else if (value == 'pin') {
+                            ref.read(appPrefsProvider.notifier).togglePinned(app.identity.id);
+                          } else if (value == 'hide') {
+                            ref.read(appPrefsProvider.notifier).setEnabled(app.identity.id, false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Hid ${app.identity.name} from Home.'),
+                                action: SnackBarAction(
+                                  label: 'Undo',
+                                  onPressed: () =>
+                                      ref.read(appPrefsProvider.notifier).setEnabled(app.identity.id, true),
+                                ),
+                              ),
+                            );
+                          } else if (value == 'sentinel') {
+                            openSentinel(context);
+                          } else if (value == 'backup') {
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
+                          } else if (value.startsWith('custom:')) {
+                            final idx = int.tryParse(value.substring('custom:'.length));
+                            if (idx != null && idx >= 0 && idx < app.quickActions.length) {
+                              app.quickActions[idx].onTap();
+                            }
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          for (var i = 0; i < app.quickActions.length; i++)
+                            PopupMenuItem<String>(
+                              value: 'custom:$i',
+                              child: Row(
+                                children: [
+                                  Icon(app.quickActions[i].icon, size: 18),
+                                  const SizedBox(width: 10),
+                                  Text(app.quickActions[i].label),
+                                ],
+                              ),
+                            ),
+                          PopupMenuItem<String>(
+                            value: 'open',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.open_in_new, size: 18),
+                                const SizedBox(width: 10),
+                                Text('Open ${app.identity.name}'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'pin',
+                            child: Row(
+                              children: [
+                                Icon(widget.pinned ? Icons.push_pin_outlined : Icons.push_pin, size: 18),
+                                const SizedBox(width: 10),
+                                Text(widget.pinned ? 'Unpin from top' : 'Pin to top'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem<String>(
+                            value: 'hide',
+                            child: Row(
+                              children: [
+                                Icon(Icons.visibility_off_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text('Hide from Home'),
+                              ],
+                            ),
+                          ),
+                          if (app.securityChecks.isNotEmpty)
+                            const PopupMenuItem<String>(
+                              value: 'sentinel',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.gpp_good_outlined, size: 18),
+                                  SizedBox(width: 10),
+                                  Text('Sentinel checks'),
+                                ],
+                              ),
+                            ),
+                          const PopupMenuItem<String>(
+                            value: 'backup',
+                            child: Row(
+                              children: [
+                                Icon(Icons.backup_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text('Backup & restore'),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                       Hint(
                         'home.open',
                         child: AnimatedContainer(
@@ -704,6 +811,102 @@ class _WelcomeAppsCard extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Live status strip below the Home hero: Sentinel posture, active/pinned apps,
+/// encrypted local backup status, and Quick Search (`Ctrl+K`).
+class HomeGlanceStrip extends ConsumerWidget {
+  const HomeGlanceStrip({
+    super.key,
+    required this.activeAppCount,
+    required this.pinnedAppCount,
+    required this.onManageApps,
+    required this.onSearch,
+  });
+
+  final int activeAppCount;
+  final int pinnedAppCount;
+  final VoidCallback onManageApps;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final sentinel = ref.watch(sentinelProvider);
+    final backupCount = ref.watch(localBackupCountProvider).value ?? 0;
+
+    final sentinelColor = sentinel.status == Status.good ? scheme.primary : sentinel.status.color;
+    final appsLabel = pinnedAppCount > 0
+        ? '$activeAppCount apps · $pinnedAppCount pinned'
+        : '$activeAppCount ${activeAppCount == 1 ? 'app' : 'apps'} active';
+    final backupLabel = backupCount > 0
+        ? '$backupCount local ${backupCount == 1 ? 'backup' : 'backups'}'
+        : 'Back up data';
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _GlancePill(
+          icon: sentinelIcon(sentinel.status),
+          label: 'Sentinel: ${sentinelSummary(sentinel)}',
+          color: sentinelColor,
+          onTap: () => openSentinel(context),
+        ),
+        _GlancePill(icon: Icons.apps_outlined, label: appsLabel, color: scheme.primary, onTap: onManageApps),
+        _GlancePill(
+          icon: backupCount > 0 ? Icons.verified_user_outlined : Icons.backup_outlined,
+          label: backupLabel,
+          color: backupCount > 0 ? scheme.tertiary : scheme.secondary,
+          onTap: () =>
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage())),
+        ),
+        _GlancePill(
+          icon: Icons.search,
+          label: 'Quick search (Ctrl+K)',
+          color: scheme.onSurfaceVariant,
+          onTap: onSearch,
+        ),
+      ],
+    );
+  }
+}
+
+class _GlancePill extends StatelessWidget {
+  const _GlancePill({required this.icon, required this.label, required this.color, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.55)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 7),
+              Text(label, style: type.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ),
     );

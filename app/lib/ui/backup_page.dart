@@ -101,6 +101,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       );
       _passCtrl.clear();
       _confirmCtrl.clear();
+      ref.invalidate(localBackupCountProvider);
       await _refreshList();
       if (!mounted) return;
       final name = pathBasename(created.file.path);

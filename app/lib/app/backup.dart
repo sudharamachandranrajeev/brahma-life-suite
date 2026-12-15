@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:brahma_core/brahma_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const backupSchema = 'brahma-backup/v1';
 const backupExtension = '.brahma-backup';
@@ -135,6 +136,16 @@ Future<List<File>> listLocalBackups(Directory dataDir) async {
   files.sort((a, b) => pathBasename(b.path).compareTo(pathBasename(a.path)));
   return files;
 }
+
+/// Number of encrypted local `.brahma-backup` files currently saved on this device.
+final localBackupCountProvider = FutureProvider<int>((ref) async {
+  try {
+    final dir = await appDataDirectory();
+    return (await listLocalBackups(dir)).length;
+  } on Object {
+    return 0;
+  }
+});
 
 /// Creates a passphrase-encrypted `.brahma-backup` archive of all Brahma `.sqlite`
 /// databases and `.keybackup` files in [dataDir] using Argon2id + XChaCha20-Poly1305.

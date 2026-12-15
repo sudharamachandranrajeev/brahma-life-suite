@@ -8,6 +8,15 @@ import '../sentinel/sentinel.dart';
 import '../ui/widgets.dart';
 import 'session.dart';
 
+/// One quick action shown in an app's Home card menu (optional).
+class SuiteQuickAction {
+  const SuiteQuickAction({required this.label, required this.icon, required this.onTap});
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+}
+
 /// One Brahma app as the Brahma suite app hosts it: everything the suite
 /// needs to open the app's data and show its screens next to the others.
 ///
@@ -28,6 +37,7 @@ class SuiteApp {
     this.builder,
     this.onStart,
     this.securityChecks = const [],
+    this.quickActions = const [],
   });
 
   final AppIdentity identity;
@@ -71,6 +81,9 @@ class SuiteApp {
   /// The app's own Sentinel checks (its tokens, keys, sign-ins), run next
   /// to core's.
   final List<SecurityCheck> securityChecks;
+
+  /// Optional quick actions shown in this app's Home card menu.
+  final List<SuiteQuickAction> quickActions;
 }
 
 /// A home-screen card body: a few figures and, optionally, the next thing
