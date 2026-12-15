@@ -275,17 +275,22 @@ class _Hero extends StatelessWidget {
                     children: [
                       const Icon(Icons.spa_outlined, color: saffron),
                       const SizedBox(width: 10),
-                      Text(
-                        'Brahma',
-                        style: type.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                      Expanded(
+                        child: Text(
+                          'Brahma',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      const Spacer(),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
                         tooltip: 'Quick search (Ctrl+K)',
                         icon: const Icon(Icons.search),
                         onPressed: onSearch,
                       ),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
                         tooltip: 'Help & FAQ',
                         icon: const Icon(Icons.help_outline),
                         onPressed: () =>
@@ -294,6 +299,7 @@ class _Hero extends StatelessWidget {
                       ),
                       const SyncIndicator(),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
                         tooltip: 'Settings',
                         icon: const Icon(Icons.settings_outlined),
                         onPressed: () =>

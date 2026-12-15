@@ -52,5 +52,14 @@ void main() {
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
     expect(find.text('How do I use Quick Search (Ctrl+K)?'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Security'));
+    await tester.pumpAndSettle();
+    expect(find.text('What does Sentinel check?'), findsOneWidget);
+    expect(find.text('How do I use Quick Search (Ctrl+K)?'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'no-such-topic-xyz');
+    await tester.pumpAndSettle();
+    expect(find.text('No help topics match "no-such-topic-xyz".'), findsOneWidget);
   });
 }

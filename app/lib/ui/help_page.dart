@@ -131,14 +131,14 @@ const brahmaHelpArticles = <HelpArticle>[
     keywords: ['storage', 'cleaner', 'cache', 'space', 'disk', 'sqlite', 'delete'],
   ),
   HelpArticle(
-    id: 'storage.offline-toggles',
-    category: 'Storage',
+    id: 'security.offline-toggles',
+    category: 'Security',
     title: 'Can I turn off Brahma\'s online checks?',
     body:
         'Yes. Open Sentinel → Settings to independently switch off "Look for new versions" '
         '(GitHub), "Watch for attacks under way" (cisa.gov), and "Check software advisories '
-        '(OSV)" (osv.dev). When all three are off and Sync is signed out, Brahma makes zero '
-        'background network requests.',
+        '(OSV)" (osv.dev). Sentinel still fetches signed maintainer advisories (rules.json) '
+        'periodically, and enabled built-in apps follow their own Settings for background refreshes.',
     keywords: ['network', 'privacy', 'github', 'cisa', 'osv', 'offline', 'toggle'],
   ),
   HelpArticle(
@@ -157,9 +157,10 @@ const brahmaHelpArticles = <HelpArticle>[
     category: 'Apps',
     title: 'What are "More Brahma apps" on Home?',
     body:
-        'Apps built outside Flutter — including Kosha (encrypted file sync), Sachiva (admin '
-        'assistant), Samriddhi & Nidhi (wealth), Paattu (music), Chithram (video/TV), Vastra, '
-        'Arogya, Bhandara, and Ganana — appear as linked cards with their newest release version '
+        'Apps that run on their own for now (outside Brahma\'s built-in Flutter shell) — '
+        'including Kosha (encrypted file sync), Sachiva (admin assistant), Samriddhi & Nidhi '
+        '(wealth), Paattu (music), Chithram (video/TV), Vastra, Arogya, Bhandara, and Ganana — '
+        'appear as linked cards. Apps with published GitHub releases show their newest version '
         'pill. Tap a card to open its download page, or hide any card under Manage apps.',
     keywords: ['kosha', 'sachiva', 'samriddhi', 'nidhi', 'paattu', 'chithram', 'vastra', 'arogya'],
   ),
