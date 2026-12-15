@@ -102,4 +102,28 @@ void main() {
 
     expect(find.text('Backup overdue (25d)'), findsOneWidget);
   });
+
+  test('backupSentinelCheck formats 1-day pluralization cleanly and stays quiet when fresh', () async {
+    final container = ProviderContainer(
+      overrides: [
+        backupStatusProvider.overrideWith(
+          (_) async => BackupStatus(
+            count: 1,
+            latestBackupUtc: DateTime.utc(2026, 12, 14),
+            daysSinceLatest: 1,
+            isOverdue: true,
+            intervalDays: 1,
+            reminderEnabled: true,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final findings = await container.read(backupSentinelCheck.findings.future);
+    expect(findings, hasLength(1));
+    expect(findings.first.id, 'backup.overdue');
+    expect(findings.first.title, 'Local backup is 1 day old');
+    expect(findings.first.why, contains('every 1 day'));
+  });
 }

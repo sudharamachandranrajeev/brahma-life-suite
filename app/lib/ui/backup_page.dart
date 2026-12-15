@@ -447,7 +447,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Remind when local backup is overdue'),
                 subtitle: Text(
-                  'Shows a Sentinel check and Home badge if no backup has been created in ${reminder.intervalDays} days.',
+                  'Shows a Sentinel check and Home badge if no backup has been created in '
+                  '${reminder.intervalDays} ${reminder.intervalDays == 1 ? 'day' : 'days'}.',
                 ),
                 value: reminder.enabled,
                 onChanged: _busy
@@ -460,28 +461,36 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               if (reminder.enabled)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    children: [
-                      const Expanded(child: Text('Remind every')),
-                      SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 7, label: Text('7d')),
-                          ButtonSegment(value: 14, label: Text('14d')),
-                          ButtonSegment(value: 30, label: Text('30d')),
-                        ],
-                        selected: {
-                          backupReminderIntervals.contains(reminder.intervalDays)
-                              ? reminder.intervalDays
-                              : 14,
-                        },
-                        onSelectionChanged: _busy
-                            ? null
-                            : (s) => guarded(
-                                context,
-                                () => ref.read(backupReminderPrefsProvider.notifier).setIntervalDays(s.first),
-                              ),
-                      ),
-                    ],
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        const Text('Remind every'),
+                        SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(value: 7, label: Text('7d')),
+                            ButtonSegment(value: 14, label: Text('14d')),
+                            ButtonSegment(value: 30, label: Text('30d')),
+                          ],
+                          selected: {
+                            backupReminderIntervals.contains(reminder.intervalDays)
+                                ? reminder.intervalDays
+                                : 14,
+                          },
+                          onSelectionChanged: _busy
+                              ? null
+                              : (s) => guarded(
+                                  context,
+                                  () =>
+                                      ref.read(backupReminderPrefsProvider.notifier).setIntervalDays(s.first),
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],

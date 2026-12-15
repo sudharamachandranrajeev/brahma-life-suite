@@ -54,13 +54,25 @@ Future<BackupStatus> inspectBackupStatus({
   required BackupReminderPrefs prefs,
   DateTime? now,
 }) async {
+  if (await FileSystemEntity.isLink(dataDir.path)) {
+    return BackupStatus(
+      count: 0,
+      latestBackupUtc: null,
+      daysSinceLatest: null,
+      isOverdue: false,
+      intervalDays: prefs.intervalDays,
+      reminderEnabled: prefs.enabled,
+    );
+  }
   final backups = await listLocalBackups(dataDir);
+  var validCount = 0;
   DateTime? latest;
   for (final file in backups) {
     try {
-      if (await FileSystemEntity.isLink(file.path)) continue;
+      if (await FileSystemEntity.type(file.path, followLinks: false) != FileSystemEntityType.file) continue;
       final stat = await file.stat();
       if (stat.type != FileSystemEntityType.file) continue;
+      validCount++;
       final modified = stat.modified.toUtc();
       if (latest == null || modified.isAfter(latest)) latest = modified;
     } on FileSystemException {
@@ -71,7 +83,7 @@ Future<BackupStatus> inspectBackupStatus({
   final days = latest == null ? null : refUtc.difference(latest).inDays.clamp(0, 999999);
   final overdue = prefs.enabled && (days == null || days >= prefs.intervalDays);
   return BackupStatus(
-    count: backups.length,
+    count: validCount,
     latestBackupUtc: latest,
     daysSinceLatest: days,
     isOverdue: overdue,
@@ -102,7 +114,10 @@ class BackupReminderNotifier extends AsyncNotifier<BackupReminderPrefs> {
     }
   }
 
-  Future<BackupReminderPrefs> _current() async => state.value ?? await future;
+  Future<BackupReminderPrefs> _current() async {
+    if (state case AsyncData(:final value)) return value;
+    return await future;
+  }
 
   Future<void> setEnabled(bool enabled) => _serialized(() async {
     if (!ref.mounted) return;
@@ -132,7 +147,12 @@ final backupReminderPrefsProvider = AsyncNotifierProvider<BackupReminderNotifier
 
 /// Current local backup freshness status on this device.
 final backupStatusProvider = FutureProvider<BackupStatus>((ref) async {
-  final prefs = ref.watch(backupReminderPrefsProvider).value ?? const BackupReminderPrefs();
+  BackupReminderPrefs prefs;
+  try {
+    prefs = await ref.watch(backupReminderPrefsProvider.future);
+  } on Object {
+    prefs = const BackupReminderPrefs();
+  }
   try {
     final dir = await appDataDirectory();
     return await inspectBackupStatus(dataDir: dir, prefs: prefs);
@@ -148,17 +168,18 @@ final backupStatusProvider = FutureProvider<BackupStatus>((ref) async {
   }
 });
 
+String _daysText(int n) => '$n ${n == 1 ? 'day' : 'days'}';
+
 final _backupFindingsProvider = FutureProvider<List<Finding>>((ref) async {
   final status = await ref.watch(backupStatusProvider.future);
   if (!status.isOverdue) return const [];
-  final title = status.daysSinceLatest == null
-      ? 'No encrypted local backup yet'
-      : 'Local backup is ${status.daysSinceLatest} days old';
-  final why = status.daysSinceLatest == null
+  final days = status.daysSinceLatest;
+  final title = days == null ? 'No encrypted local backup yet' : 'Local backup is ${_daysText(days)} old';
+  final why = days == null
       ? 'You have not created a local .brahma-backup archive on this device yet. '
             'An encrypted backup protects all your Brahma apps if this device is lost or reset.'
-      : 'Your newest encrypted local backup is ${status.daysSinceLatest} days old '
-            '(reminder set to every ${status.intervalDays} days).';
+      : 'Your newest encrypted local backup is ${_daysText(days)} old '
+            '(reminder set to every ${_daysText(status.intervalDays)}).';
   return [
     Finding(
       id: 'backup.overdue',

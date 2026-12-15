@@ -1,4 +1,5 @@
 import 'package:brahma/app/backup.dart';
+import 'package:brahma/app/backup_reminder.dart';
 import 'package:brahma/ui/home_page.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,16 @@ void main() {
             ),
           ),
           localBackupCountProvider.overrideWith((_) async => 2),
+          backupStatusProvider.overrideWith(
+            (_) async => BackupStatus(
+              count: 2,
+              latestBackupUtc: DateTime.utc(2026, 12, 15),
+              daysSinceLatest: 0,
+              isOverdue: false,
+              intervalDays: 14,
+              reminderEnabled: true,
+            ),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(

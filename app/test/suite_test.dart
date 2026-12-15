@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:brahma/app/app.dart';
 import 'package:brahma/app/apps.dart';
+import 'package:brahma/app/backup_reminder.dart';
 import 'package:brahma/app/linked_releases.dart';
 import 'package:brahma/app/providers.dart';
 import 'package:brahma/app/session.dart';
@@ -56,6 +57,16 @@ void main() {
           updateCheck.findings.overrideWith((_) async => updates),
           startupUpdateProvider.overrideWith((_) async => null),
           linkedReleasesProvider.overrideWith((_) async => const {}),
+          backupStatusProvider.overrideWith(
+            (_) async => BackupStatus(
+              count: 1,
+              latestBackupUtc: DateTime.now().toUtc(),
+              daysSinceLatest: 0,
+              isOverdue: false,
+              intervalDays: 14,
+              reminderEnabled: true,
+            ),
+          ),
           deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
           sentinelRulesProvider.overrideWith((_) async => SentinelRules(DateTime.now(), null, const [])),
           osvFeedProvider.overrideWith((_) async => OsvReport(DateTime.now(), const [])),
