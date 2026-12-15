@@ -299,12 +299,29 @@ String withoutContacts(String text, {CandidateProfile? profile}) {
     final s = v?.trim() ?? '';
     if (s.length >= 3) t = t.replaceAll(RegExp(RegExp.escape(s), caseSensitive: false), removedMark);
   }
-  for (final part in (profile?.name ?? '').split(RegExp(r'[\s,]+'))) {
-    final p = part.replaceAll(RegExp(r"[^A-Za-z\u00C0-\uFFFF'-]"), '');
+  final parts = [
+    for (final part in (profile?.name ?? '').split(RegExp(r'[\s,]+')))
+      part.replaceAll(RegExp(r"[^A-Za-z\u00C0-\uFFFF'-]"), ''),
+  ].where((p) => p.length >= 2).toList();
+  // A name-like neighbour: a title, an initial, another part of the name
+  // (or one already taken out).
+  final others = [for (final p in parts) RegExp.escape(p), RegExp.escape(removedMark)].join('|');
+  final near = '(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\\.?|[A-Z]\\.?|$others';
+  for (final p in parts) {
+    final word = RegExp.escape(p);
+    final cap = p[0].toUpperCase() + p.substring(1);
     if (p.length >= 3 && !commonNameWords.contains(p.toLowerCase())) {
-      t = t.replaceAll(
-        RegExp('(?<!$_letter)${RegExp.escape(p)}(?!$_letter)', caseSensitive: false),
-        removedMark,
+      t = t.replaceAll(RegExp('(?<!$_letter)$word(?!$_letter)', caseSensitive: false), removedMark);
+    } else {
+      // Everyday words ("Ward Clerk") and two-letter parts: taken out when
+      // written with a capital and next to a title, an initial or another
+      // part of the name ("Dr Brown", "Ward, J.").
+      final c = RegExp.escape(cap);
+      t = t.replaceAllMapped(
+        RegExp(
+          '(?<=(?:^|[^A-Za-z])(?:$near)[\\s,]{1,3})$c(?!$_letter)|(?<!$_letter)$c(?=[\\s,]{1,3}(?:$near)(?!$_letter))',
+        ),
+        (_) => removedMark,
       );
     }
   }

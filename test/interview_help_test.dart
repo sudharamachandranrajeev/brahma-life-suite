@@ -200,6 +200,22 @@ void main() {
       expect(out, 'As Ward Clerk I kept the ward diary. Signed [removed].');
       // Parts under three letters stay too: too many words would go.
       expect(withoutContacts('Jo to check', profile: ward), 'Jo to check');
+      // Next to a title, an initial or another name part, they still go.
+      for (final named in [
+        'Ask Mrs Ward first',
+        'Signed Ward, J. on the rota',
+        'Dr Ward said so',
+        'Ask Jo W. now',
+      ]) {
+        final out = withoutContacts(named, profile: ward);
+        expect(out, isNot(contains('Ward')), reason: named);
+        expect(out, isNot(contains('Jo ')), reason: named);
+      }
+      const brown = CandidateProfile(name: 'Sam Brown');
+      expect(
+        withoutContacts('Dr Brown signed it; brown folders', profile: brown),
+        'Dr [removed] signed it; brown folders',
+      );
     });
 
     test('an AI idea that repeats a removed contact detail is dropped', () {
