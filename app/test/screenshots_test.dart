@@ -107,6 +107,7 @@ void main() {
                 sentinelRulesProvider.overrideWith(
                   (_) async => SentinelRules(DateTime.now(), null, const []),
                 ),
+                osvFeedProvider.overrideWith((_) async => OsvReport(DateTime.now(), const [])),
                 threatFeedProvider.overrideWith((_) async => ThreatList(DateTime.now(), const [])),
               ],
               retry: (_, _) => null,

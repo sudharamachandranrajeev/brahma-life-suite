@@ -58,6 +58,7 @@ void main() {
           linkedReleasesProvider.overrideWith((_) async => const {}),
           deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
           sentinelRulesProvider.overrideWith((_) async => SentinelRules(DateTime.now(), null, const [])),
+          osvFeedProvider.overrideWith((_) async => OsvReport(DateTime.now(), const [])),
           threatFeedProvider.overrideWith((_) async {
             feedCalls++;
             return ThreatList(DateTime.now(), threats);

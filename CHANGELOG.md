@@ -3,6 +3,11 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.7.0 (2026-12-15)
+
+- **OSV.dev library advisory check**: Sentinel now checks core bundled libraries (`sqlite3`, `drift`, `cryptography`, `http`) against Google's Open Source Vulnerabilities database (`osv.dev`) once a day, with a plain toggle under **Sentinel → Settings → Check software advisories (OSV)**.
+- **Sentinel rules health**: the Security Posture Card now shows the verification date of Sentinel's Ed25519-signed maintainer rules right at the top.
+
 ## 0.6.0 (2026-12-15)
 
 - **First-launch "Make Brahma yours" card**: new installs get a one-tap welcome card on Home to choose which apps to show, pin favourites, or keep all apps (dismissed automatically once you choose).

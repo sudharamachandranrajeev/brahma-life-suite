@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../help/ask_ai_ui.dart';
 import '../sentinel/core_checks.dart';
+import '../sentinel/osv.dart';
+import '../sentinel/rules.dart';
 import '../sentinel/sentinel.dart';
 import '../sentinel/threats.dart';
 import '../ui/hints.dart';
@@ -55,7 +57,10 @@ class SentinelPage extends ConsumerWidget {
     final checks = ref.watch(sentinelChecksProvider);
     final updates = ref.watch(updateChecksProvider).value ?? true;
     final threatsOn = ref.watch(threatWatchProvider).value ?? true;
+    final osvOn = ref.watch(osvWatchProvider).value ?? true;
     final threatList = ref.watch(threatsProvider).value;
+    final rulesAsync = ref.watch(sentinelRulesProvider);
+    final rules = rulesAsync.hasError ? null : rulesAsync.value;
     final synced = ref.watch(syncProvider.select((s) => s.server != null));
     return PageScaffold(
       title: 'Sentinel',
@@ -63,7 +68,7 @@ class SentinelPage extends ConsumerWidget {
         IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh), onPressed: () => recheck(ref)),
       ],
       children: [
-        _PostureCard(report: r, checks: checks),
+        _PostureCard(report: r, checks: checks, rules: rules),
         for (final f in r.findings) _FindingCard(f),
         if (threatsOn && threatList != null && threatList.threats.isNotEmpty) _GlobalThreatsCard(threatList),
         SectionCard(
@@ -88,6 +93,14 @@ class SentinelPage extends ConsumerWidget {
                 value: threatsOn,
                 onChanged: (v) => ref.read(threatWatchProvider.notifier).set(v),
               ),
+              SwitchListTile(
+                title: const Text('Check software advisories (OSV)'),
+                subtitle: const Text(
+                  'Checks core bundled libraries against osv.dev once a day for known flaws.',
+                ),
+                value: osvOn,
+                onChanged: (v) => ref.read(osvWatchProvider.notifier).set(v),
+              ),
               ListTile(
                 title: const Text('Snoozed'),
                 subtitle: Text(r.snoozed == 0 ? 'Nothing snoozed.' : '${r.snoozed} hidden for now.'),
@@ -105,9 +118,10 @@ class SentinelPage extends ConsumerWidget {
 }
 
 class _PostureCard extends StatelessWidget {
-  const _PostureCard({required this.report, required this.checks});
+  const _PostureCard({required this.report, required this.checks, this.rules});
   final SentinelReport report;
   final List<SecurityCheck> checks;
+  final SentinelRules? rules;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +152,11 @@ class _PostureCard extends StatelessWidget {
                             : '$clearCount of ${checks.length} security checks clear',
                         style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                       ),
+                      if (rules != null)
+                        Text(
+                          'Signed rules verified (${rules!.issued.toIso8601String().substring(0, 10)})',
+                          style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
                     ],
                   ),
                 ),
