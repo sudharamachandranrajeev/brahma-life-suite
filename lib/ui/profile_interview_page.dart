@@ -638,6 +638,7 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
     final q = _help(item);
     final library = await ref.read(interviewLibraryProvider.future);
     final saved = await ref.read(interviewStyleProvider.future);
+    final profile = await ref.read(profileProvider.future);
     final advisor = ref.read(advisorProvider).value;
     if (!mounted) return;
     final job = item.job;
@@ -651,14 +652,11 @@ class _ProfileInterviewPageState extends ConsumerState<ProfileInterviewPage> {
         asks: item.text,
         title: 'Help with this question',
         keyPrefix: 'interview',
-        style: saved.isNotEmpty
-            ? saved
-            : HelpPoint(
-                '',
-                asks: '',
-                jobTitle: job?.title ?? '',
-                employer: job?.organisation ?? '',
-              ).guessedStyle,
+        // The interview is about the person, not one job: the style is the
+        // one they picked, else guessed from the roles they aim for (never
+        // from a past employer).
+        style: saved.isNotEmpty ? saved : styleForTargets(profile.targets),
+        saveStyle: true,
         chips: true,
         picks: [
           for (final p in item.prefill) (text: p.text, tag: EvidenceTag.said, source: p.source, link: p.link),

@@ -625,9 +625,9 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                     jobTitle: round.role,
                   ),
                   label: 'Help me improve it',
-                  onUse: (text) {
+                  onUse: (p) {
                     final now = c.text.trim();
-                    c.text = now.isEmpty ? text : '$now\n$text';
+                    c.text = now.isEmpty ? p.text : '$now\n${p.text}';
                     setState(() {});
                   },
                 ),

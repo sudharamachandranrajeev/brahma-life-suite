@@ -41,10 +41,21 @@ final ownEvidenceProvider = FutureProvider<List<OwnEvidence>>((ref) async {
   return ownEvidence(lines: lines, answers: answers.values, stories: stories);
 });
 
+/// The part of [ownEvidenceProvider] that may be sent to an AI: without
+/// the answers about gaps, a change of field and qualifications, and
+/// without the stories' situations (see [ownEvidence]).
+final aiEvidenceProvider = FutureProvider<List<OwnEvidence>>((ref) async {
+  final lines = await ref.watch(evidenceLinesProvider.future);
+  final answers = await ref.watch(interviewAnswersProvider.future);
+  final stories = await ref.watch(storiesProvider.future);
+  return ownEvidence(lines: lines, answers: answers.values, stories: stories, forAi: true);
+});
+
 /// The person's own views of their weak spots.
-final weakSpotViewsProvider = FutureProvider<Map<String, WeakSpotView>>((ref) {
+final weakSpotViewsProvider = FutureProvider<Map<String, WeakSpotView>>((ref) async {
   ref.watch(revisionProvider);
-  return ref.watch(sessionProvider).book.weakSpotViews();
+  final library = await ref.watch(interviewLibraryProvider.future);
+  return ref.watch(sessionProvider).book.weakSpotViews(library.weakSpots.map((w) => w.id));
 });
 
 /// Something offered in the help: the person's own evidence, a built-in
@@ -77,6 +88,7 @@ class HelpMeSheet extends ConsumerStatefulWidget {
     this.detail = '',
     this.keyPrefix = 'help',
     this.style = 'nhs',
+    this.saveStyle = false,
     this.picks = const [],
     this.chips = false,
     this.onPick,
@@ -93,6 +105,10 @@ class HelpMeSheet extends ConsumerStatefulWidget {
   final String asks, title, detail, keyPrefix, style, ideasNote, footnote;
   final List<HelpPick> picks;
   final bool chips;
+
+  /// Whether a style picked here is kept as the default. Only where there
+  /// is no job: a job's own style is guessed from it each time.
+  final bool saveStyle;
   final void Function(HelpPick pick)? onPick;
 
   /// Asks the AI for ideas from the person's own evidence; null when the
@@ -131,7 +147,7 @@ class _HelpMeSheetState extends ConsumerState<HelpMeSheet> {
 
   Future<void> _pickStyle(String id) async {
     setState(() => _style = id);
-    await ref.mutate((s) => s.book.setInterviewStyle(id));
+    if (widget.saveStyle) await ref.mutate((s) => s.book.setInterviewStyle(id));
   }
 
   Widget _row(HelpPick p) {
@@ -143,7 +159,9 @@ class _HelpMeSheetState extends ConsumerState<HelpMeSheet> {
         children: [
           StatusPill(p.tag.label, status: tagStatus(p.tag)),
           const SizedBox(width: 8),
-          Expanded(child: SelectableText(p.text)),
+          // Suggested text is not selectable: it is not copied anywhere
+          // until the person confirms it.
+          Expanded(child: p.tag == EvidenceTag.suggested ? Text(p.text) : SelectableText(p.text)),
           if (pick != null)
             TextButton(onPressed: () => pick(p), child: const Text('Use this'))
           else if (p.tag != EvidenceTag.suggested)
@@ -376,9 +394,13 @@ class _HelpMeSheetState extends ConsumerState<HelpMeSheet> {
                   if (q.framework.isNotEmpty) Text(q.framework),
                   Text('Evidence: ${q.evidence.label}.', key: ValueKey('${widget.keyPrefix}.evidence')),
                   for (final s in q.sources) _SourceLink(s),
-                  if (guide != null && guide.sources.isNotEmpty) ...[
+                  if (guide != null) ...[
                     const SizedBox(height: 4),
                     Text('The tailoring (${lib.styles[style] ?? style}) draws on ${guide.framework}.'),
+                    Text(
+                      'Evidence for this tailoring: ${guide.evidence.label}.',
+                      key: ValueKey('${widget.keyPrefix}.styleEvidence'),
+                    ),
                     for (final s in guide.sources) _SourceLink(s),
                   ],
                 ],
@@ -421,19 +443,24 @@ Future<void> openHelpMe(
   BuildContext context,
   WidgetRef ref,
   HelpPoint point, {
-  void Function(String text)? onUse,
+  void Function(HelpPick pick)? onUse,
 }) async {
   final library = await ref.read(interviewLibraryProvider.future);
   final help = library.helpById(point.helpId);
   if (help == null || !context.mounted) return;
   final own = await ref.read(ownEvidenceProvider.future);
+  final forAi = await ref.read(aiEvidenceProvider.future);
   final saved = await ref.read(interviewStyleProvider.future);
   final profile = await ref.read(profileProvider.future);
   final advisor = ref.read(advisorProvider).value;
   final aiOn = advisor != null && (ref.read(interviewSettingsProvider).value?.ai ?? true);
   final criteria = point.advert.isEmpty ? const <AdvertCriterion>[] : advertCriteria(point.advert);
   final about = '${point.asks} ${point.detail}';
-  final matched = matchEvidence(about, own);
+  final sent = [for (final e in matchEvidence(about, forAi)) withoutContacts(e.text, profile: profile)];
+  // A job's style is guessed from it; the one picked is the default only
+  // where there is no job.
+  final hasJob = '${point.jobTitle}${point.employer}${point.advert}'.trim().isNotEmpty;
+  final fromAdvert = point.helpId == 'help.advert.criterion';
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
@@ -444,7 +471,8 @@ Future<void> openHelpMe(
       help: help,
       asks: point.asks,
       detail: point.detail,
-      style: saved.isNotEmpty ? saved : point.guessedStyle,
+      style: point.style.isEmpty && !hasJob && saved.isNotEmpty ? saved : point.guessedStyle,
+      saveStyle: !hasJob,
       picks: [
         for (final e in helpDrafts(help, about, own)) (text: e.text, tag: e.tag, source: e.source, link: ''),
       ],
@@ -454,19 +482,27 @@ Future<void> openHelpMe(
           ? null
           : (p) {
               Navigator.of(sheet).pop();
-              onUse(p.text);
+              onUse(p);
             },
       ideasNote:
           'The AI is sent this point, the job title and employer, and your own records that fit it, with '
-          'names, e-mail addresses, phone numbers and links taken out. Each idea is Suggested until you '
-          'confirm it.',
+          'your name, e-mail addresses, phone numbers and links taken out. Your answers about gaps, a '
+          'change of field and qualifications, and what your stories say about other people, are never '
+          'sent. An idea that adds something your records do not say is left out; the rest are Suggested '
+          'until you confirm them.',
       askIdeas: !aiOn
           ? null
-          : () => advisor.interviewIdeas(
-              question: withoutContacts(about, profile: profile),
-              jobTitle: point.jobTitle,
-              employer: point.employer,
-              evidence: [for (final e in matched) withoutContacts(e.text, profile: profile)],
+          : () async => checkedIdeas(
+              await advisor.interviewIdeas(
+                question: fromAdvert
+                    ? 'Evidence for the criterion in the advert below'
+                    : withoutContacts(about, profile: profile),
+                advert: fromAdvert ? [withoutContacts(about, profile: profile)] : const [],
+                jobTitle: point.jobTitle,
+                employer: point.employer,
+                evidence: sent,
+              ),
+              sent,
             ),
       footnote: 'This help is built in and works without the AI.',
     ),
@@ -477,7 +513,10 @@ Future<void> openHelpMe(
 class HelpMeButton extends ConsumerWidget {
   const HelpMeButton(this.point, {super.key, this.onUse, this.label = 'Help me'});
   final HelpPoint point;
-  final void Function(String text)? onUse;
+
+  /// Puts a picked start where the person is writing; its source is 'ai'
+  /// for an AI idea.
+  final void Function(HelpPick pick)? onUse;
   final String label;
 
   @override
@@ -746,10 +785,16 @@ class _WeakSpotSheetState extends ConsumerState<WeakSpotSheet> {
     return [
       for (final e in own)
         if (e.tag != EvidenceTag.suggested) e.text,
-      // What the profile says about qualifications and the right to work
-      // backs a view that names them; nothing here is sent anywhere.
-      for (final ed in profile.education) '${ed.qualification} ${ed.institution}',
+      // What the profile says (jobs and their dates, qualifications, the
+      // right to work) backs a view that names them, and so does what
+      // Udyoga itself said about this weak spot; nothing here is sent
+      // anywhere.
+      if (widget.about.isNotEmpty) widget.about,
+      for (final x in profile.experience) '${x.title} ${x.organisation} ${x.start} ${x.end}',
+      for (final ed in profile.education) '${ed.qualification} ${ed.institution} ${ed.year}',
       ...profile.certifications,
+      ...profile.rights.passports,
+      for (final r in profile.rights.rightToWork) '${r.country} ${r.status} ${r.until ?? ''} ${r.notes}',
     ].join('\n');
   }
 
@@ -778,7 +823,7 @@ class _WeakSpotSheetState extends ConsumerState<WeakSpotSheet> {
     });
     try {
       final profile = await ref.read(profileProvider.future);
-      final own = await ref.read(ownEvidenceProvider.future);
+      final own = await ref.read(aiEvidenceProvider.future);
       final r = await advisor.weakSpotCheck(
         weakSpot: widget.spot.title,
         view: withoutContacts(view, profile: profile),
@@ -838,7 +883,7 @@ class _WeakSpotSheetState extends ConsumerState<WeakSpotSheet> {
                 children: [
                   StatusPill(EvidenceTag.suggested.label, status: Status.info),
                   const SizedBox(width: 8),
-                  Expanded(child: SelectableText(w.alternative)),
+                  Expanded(child: Text(w.alternative)),
                 ],
               ),
             ),
@@ -896,8 +941,8 @@ class _WeakSpotSheetState extends ConsumerState<WeakSpotSheet> {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        'The check sends your view and the records of yours that fit it, with names, e-mail '
-                        'addresses, phone numbers and links taken out. It never rewrites your view.',
+                        'The check sends your view and the records of yours that fit it, with your name, '
+                        'e-mail addresses, phone numbers and links taken out. It never rewrites your view.',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),

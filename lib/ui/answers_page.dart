@@ -353,10 +353,14 @@ class _DraftAnswerPageState extends ConsumerState<DraftAnswerPage> {
                   asks: widget.group.first.question,
                   employer: widget.group.first.employer,
                 ),
-                onUse: (text) {
+                onUse: (p) {
                   final now = _text.text.trim();
-                  _text.text = now.isEmpty ? text : '$now\n\n$text';
-                  setState(() {});
+                  _text.text = now.isEmpty ? p.text : '$now\n\n${p.text}';
+                  // An AI idea makes this an AI draft: kept as Suggested
+                  // and marked as the AI's until approved.
+                  setState(() {
+                    if (p.source == 'ai') _origin = 'ai';
+                  });
                 },
               ),
             ],

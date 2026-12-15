@@ -503,21 +503,30 @@ List<RedLine> wordingRedLines(String source, String candidate) {
       (_hasAny(source, _supportWords) && !_hasAny(candidate, _supportWords))) {
     out.add(RedLine.inflatedRole);
   }
-  final uk = RegExp(
-    r'\bUK[- ]equivalent\b|\bequivalent to a UK\b|\bUK (degree|honours)\b|\bhonours\b',
-    caseSensitive: false,
-  );
-  if (uk.hasMatch(candidate) && !uk.hasMatch(source)) out.add(RedLine.ukEquivalence);
-  final rights = RegExp(
-    r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen'
-    r"|(do not|don't|does not|doesn't|will not|won't|never) (need|require) (visa )?sponsorship"
-    r'|no (visa )?sponsorship (is )?(needed|required)|sponsorship (is )?not (needed|required)'
-    r'|(full|unlimited|permanent) right to work|eligible to work (in|across) the UK',
-    caseSensitive: false,
-  );
-  if (rights.hasMatch(candidate) && !rights.hasMatch(source)) out.add(RedLine.rightToWork);
+  if (ukEquivalenceWords.hasMatch(candidate) && !ukEquivalenceWords.hasMatch(source)) {
+    out.add(RedLine.ukEquivalence);
+  }
+  if (rightToWorkWords.hasMatch(candidate) && !rightToWorkWords.hasMatch(source)) {
+    out.add(RedLine.rightToWork);
+  }
   return out;
 }
+
+/// Words that compare a qualification with a UK one ("Hons" is how a
+/// profile often writes honours).
+final ukEquivalenceWords = RegExp(
+  r'\bUK[- ]equivalent\b|\bequivalent to a UK\b|\bUK (degree|honours)\b|\bhonours\b|\bhons\b',
+  caseSensitive: false,
+);
+
+/// Words that describe a right to work in the UK.
+final rightToWorkWords = RegExp(
+  r'settled status|indefinite leave|no visa restrictions|unrestricted right|British citizen'
+  r"|(do not|don't|does not|doesn't|will not|won't|never) (need|require) (visa )?sponsorship"
+  r'|no (visa )?sponsorship (is )?(needed|required)|sponsorship (is )?not (needed|required)'
+  r'|(full|unlimited|permanent) right to work|eligible to work (in|across) the UK',
+  caseSensitive: false,
+);
 
 /// Why [line] cannot go on the profile, a CV or a form yet; null when it can.
 RedLine? exportBlock(EvidenceLineRow line) =>
@@ -1106,11 +1115,12 @@ List<InterviewItem> nextQuestions(
 /// A question merged in from Confirm your profile and answered there counts
 /// as answered even before its answer is copied into the interview (see
 /// [ProfileInterviewBook.mergeOldAnswers]), so no answer given there is
-/// ever asked again.
+/// ever asked again, also when it was skipped or put off here first and
+/// then answered there (on another device, say).
 String? interviewStatus(InterviewItem i, Map<String, InterviewAnswerRow> answers) {
+  if (i.old?.status == 'answered') return 'answered';
   final a = answers[i.answerId];
-  if (a != null && !a.deleted) return a.status;
-  return i.old?.status == 'answered' ? 'answered' : null;
+  return a != null && !a.deleted ? a.status : null;
 }
 
 /// Answered, put off and total questions in each layer.
@@ -1479,11 +1489,19 @@ extension ProfileInterviewBook on CareerBook {
       final id = interviewAnswerId(q.id, '');
       if (q.answer.trim().isEmpty) continue;
       if (have[id] case final known?) {
-        if (known.deleted || known.source != 'question' || known.answer == q.answer) continue;
+        // A row only skipped or put off here holds no answer: the one given
+        // there replaces it.
+        final open = known.status != 'answered';
+        if (!open && (known.deleted || known.source != 'question' || known.answer == q.answer)) continue;
         await save(
           db.careerInterviewAnswers,
           known.copyWith(
             answer: q.answer,
+            status: 'answered',
+            deleted: false,
+            tag: open ? EvidenceTag.said.name : known.tag,
+            source: open ? 'question' : known.source,
+            sourceLink: open ? 'question:${q.id}' : known.sourceLink,
             wordings: jsonEncode(builtInWordings(q.answer).toJson()),
             changed: activityTime(DateTime.now()),
           ),

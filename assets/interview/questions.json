@@ -1154,8 +1154,21 @@
         "project": "Ask the hiring manager how strict it is."
       },
       "evidence": "own",
-      "framework": "Udyoga's own check of the advert's conditions",
-      "sources": []
+      "framework": "Udyoga's own check of the advert's conditions, with the official guidance on pre-employment checks and English",
+      "sources": [
+        {
+          "title": "NHS Employers: employment check standards",
+          "url": "https://www.nhsemployers.org/articles/employment-checks-new-employees"
+        },
+        {
+          "title": "nidirect: AccessNI pre-employment checks",
+          "url": "https://nidirect.gov.uk/articles/pre-employment-checks"
+        },
+        {
+          "title": "GOV.UK: Skilled Worker visa, knowledge of English",
+          "url": "https://www.gov.uk/skilled-worker-visa/knowledge-of-english"
+        }
+      ]
     },
     {
       "id": "help.practice.feedback",
