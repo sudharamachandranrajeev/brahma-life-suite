@@ -1,8 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/activity.dart';
 import 'package:udyoga/domain/book.dart';
+import 'package:udyoga/domain/documents.dart' show hashOf;
 import 'package:udyoga/domain/sections.dart';
+import 'package:udyoga/ui/sections_ui.dart' show fileValue;
 
 import 'support.dart';
 
@@ -291,5 +296,160 @@ void main() {
       );
       expect(due.map((d) => d.item.title), ['Overdue', 'Tomorrow']);
     });
+
+    test('deleting an application takes its sections off every device and Today', () async {
+      final mine = await book.createSection(
+        const SectionDraft(
+          title: 'Checks',
+          items: [ItemDraft('DBS', due: '2026-12-15')],
+        ),
+        applicationId: 'app-1',
+      );
+      await book.createSection(
+        const SectionDraft(
+          title: 'Own list',
+          items: [ItemDraft('Uniform', due: '2026-12-15')],
+        ),
+      );
+      final other = await book.createSection(
+        const SectionDraft(
+          title: 'Other',
+          items: [ItemDraft('Payslip', due: '2026-12-15')],
+        ),
+        applicationId: 'app-2',
+      );
+      // A section synced in for an application deleted elsewhere is left off Today.
+      final due = sectionItemsDue(
+        await book.sections(),
+        await book.allSectionItems(),
+        '2026-12-17',
+        applications: {'app-1'},
+      );
+      expect(due.map((d) => d.item.title).toSet(), {'DBS', 'Uniform'});
+      expect(other, isNotEmpty);
+
+      await book.deleteSectionsOf('app-1');
+      expect(await book.section(mine), isNull);
+      expect((await book.sections()).map((s) => s.title).toSet(), {'Own list', 'Other'});
+      expect((await book.allSectionItems()).map((i) => i.title).toSet(), {'Uniform', 'Payslip'});
+      final removed = await book.db.select(book.db.outbox).get();
+      expect(removed.where((o) => o.entity == 'career_section_items'), isNotEmpty);
+    });
+
+    test('the page address is kept without its query or fragment', () async {
+      expect(
+        pageAddress('https://jobs.example.com/offer/7?token=abc&email=x#top'),
+        'https://jobs.example.com/offer/7',
+      );
+      expect(pageAddress('file:///C:/offer.html'), isNull);
+      expect(pageAddress('javascript:alert(1)'), isNull);
+      expect(pageAddress(null), isNull);
+      final id = await book.createSection(
+        const SectionDraft(title: 'From a page', sourceUrl: 'https://jobs.example.com/a?session=123'),
+      );
+      expect((await book.section(id))!.sourceUrl, 'https://jobs.example.com/a');
+    });
+
+    test('a date item\'s date becomes its due date, unless one was set by hand', () async {
+      final id = await book.createSection(
+        const SectionDraft(
+          title: 'Dates',
+          items: [
+            ItemDraft('Start date', kind: SectionItemKind.date),
+            ItemDraft('Health check', kind: SectionItemKind.date, due: '2026-12-20'),
+          ],
+        ),
+      );
+      final [start, health] = await book.sectionItems(id);
+      await book.fillSectionItem(start.id, '2027-01-04');
+      expect((await book.sectionItem(start.id))!.due, '2027-01-04');
+      await book.fillSectionItem(start.id, '2027-01-11');
+      expect((await book.sectionItem(start.id))!.due, '2027-01-11', reason: 'follows the date');
+      await book.fillSectionItem(health.id, '2027-01-02');
+      expect((await book.sectionItem(health.id))!.due, '2026-12-20', reason: 'a due date set by hand stays');
+      final due = sectionItemsDue(await book.sections(), await book.allSectionItems(), '2027-01-11');
+      expect(due.map((d) => d.item.title), ['Health check', 'Start date']);
+    });
+
+    test('changing an item\'s kind, or dropping the chosen answer, clears its value', () async {
+      final id = await book.createSection(
+        const SectionDraft(
+          title: 'Kinds',
+          items: [
+            ItemDraft('Format', kind: SectionItemKind.choice, options: ['In person', 'Online']),
+            ItemDraft('Reference', kind: SectionItemKind.text),
+          ],
+        ),
+      );
+      final [format, ref] = await book.sectionItems(id);
+      await book.fillSectionItem(format.id, 'Online');
+      await book.fillSectionItem(ref.id, 'R-42');
+      await book.editSectionItem(
+        format.id,
+        const ItemDraft('Format', kind: SectionItemKind.choice, options: ['Online', 'By phone']),
+      );
+      expect((await book.sectionItem(format.id))!.value, 'Online', reason: 'still offered');
+      await book.editSectionItem(
+        format.id,
+        const ItemDraft('Format', kind: SectionItemKind.choice, options: ['In person', 'By phone']),
+      );
+      expect((await book.sectionItem(format.id))!.value, '');
+      await book.editSectionItem(ref.id, const ItemDraft('Reference number', kind: SectionItemKind.text));
+      expect((await book.sectionItem(ref.id))!.value, 'R-42', reason: 'same kind keeps it');
+      await book.editSectionItem(ref.id, const ItemDraft('Reference', kind: SectionItemKind.date));
+      expect((await book.sectionItem(ref.id))!.value, '');
+    });
   });
+
+  group('large pages', () {
+    test('only the first 500 KB is read, in one pass', () {
+      final filler = List.filled(60000, 'Some text about Sample Trust.\n\n').join();
+      expect(filler.length, greaterThan(maxProposalChars));
+      const list = 'Next steps\n1. Send your payslip\n2. Book your health check\n';
+      expect(proposeSection('$list\n$filler', today: '2026-12-15')!.items, hasLength(2));
+      expect(proposeSection('$filler\n$list', today: '2026-12-15'), isNull, reason: 'past the cap');
+    });
+  });
+
+  group('file items', () {
+    test('a file over 15 MB is refused before it is read', () async {
+      final big = _FakeFile('scan.pdf', 16 * 1024 * 1024);
+      await expectLater(fileValue(big), throwsA(isA<FormatException>()));
+      expect(big.reads, 0);
+      final small = _FakeFile('passport.pdf', 3);
+      final f = SectionFile.of(await fileValue(small))!;
+      expect((f.name, f.size, f.hash), ('passport.pdf', 3, hashOf([1, 2, 3])));
+      expect(small.reads, 1);
+    });
+  });
+}
+
+/// A picked file of [size] bytes that counts its reads.
+final class _FakeFile extends PlatformFile {
+  _FakeFile(this.name, this.size);
+  @override
+  final String name;
+  final int size;
+  var reads = 0;
+
+  @override
+  Uri get uri => Uri.parse('file:///tmp/$name');
+
+  @override
+  get xFile => throw UnimplementedError();
+
+  @override
+  int? lengthSync() => null;
+
+  @override
+  Future<int?> length() async => size;
+
+  @override
+  Future<Uint8List> readAsBytes() async {
+    reads++;
+    return Uint8List.fromList(size == 3 ? [1, 2, 3] : List.filled(size, 0));
+  }
+
+  @override
+  Stream<Uint8List> readAsByteStream() => Stream.fromFuture(readAsBytes());
 }

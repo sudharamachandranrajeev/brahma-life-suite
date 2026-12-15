@@ -1,4 +1,10 @@
+import 'dart:async';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:udyoga/app/case_checks.dart';
+import 'package:udyoga/app/providers.dart';
+import 'package:udyoga/app/session.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
@@ -76,7 +82,19 @@ void main() {
         );
     final rated = await book.addStep(ActivityKind.fill, 'Filled the form', at: DateTime(2026, 12, 5, 9));
     await book.attachFeedback(rated, rating: 4);
-    await book.addStep(ActivityKind.updateCheck, 'Morning check', at: DateTime(2026, 12, 14, 8));
+    await book.addStep(
+      ActivityKind.updateCheck,
+      'Morning check',
+      at: DateTime(2026, 12, 14, 8),
+      id: 'case.check.2026-12-14T08',
+    );
+    // An hourly mail note is neither a check of the case nor a step of the week.
+    await book.addStep(
+      ActivityKind.updateCheck,
+      'Hourly mail check',
+      at: DateTime(2026, 12, 14, 9),
+      id: 'case.mail.2026-12-14T09',
+    );
     final old = await book.addStep(ActivityKind.fill, 'Before the case', at: DateTime(2026, 11, 5, 9));
     await book.attachFeedback(old, rating: 2);
   }
@@ -156,61 +174,161 @@ void main() {
       book,
       mail: ({required bool force}) async {
         mailRuns++;
-        return 2;
+        return const CheckPart.found(2, unchecked: 1);
       },
       sites: () async {
         siteRuns++;
-        return 3;
+        return const CheckPart.found(3);
       },
       clock: () => now,
     );
 
     expect(await checks.runIfDue(), isNull, reason: 'not started');
     await book.startCase(today: '2026-12-15');
+    // 07:00: the evening check of the day before was missed, so it runs now.
     final first = await checks.runIfDue();
-    expect((first!.mail, first.jobs, first.title), (2, 3, 'Morning check'));
+    expect((first!.mail.found, first.sites.found, first.title), (2, 3, 'Evening check'));
     now = DateTime(2026, 12, 15, 7, 55);
     expect(await checks.runIfDue(), isNull);
-    now = DateTime(2026, 12, 15, 18, 1);
-    expect((await checks.runIfDue())!.title, 'Evening check');
+    now = DateTime(2026, 12, 15, 8, 1);
+    expect((await checks.runIfDue())!.title, 'Morning check');
     expect((mailRuns, siteRuns), (2, 2));
 
     await book.pauseCase();
-    now = DateTime(2026, 12, 16, 8, 30);
+    now = DateTime(2026, 12, 15, 18, 30);
     expect(await checks.runIfDue(), isNull, reason: 'paused: nothing extra runs');
-    await checks.mailChecked(4);
+    expect(await checks.mailChecked(const CheckPart.found(4)), isFalse);
     expect((mailRuns, siteRuns), (2, 2));
 
     await book.resumeCase();
     await checks.run(now: true);
-    now = DateTime(2026, 12, 16, 8, 45);
-    await checks.mailChecked(1);
-    await checks.mailChecked(1); // the same hour: one note
+    now = DateTime(2026, 12, 15, 18, 45);
+    expect(await checks.mailChecked(const CheckPart.found(1)), isTrue);
+    await checks.mailChecked(const CheckPart.found(1)); // the same hour: one note
+    expect(await checks.mailChecked(const CheckPart.notRun('a mail check was already running')), isFalse);
     final logged = await book.activity(kind: ActivityKind.updateCheck);
     expect(logged.map((s) => s.title), [
       'Hourly mail check',
       'Checked now for employer updates',
-      'Evening check',
       'Morning check',
+      'Evening check',
     ]);
-    expect(logged.last.detail, 'Mail: 2 new messages\nJob sites, watched employers and portals: 3 new jobs');
+    expect(logged.map((s) => s.id).skip(2), ['case.check.2026-12-15T08', 'case.check.2026-12-14T18']);
+    expect(
+      logged.last.detail,
+      'Mail: 2 new messages; 1 could not be checked\nJob sites, watched employers and pages: 3 new jobs',
+    );
     expect(logged.first.detail, 'Mail: 1 new message');
+    // The hourly mail note is not a check of the case.
+    expect(logged.where(isCaseCheck), hasLength(3));
   });
 
-  test('a failing part is logged and reported, and the slot is not retried', () async {
+  test('a failing part is logged honestly, and the slot is not retried', () async {
     var now = DateTime(2026, 12, 15, 9);
     final checks = CaseChecks(
       book,
-      mail: ({required bool force}) async => null,
+      mail: ({required bool force}) async => const CheckPart.notRun('no mail account set up'),
       sites: () async => throw StateError('offline'),
       clock: () => now,
     );
     await book.startCase(today: '2026-12-15');
-    await expectLater(checks.runIfDue(), throwsStateError);
+    final r = await checks.runIfDue();
+    expect((r!.logged, r.sites.error), (true, true));
     final step = (await book.activity(kind: ActivityKind.updateCheck)).single;
-    expect(step.detail, 'Mail: no account to check\nPart of the check failed');
+    expect(
+      step.detail,
+      'Mail: not run (no mail account set up)\nJob sites, watched employers and pages: the check failed',
+    );
     now = DateTime(2026, 12, 15, 9, 5);
     expect(await checks.runIfDue(), isNull);
+  });
+
+  test('a slot whose job sites were busy is not kept, and runs on the next try', () async {
+    var busy = true;
+    var mailRuns = 0;
+    final checks = CaseChecks(
+      book,
+      mail: ({required bool force}) async {
+        mailRuns++;
+        return const CheckPart.found(0);
+      },
+      sites: () async =>
+          busy ? const CheckPart.notRun('another check was still running') : const CheckPart.found(1),
+      clock: () => DateTime(2026, 12, 15, 8, 10),
+    );
+    await book.startCase(today: '2026-12-15');
+    final skipped = await checks.runIfDue();
+    expect(skipped!.logged, isFalse);
+    expect(mailRuns, 0);
+    expect(await checks.lastRun(), isNull);
+    expect(await book.activity(kind: ActivityKind.updateCheck), isEmpty);
+
+    busy = false;
+    final ran = await checks.runIfDue();
+    expect((ran!.logged, ran.sites.found), (true, 1));
+    expect(await checks.runIfDue(), isNull);
+    expect((await book.activity(kind: ActivityKind.updateCheck)).single.id, 'case.check.2026-12-15T08');
+  });
+
+  test('two devices write one check per slot', () async {
+    final other = CareerBook(await Store.open(memoryDatabase()));
+    addTearDown(other.db.close);
+    CaseChecks on(CareerBook b) => CaseChecks(
+      b,
+      mail: ({required bool force}) async => const CheckPart.found(0),
+      sites: () async => const CheckPart.found(0),
+      clock: () => DateTime(2026, 12, 15, 18, 20),
+    );
+    await book.startCase(today: '2026-12-15');
+    await on(book).runIfDue();
+    // The step reaches the other device by sync: copy it across.
+    final step = (await book.activity(kind: ActivityKind.updateCheck)).single;
+    await other.db.into(other.db.careerActivity).insert(step);
+    await other.setPref(casePrefKey, (await book.caseStudy()).toJson());
+    expect(await on(other).runIfDue(), isNull, reason: 'the slot is done on the other device');
+    expect(await on(other).lastRun(), isNotNull);
+    // Both devices writing the same slot keep one row.
+    await on(book).run();
+    expect(await book.activity(kind: ActivityKind.updateCheck), hasLength(1));
+  });
+
+  test('Check now while a check runs waits for it rather than running twice', () async {
+    final session = AppSession(
+      KeyVault(MemorySecretStore(), udyogaIdentity),
+      await Store.open(memoryDatabase()),
+      book,
+    );
+    final gate = Completer<void>();
+    var siteRuns = 0;
+    final c = ProviderContainer(
+      overrides: [
+        ...udyogaOverrides(session, client: quietClient()),
+        caseChecksProvider.overrideWithValue(
+          CaseChecks(
+            book,
+            mail: ({required bool force}) async => const CheckPart.found(0),
+            sites: () async {
+              siteRuns++;
+              await gate.future;
+              return const CheckPart.found(2);
+            },
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    await book.startCase(today: '2026-12-15');
+    final controller = c.read(caseCheckProvider.notifier);
+    final first = controller.checkNow();
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(caseCheckProvider).running, isTrue);
+    final second = controller.checkNow();
+    final third = controller.runIfDue();
+    gate.complete();
+    await Future.wait([first, second, third]);
+    expect(siteRuns, 1);
+    expect(c.read(caseCheckProvider).status, contains('2 new jobs'));
+    expect(await book.activity(kind: ActivityKind.updateCheck), hasLength(1));
   });
 
   test('the week and the export', () async {

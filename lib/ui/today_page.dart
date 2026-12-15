@@ -228,6 +228,7 @@ class TodayPage extends ConsumerWidget {
       ref.watch(sectionsProvider).value ?? const <SectionRow>[],
       ref.watch(sectionItemsProvider).value ?? const <SectionItemRow>[],
       addDays(now, 2),
+      applications: ref.watch(applicationsProvider).hasValue ? {for (final a in apps) a.id} : null,
     );
     // Threads where they wrote last, or that are marked replied.
     final replies = filterThreads(

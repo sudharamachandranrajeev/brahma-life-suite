@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -122,12 +124,52 @@ Future<void> _fromTemplate(BuildContext context, WidgetRef ref, {String? applica
               leading: Icon(t.builtIn ? Icons.library_books_outlined : Icons.bookmark_outline),
               title: Text(t.name),
               subtitle: Text(t.why.isEmpty ? 'Your template' : t.why),
+              // Your own templates can be renamed or deleted; the built-in ones stay.
+              trailing: t.builtIn
+                  ? null
+                  : PopupMenuButton<String>(
+                      key: ValueKey('template.menu.${t.id}'),
+                      tooltip: 'Rename or delete',
+                      onSelected: (v) => Navigator.pop(context, '$v:${t.id}'),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'rename', child: Text('Rename')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
             ),
           ),
       ],
     ),
   );
   if (picked == null || !context.mounted) return;
+  if (picked.startsWith('rename:') || picked.startsWith('delete:')) {
+    final id = picked.substring(7);
+    final t = templates.firstWhere((t) => t.id == id);
+    if (picked.startsWith('rename:')) {
+      final name = TextEditingController(text: t.name);
+      await showFormDialog(
+        context,
+        title: 'Rename template',
+        fields: (_) => [Field(name, 'Template name', autofocus: true)],
+        onSave: () async {
+          if (name.text.trim().isEmpty) return 'Give the template a name.';
+          await ref.mutate((s) => s.book.renameTemplate(id, name.text));
+          return null;
+        },
+      );
+    } else if (await confirm(
+      context,
+      title: 'Delete the template "${t.name}"?',
+      message: 'Sections you started from it stay.',
+      action: 'Delete',
+      destructive: true,
+    )) {
+      await ref.mutate((s) => s.book.deleteSection(id));
+    }
+    // Back to the list, as it is now.
+    if (context.mounted) return _fromTemplate(context, ref, applicationId: applicationId);
+    return;
+  }
   final id = await ref.mutate((s) => s.book.startFromTemplate(picked, applicationId: applicationId));
   if (context.mounted) await openSection(context, id);
 }
@@ -495,6 +537,18 @@ Future<void> itemDialog(
   );
 }
 
+/// A file item's value for [file]: its name, fingerprint and size. A file
+/// over 15 MB is refused before it is read; the fingerprint is worked out
+/// off the screen's thread.
+Future<String> fileValue(PlatformFile file) async {
+  final size = file.lengthSync() ?? await file.length();
+  if (size != null && size > maxDocumentBytes) throw const FormatException('it is over 15 MB.');
+  final bytes = await file.readAsBytes();
+  if (bytes.length > maxDocumentBytes) throw const FormatException('it is over 15 MB.');
+  final hash = await Isolate.run(() => hashOf(bytes));
+  return SectionFile(name: file.name, hash: hash, size: bytes.length).encode();
+}
+
 /// One item: what it is for, its value to fill in, its due date and done.
 class SectionItemTile extends ConsumerWidget {
   const SectionItemTile(this.item, {super.key});
@@ -693,9 +747,7 @@ class SectionItemTile extends ConsumerWidget {
               if (files.isEmpty) return;
               final file = files.first;
               try {
-                final bytes = await file.readAsBytes();
-                if (bytes.length > maxDocumentBytes) throw const FormatException('it is over 15 MB.');
-                final value = SectionFile(name: file.name, hash: hashOf(bytes), size: bytes.length).encode();
+                final value = await fileValue(file);
                 await logged((s) => s.book.fillSectionItem(item.id, value));
               } catch (e) {
                 if (context.mounted) {
@@ -851,6 +903,16 @@ class _SectionDraftPageState extends ConsumerState<SectionDraftPage> {
   }
 
   Future<void> _improve() async {
+    final ok = await confirm(
+      context,
+      title: 'Send this to your AI?',
+      message:
+          'Udyoga sends the ${widget.pageText.isEmpty ? 'draft' : 'page or pasted text, and the draft,'} to the '
+          'AI service you set up. Nothing from your profile or CV is sent. The AI\'s items stay marked '
+          'Suggested until you keep each one.',
+      action: 'Send',
+    );
+    if (!ok || !mounted) return;
     final r = await runAi(
       context,
       title: 'Improve with AI',

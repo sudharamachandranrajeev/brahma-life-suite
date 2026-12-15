@@ -9,6 +9,8 @@
 /// nothing extra runs.
 library;
 
+import 'package:brahma_core/brahma_core.dart' show newId;
+
 import '../db/database.dart';
 import 'activity.dart';
 import 'book.dart';
@@ -187,7 +189,7 @@ CaseFacts caseFacts({
   final ids = {for (final a in apps) a.id};
   final checks = [
     for (final s in steps)
-      if (!s.deleted && s.kind == ActivityKind.updateCheck.name && since(s.at)) s,
+      if (!s.deleted && isCaseCheck(s) && since(s.at)) s,
   ];
   return CaseFacts(
     plan: plans.where((p) => p.id == casePlanId).firstOrNull,
@@ -316,7 +318,7 @@ CaseWeek caseWeek({
   final end = activityTime(now);
   bool inWeek(String at) => at.compareTo(from) >= 0 && at.compareTo(end) <= 0;
   return (
-    steps: steps.where((s) => !s.deleted && inWeek(s.at)).length,
+    steps: steps.where((s) => !s.deleted && !s.id.startsWith(caseMailPrefix) && inWeek(s.at)).length,
     replies: events.where((e) => !e.deleted && e.kind == 'reply' && inWeek(e.at)).length,
     interviews: events.where((e) => !e.deleted && e.kind == 'interview' && inWeek(e.at)).length,
     next: nextBestAction(status),
@@ -435,81 +437,138 @@ extension CaseBook on CareerBook {
   }
 }
 
-/// What one check run found: new messages and new jobs, null for a part
-/// that did not run (no mail account, or a refresh already running).
-typedef CaseCheckResult = ({int? mail, int? jobs, String title});
+/// Step ids: a morning or evening check is `case.check.<yyyy-MM-ddTHH>`
+/// (the check time), so two devices write it once; Check now is
+/// `case.check.now.<id>`; the note of an hourly mail check is
+/// `case.mail.<yyyy-MM-ddTHH>`.
+const caseCheckPrefix = 'case.check.', caseMailPrefix = 'case.mail.';
+
+/// A morning, evening or Check now check of the case (not an hourly mail
+/// note), as counted by the Employer update checks step.
+bool isCaseCheck(ActivityStep s) =>
+    s.kind == ActivityKind.updateCheck.name && s.id.startsWith(caseCheckPrefix);
+
+/// The step id of the morning or evening check due at [at].
+String caseSlotId(DateTime at) => '$caseCheckPrefix${activityTime(latestCheckSlot(at)).substring(0, 13)}';
+
+/// One part of a check (mail, or the job sites): what it found and how
+/// many sources could not be checked, or why it did not run, or that it
+/// failed.
+class CheckPart {
+  const CheckPart.found(int this.found, {this.unchecked = 0}) : notRun = null, error = false;
+  const CheckPart.notRun(String this.notRun) : found = null, unchecked = 0, error = false;
+  const CheckPart.failed() : found = null, unchecked = 0, notRun = null, error = true;
+
+  /// New messages or jobs; null when it did not run or failed.
+  final int? found;
+
+  /// Accounts or sites that could not be checked.
+  final int unchecked;
+
+  /// Why it did not run, such as no mail account or a check already running.
+  final String? notRun;
+  final bool error;
+
+  /// The line for the journal: counts only.
+  String line(String what, String one, String many) {
+    if (error) return '$what: the check failed';
+    if (notRun != null) return '$what: not run ($notRun)';
+    final n = found!;
+    return [
+      '$what: $n new ${n == 1 ? one : many}',
+      if (unchecked > 0) '$unchecked could not be checked',
+    ].join('; ');
+  }
+}
+
+/// What one check run found, its title, and whether it was logged (a
+/// morning or evening check whose job sites were busy is not: it is tried
+/// again a few minutes later).
+typedef CaseCheckResult = ({CheckPart mail, CheckPart sites, String title, bool logged});
 
 /// Runs the case's checks: the morning and evening ones when due, Check
 /// now, and the note of each hourly mail check. Each run is logged as an
-/// update check with counts only. [mail] checks mail ([force]: now) and
-/// returns the new messages; [sites] checks the job sites, watched
-/// employers and portals and returns the new jobs. [clock] is for tests.
+/// update check with counts only. [mail] checks mail ([force]: now); [sites]
+/// checks the job sites, watched employers and watched pages. [clock] is
+/// for tests.
 class CaseChecks {
   CaseChecks(this.book, {required this.mail, required this.sites, DateTime Function()? clock})
     : clock = clock ?? DateTime.now;
   final CareerBook book;
-  final Future<int?> Function({required bool force}) mail;
-  final Future<int?> Function() sites;
+  final Future<CheckPart> Function({required bool force}) mail;
+  final Future<CheckPart> Function() sites;
   final DateTime Function() clock;
 
   Future<DateTime?> lastRun() async => DateTime.tryParse(await book.db.localSetting(caseCheckedKey) ?? '');
 
-  /// The morning or evening check, when the case runs and it is due.
-  Future<CaseCheckResult?> runIfDue() async {
-    if (!(await book.caseStudy()).active) return null;
-    if (!caseCheckDue(clock(), await lastRun())) return null;
-    return run();
+  /// True when the case runs and the morning or evening check is due: not
+  /// run on this device since the check time, nor on another (its step has
+  /// synced here).
+  Future<bool> isDue() async {
+    if (!(await book.caseStudy()).active) return false;
+    final now = clock();
+    if (!caseCheckDue(now, await lastRun())) return false;
+    final done = await (book.db.select(
+      book.db.careerActivity,
+    )..where((s) => s.id.equals(caseSlotId(now)))).getSingleOrNull();
+    if (done == null) return true;
+    await book.db.setLocalSetting(caseCheckedKey, now.toIso8601String());
+    return false;
   }
 
-  /// Checks now: mail, then the sites. Marked as run first, so a check
-  /// that fails is not retried until the next check time (Check now
-  /// always runs).
+  /// The morning or evening check, when due.
+  Future<CaseCheckResult?> runIfDue() async => await isDue() ? run() : null;
+
+  /// Checks the job sites, then mail. A morning or evening check counts as
+  /// done once it really ran (a failure counts: it is not retried until the
+  /// next check time). When the job sites could not be checked because
+  /// another check held them, nothing is kept and the check is tried again.
+  /// Check now always logs what happened.
   Future<CaseCheckResult> run({bool now = false}) async {
     final at = clock();
-    await book.db.setLocalSetting(caseCheckedKey, at.toIso8601String());
     final title = now
         ? 'Checked now for employer updates'
-        : (at.hour < 12 ? 'Morning check' : 'Evening check');
-    int? m, j;
-    Object? failed;
-    try {
-      m = await mail(force: true);
-    } on Object catch (e) {
-      failed = e;
+        : (latestCheckSlot(at).hour < 12 ? 'Morning check' : 'Evening check');
+    Future<CheckPart> safely(Future<CheckPart> Function() part) async {
+      try {
+        return await part();
+      } on Object {
+        return const CheckPart.failed();
+      }
     }
-    try {
-      j = await sites();
-    } on Object catch (e) {
-      failed ??= e;
+
+    final j = await safely(sites);
+    if (!now && j.notRun != null) {
+      return (mail: const CheckPart.notRun('not checked yet'), sites: j, title: title, logged: false);
     }
+    final m = await safely(() => mail(force: true));
     await book.addStep(
       ActivityKind.updateCheck,
       title,
-      detail: _detail(m, j, failed: failed != null),
+      detail: [
+        m.line('Mail', 'message', 'messages'),
+        j.line('Job sites, watched employers and pages', 'job', 'jobs'),
+      ].join('\n'),
       at: at,
+      id: now ? '${caseCheckPrefix}now.${newId()}' : caseSlotId(at),
     );
-    if (failed != null) throw failed;
-    return (mail: m, jobs: j, title: title);
+    if (!now) await book.db.setLocalSetting(caseCheckedKey, at.toIso8601String());
+    return (mail: m, sites: j, title: title, logged: true);
   }
 
-  /// Notes an hourly mail check while the case runs ([added] null: no
-  /// account to check). One note per hour at most.
-  Future<void> mailChecked(int? added) async {
-    if (added == null || !(await book.caseStudy()).active) return;
+  /// Notes an hourly mail check while the case runs, one note per hour at
+  /// most; returns whether one was written. A check that did not run (no
+  /// account, or one already running) is not noted.
+  Future<bool> mailChecked(CheckPart part) async {
+    if (part.notRun != null || !(await book.caseStudy()).active) return false;
     final at = clock();
-    final hour = activityTime(at).substring(0, 13);
     await book.addStep(
       ActivityKind.updateCheck,
       'Hourly mail check',
-      detail: _detail(added, null),
+      detail: part.line('Mail', 'message', 'messages'),
       at: at,
-      id: 'case.mail.$hour',
+      id: '$caseMailPrefix${activityTime(at).substring(0, 13)}',
     );
+    return true;
   }
-
-  static String _detail(int? mail, int? jobs, {bool failed = false}) => [
-    mail == null ? 'Mail: no account to check' : 'Mail: $mail new ${mail == 1 ? 'message' : 'messages'}',
-    if (jobs != null) 'Job sites, watched employers and portals: $jobs new ${jobs == 1 ? 'job' : 'jobs'}',
-    if (failed) 'Part of the check failed',
-  ].join('\n');
 }

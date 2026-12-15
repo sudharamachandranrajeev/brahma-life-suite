@@ -303,7 +303,16 @@ final _item = RegExp(r'^(?:(\d{1,2})[.)]\s+|[-*•·▪◦‣–—]\s+|\[\s*([x
 /// numbered or bulleted list of two or more lines. Dates in an item become
 /// its due date; [today] (yyyy-MM-dd) places a date with no year.
 SectionDraft? proposeSection(String text, {String pageTitle = '', String? url, required String today}) {
+  // A task list sits near the top; very long pages are read up to 500 KB.
+  if (text.length > maxProposalChars) text = text.substring(0, maxProposalChars);
   final lines = text.replaceAll('\r', '').split('\n').map((l) => l.trim()).toList();
+  // Whether the next line with text after each line is a list item, in one
+  // pass from the end.
+  final markedNext = List<bool>.filled(lines.length, false);
+  for (var i = lines.length - 2, next = false; i >= 0; i--) {
+    if (lines[i + 1].isNotEmpty) next = _item.hasMatch(lines[i + 1]);
+    markedNext[i] = next;
+  }
   final blocks = <({String heading, List<String> items})>[];
   final ticks = <String>[];
   final loose = <List<String>>[];
@@ -314,8 +323,7 @@ SectionDraft? proposeSection(String text, {String pageTitle = '', String? url, r
     if (line.isEmpty) {
       // Pages put a blank line between paragraphs and none between list
       // items: a blank line ends a list unless a marked item follows.
-      final next = lines.skip(i + 1).firstWhere((l) => l.isNotEmpty, orElse: () => '');
-      if (block != null && block.items.isNotEmpty && !_item.hasMatch(next)) block = null;
+      if (block != null && block.items.isNotEmpty && !markedNext[i]) block = null;
       continue;
     }
     // A heading on its own line, or ending a sentence: "Thank you for coming. Next steps:".
@@ -380,6 +388,9 @@ SectionDraft? proposeSection(String text, {String pageTitle = '', String? url, r
     sourceUrl: url,
   );
 }
+
+/// The most of a page's text [proposeSection] reads.
+const maxProposalChars = 500 * 1024;
 
 /// A full sentence rather than a heading ("Next steps will be sent soon.").
 bool _isSentence(String line) => line.endsWith('.') && line.split(' ').length > 4;
@@ -529,11 +540,21 @@ List<ItemDraft> aiItems(Json data) => [
 typedef DueSectionItem = ({SectionItemRow item, SectionRow section});
 
 /// The items not done that are due by [horizon] (yyyy-MM-dd), soonest first,
-/// of the sections in use (not templates).
-List<DueSectionItem> sectionItemsDue(List<SectionRow> sections, List<SectionItemRow> items, String horizon) {
+/// of the sections in use (not templates). With [applications] (the ids of
+/// the applications there are), a section of an application that is gone
+/// is left out.
+List<DueSectionItem> sectionItemsDue(
+  List<SectionRow> sections,
+  List<SectionItemRow> items,
+  String horizon, {
+  Set<String>? applications,
+}) {
   final byId = {
     for (final s in sections)
-      if (!s.template && !s.deleted) s.id: s,
+      if (!s.template &&
+          !s.deleted &&
+          (applications == null || s.applicationId == null || applications.contains(s.applicationId)))
+        s.id: s,
   };
   return [
     for (final i in items)
@@ -544,6 +565,14 @@ List<DueSectionItem> sectionItemsDue(List<SectionRow> sections, List<SectionItem
           byId[i.sectionId] != null)
         (item: i, section: byId[i.sectionId]!),
   ]..sort((a, b) => a.item.due!.compareTo(b.item.due!));
+}
+
+/// A web page's address without its query or fragment (which can hold
+/// sign-in tokens or personal details), or null for anything but http(s).
+String? pageAddress(String? url) {
+  final u = Uri.tryParse(url?.trim() ?? '');
+  if (u == null || (u.scheme != 'http' && u.scheme != 'https') || u.host.isEmpty) return null;
+  return '${u.origin}${u.path}';
 }
 
 /// Custom sections on the candidate's records.
@@ -588,7 +617,7 @@ extension SectionBook on CareerBook {
   }) => db.transaction(() async {
     final id = newId();
     final at = activityTime(now ?? DateTime.now());
-    final url = draft.sourceUrl?.trim() ?? '';
+    final url = pageAddress(draft.sourceUrl);
     await save(
       db.careerSections,
       CareerSectionsCompanion.insert(
@@ -598,7 +627,7 @@ extension SectionBook on CareerBook {
         template: Value(templateName != null),
         templateName: Value(templateName?.trim() ?? ''),
         origin: Value(draft.origin),
-        sourceUrl: Value(RegExp(r'^https?://', caseSensitive: false).hasMatch(url) ? url : null),
+        sourceUrl: Value(url),
         created: at,
         changed: at,
       ),
@@ -647,6 +676,25 @@ extension SectionBook on CareerBook {
     await remove(db.careerSections, id);
   });
 
+  /// Removes every section of application [applicationId], with its items,
+  /// as the application is deleted.
+  Future<void> deleteSectionsOf(String applicationId) async {
+    for (final s in await sections(applicationId: applicationId)) {
+      await deleteSection(s.id);
+    }
+  }
+
+  /// Renames a saved template.
+  Future<void> renameTemplate(String id, String name) async {
+    final s = await section(id);
+    if (s == null || !s.template || name.trim().isEmpty) return;
+    await save(
+      db.careerSections,
+      s.copyWith(templateName: name.trim(), changed: activityTime(DateTime.now())),
+      id,
+    );
+  }
+
   /// Adds an item at the end of section [sectionId]; returns its id.
   Future<String> addSectionItem(String sectionId, ItemDraft d) async {
     final items = await sectionItems(sectionId);
@@ -655,13 +703,18 @@ extension SectionBook on CareerBook {
   }
 
   /// Changes an item's title, kind, help, options, steps or due date. Its
-  /// value and done state stay.
+  /// value and done state stay, except that a new kind, or a choice whose
+  /// answer is no longer offered, clears the value.
   Future<void> editSectionItem(String id, ItemDraft d) async {
     final i = await sectionItem(id);
     if (i == null) return;
+    final keep =
+        i.kind == d.kind.name &&
+        (d.kind != SectionItemKind.choice || i.value.isEmpty || d.options.contains(i.value));
     await save(
       db.careerSectionItems,
       i.copyWith(
+        value: keep ? i.value : '',
         title: d.title.trim(),
         kind: d.kind.name,
         help: d.help.trim(),
@@ -689,12 +742,24 @@ extension SectionBook on CareerBook {
     final i = await sectionItem(id);
     if (i == null || i.value == value.trim()) return null;
     final at = now ?? DateTime.now();
+    final v = value.trim();
+    // A date item's date is its due date too (so it shows on Today), unless
+    // a different due date was set by hand.
+    final dated =
+        i.kind == SectionItemKind.date.name &&
+        (v.isEmpty || RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) &&
+        (i.due == null || i.due == i.value);
     await save(
       db.careerSectionItems,
-      i.copyWith(value: value.trim(), suggested: false, changed: activityTime(at)),
+      i.copyWith(
+        value: v,
+        due: dated ? Value(v.isEmpty ? null : v) : Value(i.due),
+        suggested: false,
+        changed: activityTime(at),
+      ),
       id,
     );
-    return _log(i, value.trim().isEmpty ? 'Cleared' : 'Filled in', at);
+    return _log(i, v.isEmpty ? 'Cleared' : 'Filled in', at);
   }
 
   /// Marks an item done or not done. Logs the step when done.

@@ -1002,7 +1002,10 @@ final refreshTickerProvider = Provider<void>((ref) {
     ref
         .read(mailSyncProvider.notifier)
         .run()
-        .then((r) => ref.read(caseCheckProvider.notifier).mailChecked(r))
+        .then(
+          (r) => ref.read(caseCheckProvider.notifier).mailChecked(r),
+          onError: (Object _) => ref.read(caseCheckProvider.notifier).mailChecked(null, failed: true),
+        )
         .catchError((_) => null)
         .ignore();
     ref.read(handoffProvider.notifier).run().catchError((_) => null).ignore();
