@@ -140,3 +140,9 @@ void applyEncryptionKey(CommonDatabase db, String key) {
   // unencrypted or mis-keyed database is never used.
   db.select('SELECT sqlite3mc_version()');
 }
+
+/// The directory where this app stores its encrypted databases.
+Future<Directory> appDataDirectory() => getApplicationSupportDirectory();
+
+/// The directory where this app stores disposable temporary cache files.
+Future<Directory> appCacheDirectory() => getApplicationCacheDirectory();

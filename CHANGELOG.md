@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 0.8.0 (2026-12-15)
+
+- **Storage cleaner**: open **Settings → Storage cleaner** to see the size of every app's encrypted database and safely clean temporary cache files or refresh cached security/release feeds (encrypted databases are protected and never modified).
+
 ## 0.7.0 (2026-12-15)
 
 - **OSV.dev library advisory check**: Sentinel now checks core bundled libraries (`sqlite3`, `drift`, `cryptography`, `http`) against Google's Open Source Vulnerabilities database (`osv.dev`) once a day, with a plain toggle under **Sentinel → Settings → Check software advisories (OSV)**.
