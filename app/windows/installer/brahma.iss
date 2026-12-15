@@ -1,8 +1,9 @@
 ; Brahma for Windows: Inno Setup script. The release workflow builds the app
 ; (flutter build windows) and compiles this with
 ;   iscc /DAppVersion=0.1.0 windows\installer\brahma.iss
-; Installs for the current user by default (no admin prompt). Uninstalling
-; leaves the encrypted data in %APPDATA%\Brahma alone.
+; Installs for the current user by default (no admin prompt). Interactive
+; uninstall asks whether to also delete local data in %APPDATA%\Brahma and
+; %LOCALAPPDATA%\Brahma (default No). Silent uninstall keeps user data intact.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -49,3 +50,31 @@ Name: "{autodesktop}\Brahma"; Filename: "{app}\brahma.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\brahma.exe"; Description: "{cm:LaunchProgram,Brahma}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  RoamingDir: string;
+  LocalDir: string;
+begin
+  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
+  begin
+    RoamingDir := ExpandConstant('{userappdata}\Brahma');
+    LocalDir := ExpandConstant('{localappdata}\Brahma');
+    if DirExists(RoamingDir) or DirExists(LocalDir) then
+    begin
+      if MsgBox(
+        'Do you also want to remove your local Brahma encrypted data and settings?' + #13#10 + #13#10 +
+        'Choose No to keep your data for future installs.',
+        mbConfirmation,
+        MB_YESNO or MB_DEFBUTTON2
+      ) = IDYES then
+      begin
+        if DirExists(RoamingDir) then
+          DelTree(RoamingDir, True, True, True);
+        if DirExists(LocalDir) then
+          DelTree(LocalDir, True, True, True);
+      end;
+    end;
+  end;
+end;

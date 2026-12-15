@@ -3,6 +3,12 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.0.0 (2026-12-15)
+
+- **Brahma Suite 1.0.0 milestone**: completes the core suite launcher and Sentinel security sentry across Windows, Linux, and Android — including modular app management, Sentinel Security Posture + CISA KEV + OSV.dev checks, Quick Search (`Ctrl+K`), persistent Appearance switcher, Storage cleaner, and searchable Help & FAQ.
+- **Windows installer clean-uninstall option**: interactive uninstall now asks whether to also delete local Brahma data and settings (defaulting to **No**; silent upgrades/uninstalls keep user data untouched), backed by an automated AppId uniqueness test (`app/test/installer_test.dart`).
+- **CI/Release workflow updates**: updated GitHub Actions (`checkout@v7`, `setup-java@v6`, `upload-artifact@v7`, `download-artifact@v8`).
+
 ## 0.9.0 (2026-12-15)
 
 - **Searchable Help & FAQ hub**: tap the **Help** icon on Home, open **Settings → Help & FAQ**, or press `Ctrl+K` and type `Help` to search plain-English guides covering apps, Sentinel, sync, storage cleaner, and keyboard shortcuts.
