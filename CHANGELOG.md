@@ -3,6 +3,11 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.2.0 (2026-12-15)
+
+- **Live Home glance strip**: shows real-time status pills below the Home greeting for Sentinel posture, active/pinned apps, encrypted local backup count, and Quick Search (`Ctrl+K`).
+- **Per-app Quick Actions menu**: tap the menu button (`⋮`) on any built-in app card to open, pin/unpin, hide (with one-tap Undo), jump to Sentinel checks, or open Backup & restore. Also adds an optional `SuiteApp.quickActions` hook in `brahma_core`.
+
 ## 1.1.0 (2026-12-15)
 
 - **Sentinel security report export**: tap the **Export security report** button in Sentinel to preview, copy, or save a redacted **Markdown** or **JSON** security report (`brahma-sentinel-report/v1`) — automatically strips emails, local paths, and tokens.

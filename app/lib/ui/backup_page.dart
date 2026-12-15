@@ -92,6 +92,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       _busy = true;
       _statusMessage = 'Checkpointing databases and encrypting with Argon2id + XChaCha20-Poly1305…';
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final dir = await _dataDir();
       final created = await createEncryptedBackup(
@@ -99,6 +100,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         passphrase: pass,
         beforeSnapshot: widget.dataDirOverride == null ? () => ref.read(suiteProvider).checkpointAll() : null,
       );
+      container.invalidate(localBackupCountProvider);
+      if (!mounted) return;
       _passCtrl.clear();
       _confirmCtrl.clear();
       await _refreshList();
