@@ -25412,8 +25412,8 @@ class InterviewAnswerRow extends DataClass implements Insertable<InterviewAnswer
   /// worklog | question | ai.
   final String source;
 
-  /// What the answer rests on, e.g. "question:<id>", "doc:<id>",
-  /// "worklog:2026-12"; '' for the person's own words.
+  /// What the answer rests on, e.g. `question:ID`, `doc:ID`,
+  /// `worklog:2026-12`; '' for the person's own words.
   final String sourceLink;
 
   /// The three wordings, JSON {"plain", "corporate", "cv", "origin"}.
@@ -26573,6 +26573,619 @@ class CareerEvidenceLinesCompanion extends UpdateCompanion<EvidenceLineRow> {
   }
 }
 
+class $CareerSkipReasonsTable extends CareerSkipReasons with TableInfo<$CareerSkipReasonsTable, SkipRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CareerSkipReasonsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hlcMeta = const VerificationMeta('hlc');
+  @override
+  late final GeneratedColumn<String> hlc = GeneratedColumn<String>(
+    'hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _jobIdMeta = const VerificationMeta('jobId');
+  @override
+  late final GeneratedColumn<String> jobId = GeneratedColumn<String>(
+    'job_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _applicationIdMeta = const VerificationMeta('applicationId');
+  @override
+  late final GeneratedColumn<String> applicationId = GeneratedColumn<String>(
+    'application_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonsMeta = const VerificationMeta('reasons');
+  @override
+  late final GeneratedColumn<String> reasons = GeneratedColumn<String>(
+    'reasons',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _laterOnMeta = const VerificationMeta('laterOn');
+  @override
+  late final GeneratedColumn<String> laterOn = GeneratedColumn<String>(
+    'later_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _todoIdMeta = const VerificationMeta('todoId');
+  @override
+  late final GeneratedColumn<String> todoId = GeneratedColumn<String>(
+    'todo_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdMeta = const VerificationMeta('created');
+  @override
+  late final GeneratedColumn<String> created = GeneratedColumn<String>(
+    'created',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _changedMeta = const VerificationMeta('changed');
+  @override
+  late final GeneratedColumn<String> changed = GeneratedColumn<String>(
+    'changed',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hlc,
+    deleted,
+    jobId,
+    applicationId,
+    kind,
+    reasons,
+    note,
+    laterOn,
+    todoId,
+    created,
+    changed,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'career_skip_reasons';
+  @override
+  VerificationContext validateIntegrity(Insertable<SkipRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('hlc')) {
+      context.handle(_hlcMeta, hlc.isAcceptableOrUnknown(data['hlc']!, _hlcMeta));
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('job_id')) {
+      context.handle(_jobIdMeta, jobId.isAcceptableOrUnknown(data['job_id']!, _jobIdMeta));
+    }
+    if (data.containsKey('application_id')) {
+      context.handle(
+        _applicationIdMeta,
+        applicationId.isAcceptableOrUnknown(data['application_id']!, _applicationIdMeta),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(_kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('reasons')) {
+      context.handle(_reasonsMeta, reasons.isAcceptableOrUnknown(data['reasons']!, _reasonsMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(_noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('later_on')) {
+      context.handle(_laterOnMeta, laterOn.isAcceptableOrUnknown(data['later_on']!, _laterOnMeta));
+    }
+    if (data.containsKey('todo_id')) {
+      context.handle(_todoIdMeta, todoId.isAcceptableOrUnknown(data['todo_id']!, _todoIdMeta));
+    }
+    if (data.containsKey('created')) {
+      context.handle(_createdMeta, created.isAcceptableOrUnknown(data['created']!, _createdMeta));
+    } else if (isInserting) {
+      context.missing(_createdMeta);
+    }
+    if (data.containsKey('changed')) {
+      context.handle(_changedMeta, changed.isAcceptableOrUnknown(data['changed']!, _changedMeta));
+    } else if (isInserting) {
+      context.missing(_changedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SkipRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SkipRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      hlc: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}hlc'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      jobId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}job_id'])!,
+      applicationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}application_id'],
+      ),
+      kind: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
+      reasons: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}reasons'])!,
+      note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note'])!,
+      laterOn: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}later_on']),
+      todoId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}todo_id']),
+      created: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}created'])!,
+      changed: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}changed'])!,
+    );
+  }
+
+  @override
+  $CareerSkipReasonsTable createAlias(String alias) {
+    return $CareerSkipReasonsTable(attachedDatabase, alias);
+  }
+}
+
+class SkipRow extends DataClass implements Insertable<SkipRow> {
+  final String id;
+  final String hlc;
+  final bool deleted;
+
+  /// The job_listings id; '' for an application with no job.
+  final String jobId;
+
+  /// The job_applications id, for "Gave up on the form".
+  final String? applicationId;
+
+  /// didnt_apply | not_for_me | gave_up
+  final String kind;
+
+  /// The reason codes, as a JSON list ('[]' for none given).
+  final String reasons;
+  final String note;
+
+  /// "Will apply later": the day to be reminded (yyyy-MM-dd) and the to-do
+  /// (career_growth id) made for it.
+  final String? laterOn;
+  final String? todoId;
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  final String created;
+  final String changed;
+  const SkipRow({
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.jobId,
+    this.applicationId,
+    required this.kind,
+    required this.reasons,
+    required this.note,
+    this.laterOn,
+    this.todoId,
+    required this.created,
+    required this.changed,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['hlc'] = Variable<String>(hlc);
+    map['deleted'] = Variable<bool>(deleted);
+    map['job_id'] = Variable<String>(jobId);
+    if (!nullToAbsent || applicationId != null) {
+      map['application_id'] = Variable<String>(applicationId);
+    }
+    map['kind'] = Variable<String>(kind);
+    map['reasons'] = Variable<String>(reasons);
+    map['note'] = Variable<String>(note);
+    if (!nullToAbsent || laterOn != null) {
+      map['later_on'] = Variable<String>(laterOn);
+    }
+    if (!nullToAbsent || todoId != null) {
+      map['todo_id'] = Variable<String>(todoId);
+    }
+    map['created'] = Variable<String>(created);
+    map['changed'] = Variable<String>(changed);
+    return map;
+  }
+
+  CareerSkipReasonsCompanion toCompanion(bool nullToAbsent) {
+    return CareerSkipReasonsCompanion(
+      id: Value(id),
+      hlc: Value(hlc),
+      deleted: Value(deleted),
+      jobId: Value(jobId),
+      applicationId: applicationId == null && nullToAbsent ? const Value.absent() : Value(applicationId),
+      kind: Value(kind),
+      reasons: Value(reasons),
+      note: Value(note),
+      laterOn: laterOn == null && nullToAbsent ? const Value.absent() : Value(laterOn),
+      todoId: todoId == null && nullToAbsent ? const Value.absent() : Value(todoId),
+      created: Value(created),
+      changed: Value(changed),
+    );
+  }
+
+  factory SkipRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SkipRow(
+      id: serializer.fromJson<String>(json['id']),
+      hlc: serializer.fromJson<String>(json['hlc']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      jobId: serializer.fromJson<String>(json['jobId']),
+      applicationId: serializer.fromJson<String?>(json['applicationId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      reasons: serializer.fromJson<String>(json['reasons']),
+      note: serializer.fromJson<String>(json['note']),
+      laterOn: serializer.fromJson<String?>(json['laterOn']),
+      todoId: serializer.fromJson<String?>(json['todoId']),
+      created: serializer.fromJson<String>(json['created']),
+      changed: serializer.fromJson<String>(json['changed']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'hlc': serializer.toJson<String>(hlc),
+      'deleted': serializer.toJson<bool>(deleted),
+      'jobId': serializer.toJson<String>(jobId),
+      'applicationId': serializer.toJson<String?>(applicationId),
+      'kind': serializer.toJson<String>(kind),
+      'reasons': serializer.toJson<String>(reasons),
+      'note': serializer.toJson<String>(note),
+      'laterOn': serializer.toJson<String?>(laterOn),
+      'todoId': serializer.toJson<String?>(todoId),
+      'created': serializer.toJson<String>(created),
+      'changed': serializer.toJson<String>(changed),
+    };
+  }
+
+  SkipRow copyWith({
+    String? id,
+    String? hlc,
+    bool? deleted,
+    String? jobId,
+    Value<String?> applicationId = const Value.absent(),
+    String? kind,
+    String? reasons,
+    String? note,
+    Value<String?> laterOn = const Value.absent(),
+    Value<String?> todoId = const Value.absent(),
+    String? created,
+    String? changed,
+  }) => SkipRow(
+    id: id ?? this.id,
+    hlc: hlc ?? this.hlc,
+    deleted: deleted ?? this.deleted,
+    jobId: jobId ?? this.jobId,
+    applicationId: applicationId.present ? applicationId.value : this.applicationId,
+    kind: kind ?? this.kind,
+    reasons: reasons ?? this.reasons,
+    note: note ?? this.note,
+    laterOn: laterOn.present ? laterOn.value : this.laterOn,
+    todoId: todoId.present ? todoId.value : this.todoId,
+    created: created ?? this.created,
+    changed: changed ?? this.changed,
+  );
+  SkipRow copyWithCompanion(CareerSkipReasonsCompanion data) {
+    return SkipRow(
+      id: data.id.present ? data.id.value : this.id,
+      hlc: data.hlc.present ? data.hlc.value : this.hlc,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      jobId: data.jobId.present ? data.jobId.value : this.jobId,
+      applicationId: data.applicationId.present ? data.applicationId.value : this.applicationId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      reasons: data.reasons.present ? data.reasons.value : this.reasons,
+      note: data.note.present ? data.note.value : this.note,
+      laterOn: data.laterOn.present ? data.laterOn.value : this.laterOn,
+      todoId: data.todoId.present ? data.todoId.value : this.todoId,
+      created: data.created.present ? data.created.value : this.created,
+      changed: data.changed.present ? data.changed.value : this.changed,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SkipRow(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('jobId: $jobId, ')
+          ..write('applicationId: $applicationId, ')
+          ..write('kind: $kind, ')
+          ..write('reasons: $reasons, ')
+          ..write('note: $note, ')
+          ..write('laterOn: $laterOn, ')
+          ..write('todoId: $todoId, ')
+          ..write('created: $created, ')
+          ..write('changed: $changed')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    hlc,
+    deleted,
+    jobId,
+    applicationId,
+    kind,
+    reasons,
+    note,
+    laterOn,
+    todoId,
+    created,
+    changed,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SkipRow &&
+          other.id == this.id &&
+          other.hlc == this.hlc &&
+          other.deleted == this.deleted &&
+          other.jobId == this.jobId &&
+          other.applicationId == this.applicationId &&
+          other.kind == this.kind &&
+          other.reasons == this.reasons &&
+          other.note == this.note &&
+          other.laterOn == this.laterOn &&
+          other.todoId == this.todoId &&
+          other.created == this.created &&
+          other.changed == this.changed);
+}
+
+class CareerSkipReasonsCompanion extends UpdateCompanion<SkipRow> {
+  final Value<String> id;
+  final Value<String> hlc;
+  final Value<bool> deleted;
+  final Value<String> jobId;
+  final Value<String?> applicationId;
+  final Value<String> kind;
+  final Value<String> reasons;
+  final Value<String> note;
+  final Value<String?> laterOn;
+  final Value<String?> todoId;
+  final Value<String> created;
+  final Value<String> changed;
+  final Value<int> rowid;
+  const CareerSkipReasonsCompanion({
+    this.id = const Value.absent(),
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.jobId = const Value.absent(),
+    this.applicationId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.reasons = const Value.absent(),
+    this.note = const Value.absent(),
+    this.laterOn = const Value.absent(),
+    this.todoId = const Value.absent(),
+    this.created = const Value.absent(),
+    this.changed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CareerSkipReasonsCompanion.insert({
+    required String id,
+    this.hlc = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.jobId = const Value.absent(),
+    this.applicationId = const Value.absent(),
+    required String kind,
+    this.reasons = const Value.absent(),
+    this.note = const Value.absent(),
+    this.laterOn = const Value.absent(),
+    this.todoId = const Value.absent(),
+    required String created,
+    required String changed,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       kind = Value(kind),
+       created = Value(created),
+       changed = Value(changed);
+  static Insertable<SkipRow> custom({
+    Expression<String>? id,
+    Expression<String>? hlc,
+    Expression<bool>? deleted,
+    Expression<String>? jobId,
+    Expression<String>? applicationId,
+    Expression<String>? kind,
+    Expression<String>? reasons,
+    Expression<String>? note,
+    Expression<String>? laterOn,
+    Expression<String>? todoId,
+    Expression<String>? created,
+    Expression<String>? changed,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hlc != null) 'hlc': hlc,
+      if (deleted != null) 'deleted': deleted,
+      if (jobId != null) 'job_id': jobId,
+      if (applicationId != null) 'application_id': applicationId,
+      if (kind != null) 'kind': kind,
+      if (reasons != null) 'reasons': reasons,
+      if (note != null) 'note': note,
+      if (laterOn != null) 'later_on': laterOn,
+      if (todoId != null) 'todo_id': todoId,
+      if (created != null) 'created': created,
+      if (changed != null) 'changed': changed,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CareerSkipReasonsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? hlc,
+    Value<bool>? deleted,
+    Value<String>? jobId,
+    Value<String?>? applicationId,
+    Value<String>? kind,
+    Value<String>? reasons,
+    Value<String>? note,
+    Value<String?>? laterOn,
+    Value<String?>? todoId,
+    Value<String>? created,
+    Value<String>? changed,
+    Value<int>? rowid,
+  }) {
+    return CareerSkipReasonsCompanion(
+      id: id ?? this.id,
+      hlc: hlc ?? this.hlc,
+      deleted: deleted ?? this.deleted,
+      jobId: jobId ?? this.jobId,
+      applicationId: applicationId ?? this.applicationId,
+      kind: kind ?? this.kind,
+      reasons: reasons ?? this.reasons,
+      note: note ?? this.note,
+      laterOn: laterOn ?? this.laterOn,
+      todoId: todoId ?? this.todoId,
+      created: created ?? this.created,
+      changed: changed ?? this.changed,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (hlc.present) {
+      map['hlc'] = Variable<String>(hlc.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (jobId.present) {
+      map['job_id'] = Variable<String>(jobId.value);
+    }
+    if (applicationId.present) {
+      map['application_id'] = Variable<String>(applicationId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (reasons.present) {
+      map['reasons'] = Variable<String>(reasons.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (laterOn.present) {
+      map['later_on'] = Variable<String>(laterOn.value);
+    }
+    if (todoId.present) {
+      map['todo_id'] = Variable<String>(todoId.value);
+    }
+    if (created.present) {
+      map['created'] = Variable<String>(created.value);
+    }
+    if (changed.present) {
+      map['changed'] = Variable<String>(changed.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CareerSkipReasonsCompanion(')
+          ..write('id: $id, ')
+          ..write('hlc: $hlc, ')
+          ..write('deleted: $deleted, ')
+          ..write('jobId: $jobId, ')
+          ..write('applicationId: $applicationId, ')
+          ..write('kind: $kind, ')
+          ..write('reasons: $reasons, ')
+          ..write('note: $note, ')
+          ..write('laterOn: $laterOn, ')
+          ..write('todoId: $todoId, ')
+          ..write('created: $created, ')
+          ..write('changed: $changed, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PrefsTable extends Prefs with TableInfo<$PrefsTable, Pref> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -27469,6 +28082,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CareerSectionItemsTable careerSectionItems = $CareerSectionItemsTable(this);
   late final $CareerInterviewAnswersTable careerInterviewAnswers = $CareerInterviewAnswersTable(this);
   late final $CareerEvidenceLinesTable careerEvidenceLines = $CareerEvidenceLinesTable(this);
+  late final $CareerSkipReasonsTable careerSkipReasons = $CareerSkipReasonsTable(this);
   late final $PrefsTable prefs = $PrefsTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
@@ -27522,6 +28136,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     careerSectionItems,
     careerInterviewAnswers,
     careerEvidenceLines,
+    careerSkipReasons,
     prefs,
     outbox,
     syncCursors,
@@ -39476,6 +40091,278 @@ typedef $$CareerEvidenceLinesTableProcessedTableManager =
       EvidenceLineRow,
       PrefetchHooks Function()
     >;
+typedef $$CareerSkipReasonsTableCreateCompanionBuilder = CareerSkipReasonsCompanion Function({
+  required String id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> jobId,
+  Value<String?> applicationId,
+  required String kind,
+  Value<String> reasons,
+  Value<String> note,
+  Value<String?> laterOn,
+  Value<String?> todoId,
+  required String created,
+  required String changed,
+  Value<int> rowid,
+});
+typedef $$CareerSkipReasonsTableUpdateCompanionBuilder = CareerSkipReasonsCompanion Function({
+  Value<String> id,
+  Value<String> hlc,
+  Value<bool> deleted,
+  Value<String> jobId,
+  Value<String?> applicationId,
+  Value<String> kind,
+  Value<String> reasons,
+  Value<String> note,
+  Value<String?> laterOn,
+  Value<String?> todoId,
+  Value<String> created,
+  Value<String> changed,
+  Value<int> rowid,
+});
+
+class $$CareerSkipReasonsTableFilterComposer extends Composer<_$AppDatabase, $CareerSkipReasonsTable> {
+  $$CareerSkipReasonsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get jobId =>
+      $composableBuilder(column: $table.jobId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get applicationId =>
+      $composableBuilder(column: $table.applicationId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get laterOn =>
+      $composableBuilder(column: $table.laterOn, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get todoId =>
+      $composableBuilder(column: $table.todoId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get changed =>
+      $composableBuilder(column: $table.changed, builder: (column) => ColumnFilters(column));
+}
+
+class $$CareerSkipReasonsTableOrderingComposer extends Composer<_$AppDatabase, $CareerSkipReasonsTable> {
+  $$CareerSkipReasonsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get hlc =>
+      $composableBuilder(column: $table.hlc, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get jobId =>
+      $composableBuilder(column: $table.jobId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get applicationId =>
+      $composableBuilder(column: $table.applicationId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get laterOn =>
+      $composableBuilder(column: $table.laterOn, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get todoId =>
+      $composableBuilder(column: $table.todoId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get changed =>
+      $composableBuilder(column: $table.changed, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CareerSkipReasonsTableAnnotationComposer extends Composer<_$AppDatabase, $CareerSkipReasonsTable> {
+  $$CareerSkipReasonsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hlc => $composableBuilder(column: $table.hlc, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get jobId => $composableBuilder(column: $table.jobId, builder: (column) => column);
+
+  GeneratedColumn<String> get applicationId =>
+      $composableBuilder(column: $table.applicationId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind => $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get reasons =>
+      $composableBuilder(column: $table.reasons, builder: (column) => column);
+
+  GeneratedColumn<String> get note => $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get laterOn =>
+      $composableBuilder(column: $table.laterOn, builder: (column) => column);
+
+  GeneratedColumn<String> get todoId =>
+      $composableBuilder(column: $table.todoId, builder: (column) => column);
+
+  GeneratedColumn<String> get created =>
+      $composableBuilder(column: $table.created, builder: (column) => column);
+
+  GeneratedColumn<String> get changed =>
+      $composableBuilder(column: $table.changed, builder: (column) => column);
+}
+
+class $$CareerSkipReasonsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CareerSkipReasonsTable,
+          SkipRow,
+          $$CareerSkipReasonsTableFilterComposer,
+          $$CareerSkipReasonsTableOrderingComposer,
+          $$CareerSkipReasonsTableAnnotationComposer,
+          $$CareerSkipReasonsTableCreateCompanionBuilder,
+          $$CareerSkipReasonsTableUpdateCompanionBuilder,
+          (SkipRow, BaseReferences<_$AppDatabase, $CareerSkipReasonsTable, SkipRow>),
+          SkipRow,
+          PrefetchHooks Function()
+        > {
+  $$CareerSkipReasonsTableTableManager(_$AppDatabase db, $CareerSkipReasonsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CareerSkipReasonsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CareerSkipReasonsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CareerSkipReasonsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> jobId = const Value.absent(),
+                Value<String?> applicationId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> reasons = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String?> laterOn = const Value.absent(),
+                Value<String?> todoId = const Value.absent(),
+                Value<String> created = const Value.absent(),
+                Value<String> changed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSkipReasonsCompanion(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                jobId: jobId,
+                applicationId: applicationId,
+                kind: kind,
+                reasons: reasons,
+                note: note,
+                laterOn: laterOn,
+                todoId: todoId,
+                created: created,
+                changed: changed,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> hlc = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> jobId = const Value.absent(),
+                Value<String?> applicationId = const Value.absent(),
+                required String kind,
+                Value<String> reasons = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String?> laterOn = const Value.absent(),
+                Value<String?> todoId = const Value.absent(),
+                required String created,
+                required String changed,
+                Value<int> rowid = const Value.absent(),
+              }) => CareerSkipReasonsCompanion.insert(
+                id: id,
+                hlc: hlc,
+                deleted: deleted,
+                jobId: jobId,
+                applicationId: applicationId,
+                kind: kind,
+                reasons: reasons,
+                note: note,
+                laterOn: laterOn,
+                todoId: todoId,
+                created: created,
+                changed: changed,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CareerSkipReasonsTable, SkipRow>(table),
+                  BaseReferences<_$AppDatabase, $CareerSkipReasonsTable, SkipRow>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CareerSkipReasonsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CareerSkipReasonsTable,
+      SkipRow,
+      $$CareerSkipReasonsTableFilterComposer,
+      $$CareerSkipReasonsTableOrderingComposer,
+      $$CareerSkipReasonsTableAnnotationComposer,
+      $$CareerSkipReasonsTableCreateCompanionBuilder,
+      $$CareerSkipReasonsTableUpdateCompanionBuilder,
+      (SkipRow, BaseReferences<_$AppDatabase, $CareerSkipReasonsTable, SkipRow>),
+      SkipRow,
+      PrefetchHooks Function()
+    >;
 typedef $$PrefsTableCreateCompanionBuilder = PrefsCompanion Function({
   required String id,
   Value<String> hlc,
@@ -40054,6 +40941,8 @@ class $AppDatabaseManager {
       $$CareerInterviewAnswersTableTableManager(_db, _db.careerInterviewAnswers);
   $$CareerEvidenceLinesTableTableManager get careerEvidenceLines =>
       $$CareerEvidenceLinesTableTableManager(_db, _db.careerEvidenceLines);
+  $$CareerSkipReasonsTableTableManager get careerSkipReasons =>
+      $$CareerSkipReasonsTableTableManager(_db, _db.careerSkipReasons);
   $$PrefsTableTableManager get prefs => $$PrefsTableTableManager(_db, _db.prefs);
   $$OutboxTableTableManager get outbox => $$OutboxTableTableManager(_db, _db.outbox);
   $$SyncCursorsTableTableManager get syncCursors => $$SyncCursorsTableTableManager(_db, _db.syncCursors);

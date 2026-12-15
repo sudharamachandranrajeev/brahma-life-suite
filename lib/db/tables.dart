@@ -906,7 +906,7 @@ class CareerActivity extends Table with SyncedRow {
 
   /// An ActivityKind name (domain/activity.dart): search | openPage | fill |
   /// submitSeen | mailMatched | followUp | practice | feedback | callLogged |
-  /// updateCheck | sectionStep | other.
+  /// updateCheck | sectionStep | profileInterview | jobMarked | other.
   TextColumn get kind => text()();
   TextColumn get title => text()();
   TextColumn get detail => text().withDefault(const Constant(''))();
@@ -1194,6 +1194,40 @@ class CareerEvidenceLines extends Table with SyncedRow {
 
   /// Where it was used: '' or "profile" once added to the profile.
   TextColumn get used => text().withDefault(const Constant(''))();
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// Why the person did not apply for a job (plan B2): "Didn't apply", "Not
+/// for me" or "Gave up on the form", with the reasons they picked, as
+/// stable codes (domain/skip_reasons.dart), and an optional note. The person
+/// can edit or delete each one. One "Didn't apply" or "Not for me" row per
+/// job (id `skip.<job id>`), so two devices marking the same job write one
+/// row; a "Gave up on the form" row per time it happened.
+@DataClassName('SkipRow')
+class CareerSkipReasons extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_skip_reasons';
+
+  /// The job_listings id; '' for an application with no job.
+  TextColumn get jobId => text().withDefault(const Constant(''))();
+
+  /// The job_applications id, for "Gave up on the form".
+  TextColumn get applicationId => text().nullable()();
+
+  /// didnt_apply | not_for_me | gave_up
+  TextColumn get kind => text()();
+
+  /// The reason codes, as a JSON list ('[]' for none given).
+  TextColumn get reasons => text().withDefault(const Constant('[]'))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// "Will apply later": the day to be reminded (yyyy-MM-dd) and the to-do
+  /// (career_growth id) made for it.
+  TextColumn get laterOn => text().nullable()();
+  TextColumn get todoId => text().nullable()();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
   TextColumn get created => text()();
   TextColumn get changed => text()();
 }

@@ -13,6 +13,7 @@ import '../domain/pipeline.dart';
 import '../domain/profile.dart';
 import '../domain/saved_searches.dart';
 import '../domain/search_plans.dart';
+import '../domain/skip_reasons.dart';
 import 'archive_page.dart';
 import 'common.dart';
 import 'eligibility_view.dart';
@@ -24,6 +25,7 @@ import 'role_search_view.dart';
 import 'saved_searches_view.dart';
 import 'search_plans_view.dart';
 import 'site_page.dart';
+import 'skip_reasons_ui.dart';
 
 class JobsPage extends ConsumerStatefulWidget {
   const JobsPage({super.key});
@@ -49,6 +51,11 @@ class _JobsPageState extends ConsumerState<JobsPage> {
 
   /// The role search, so a saved search can be run in it.
   final _roleSearch = GlobalKey<RoleSearchViewState>();
+
+  /// Picking jobs to mark "Didn't apply" or "Not for me" together, and the
+  /// ids picked.
+  var selecting = false;
+  final selected = <String>{};
 
   @override
   void dispose() {
@@ -149,7 +156,11 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                 ChoiceChip(
                   label: Text(e.value),
                   selected: status == e.key,
-                  onSelected: (_) => setState(() => status = e.key),
+                  onSelected: (_) => setState(() {
+                    status = e.key;
+                    selecting = false;
+                    selected.clear();
+                  }),
                 ),
               const SizedBox(width: 8),
               Hint(
@@ -177,6 +188,18 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                 selected: newEntrant,
                 onSelected: (v) => setState(() => newEntrant = v),
               ),
+              if (status == 'new' || status == 'saved')
+                FilterChip(
+                  key: const Key('jobs-select'),
+                  avatar: const Icon(Icons.checklist, size: 18),
+                  label: const Text('Select'),
+                  tooltip: "Pick several jobs to mark Didn't apply or Not for me together",
+                  selected: selecting,
+                  onSelected: (v) => setState(() {
+                    selecting = v;
+                    selected.clear();
+                  }),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -245,6 +268,29 @@ class _JobsPageState extends ConsumerState<JobsPage> {
                         child: const Text('See new jobs'),
                       ),
                   ],
+                );
+              }
+              if (selecting && (status == 'new' || status == 'saved')) {
+                return _SelectList(
+                  jobs: jobs,
+                  selected: selected,
+                  onToggle: (id, on) => setState(() => on ? selected.add(id) : selected.remove(id)),
+                  onAll: (on) => setState(() {
+                    selected.clear();
+                    if (on) selected.addAll(jobs.map((j) => j.id));
+                  }),
+                  onMark: (kind) async {
+                    final picked = jobs.where((j) => selected.contains(j.id)).toList();
+                    setState(() {
+                      selecting = false;
+                      selected.clear();
+                    });
+                    await markJobsAndAsk(context, ref, picked, kind);
+                  },
+                  onCancel: () => setState(() {
+                    selecting = false;
+                    selected.clear();
+                  }),
                 );
               }
               return Column(
@@ -448,6 +494,83 @@ List<Job> onPlan(List<Job> jobs, SearchPlan? plan, Object? Function(String emplo
           (!plan.needsSponsorship || j.country != 'GB' || sponsor == null || sponsor(j.company) != null))
         j,
   ];
+}
+
+/// The jobs on show as a list to tick, with "Didn't apply" and "Not for me"
+/// for every job ticked, one set of reasons for all.
+class _SelectList extends StatelessWidget {
+  const _SelectList({
+    required this.jobs,
+    required this.selected,
+    required this.onToggle,
+    required this.onAll,
+    required this.onMark,
+    required this.onCancel,
+  });
+  final List<Job> jobs;
+  final Set<String> selected;
+  final void Function(String id, bool on) onToggle;
+  final ValueChanged<bool> onAll;
+  final ValueChanged<SkipKind> onMark;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = jobs.where((j) => selected.contains(j.id)).length;
+    final all = n == jobs.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(n == 1 ? '1 job selected' : '$n jobs selected', key: const Key('jobs-selected-count')),
+                TextButton(
+                  onPressed: () => onAll(!all),
+                  child: Text(all ? 'Select none' : 'Select all ${jobs.length}'),
+                ),
+                FilledButton.tonalIcon(
+                  key: const Key('jobs-bulk-didnt-apply'),
+                  onPressed: n == 0 ? null : () => onMark(SkipKind.didntApply),
+                  icon: const Icon(Icons.do_not_disturb_on_outlined),
+                  label: const Text("Didn't apply"),
+                ),
+                FilledButton.tonalIcon(
+                  key: const Key('jobs-bulk-not-for-me'),
+                  onPressed: n == 0 ? null : () => onMark(SkipKind.notForMe),
+                  icon: const Icon(Icons.thumb_down_outlined),
+                  label: const Text('Not for me'),
+                ),
+                TextButton(onPressed: onCancel, child: const Text('Cancel')),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final j in jobs)
+          CheckboxListTile(
+            key: ValueKey('jobs-select-${j.id}'),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            value: selected.contains(j.id),
+            onChanged: (v) => onToggle(j.id, v ?? false),
+            title: Text(j.title),
+            subtitle: Text(
+              [
+                j.company,
+                j.location,
+                if (j.closing != null) 'Closes ${niceDate(j.closing!)}',
+              ].where((s) => s.isNotEmpty).join(' · '),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// How many jobs the user's exclusions keep off the list.

@@ -140,6 +140,18 @@ extension Mutate on WidgetRef {
   }
 }
 
+extension MutateContainer on ProviderContainer {
+  /// [Mutate.mutate] for work that outlives the widget that started it (a
+  /// Today row goes once its job is marked): take the container with
+  /// `ProviderScope.containerOf` before the first await.
+  Future<T> mutate<T>(Future<T> Function(AppSession s) write) async {
+    final result = await write(read(sessionProvider));
+    read(revisionProvider.notifier).bump();
+    read(syncProvider.notifier).soon();
+    return result;
+  }
+}
+
 /// The rows of [table] that are not deleted, re-read after every write.
 FutureProvider<List<D>> _rows<T extends SyncedRow, D>(
   TableInfo<T, D> Function(AppDatabase db) table, {
@@ -186,6 +198,12 @@ final eventsProvider = _rows<$JobEventsTable, JobEvent>(
 );
 
 final checksProvider = _rows<$JobChecksTable, JobCheck>((db) => db.jobChecks);
+
+/// Why the person did not apply (domain/skip_reasons.dart), newest first.
+final skipsProvider = _rows<$CareerSkipReasonsTable, SkipRow>(
+  (db) => db.careerSkipReasons,
+  orderBy: [(s) => OrderingTerm.desc(s.created)],
+);
 
 final archiveProvider = _rows<$JobArchiveTable, Archived>(
   (db) => db.jobArchive,
