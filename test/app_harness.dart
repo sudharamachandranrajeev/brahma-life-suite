@@ -55,6 +55,9 @@ class AppHarness {
           ...udyogaOverrides(session, client: client ?? quietClient()),
           siteBrowserProvider.overrideWithValue(() => browser),
           backgroundSchedulerProvider.overrideWithValue(scheduler),
+          // The real device checks run system programs with a 15-second
+          // timeout, which outlives a test that opens Settings.
+          deviceFactsProvider.overrideWith((ref) async => const DeviceFacts()),
           ...overrides,
         ],
         retry: (_, _) => null,
