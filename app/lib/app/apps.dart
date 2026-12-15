@@ -72,4 +72,11 @@ final linkedApps = <LinkedApp>[
     color: const Color(0xFFB07A2E),
     page: Uri.parse('$_owner/ganana-ai-usage-tracker'),
   ),
+  LinkedApp(
+    name: 'Kosha',
+    tagline: 'Encrypted files and cross-device sync',
+    icon: Icons.cloud_sync_outlined,
+    color: const Color(0xFF3F7FA6),
+    page: Uri.parse('$_owner/kosha-sync-manager/releases'),
+  ),
 ];
