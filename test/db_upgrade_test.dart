@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 23;
+const latest = 24;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -48,6 +48,7 @@ const latest = 23;
       db.careerAnswerUses.actualTableName,
       db.careerEmployerNotes.actualTableName,
     ],
+    24: [db.careerSections.actualTableName, db.careerSectionItems.actualTableName],
   },
   columns: {
     4: {
@@ -318,6 +319,36 @@ void main() {
         'career_answer_uses_answer',
         'career_employer_notes_employer',
       ]),
+    );
+    await db.close();
+  });
+
+  test('a database from version 23 gains empty custom sections, synced', () async {
+    final file = File('${dir.path}/sections.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in ['career_sections', 'career_section_items']) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Ward Clerk', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 23');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Ward Clerk');
+    expect(await db.select(db.careerSections).get(), isEmpty);
+    expect(await db.select(db.careerSectionItems).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_sections', 'career_section_items']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'career_section%' AND sql IS NOT NULL",
+        )
+        .get();
+    expect(
+      indexes.map((r) => r.data['name']),
+      containsAll(['career_sections_application', 'career_section_items_section']),
     );
     await db.close();
   });

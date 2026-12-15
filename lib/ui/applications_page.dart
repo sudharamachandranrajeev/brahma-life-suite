@@ -13,6 +13,8 @@ import '../domain/activity.dart';
 import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
 import 'activity_ui.dart';
+import '../domain/sections.dart' show SectionBook;
+import 'sections_ui.dart' show ApplicationSections, SectionsPage;
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -67,6 +69,13 @@ class _ApplicationsPageState extends ConsumerState<ApplicationsPage> {
         icon: Icons.event_available_outlined,
         label: 'Follow-ups to calendar',
         onPressed: () => exportReminders(context, ref),
+      ),
+      IconButton(
+        key: const ValueKey('apps.sections'),
+        tooltip: 'All your sections',
+        icon: const Icon(Icons.checklist),
+        onPressed: () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SectionsPage())),
       ),
     ],
     fab: FloatingActionButton.extended(
@@ -714,6 +723,7 @@ class ApplicationPage extends ConsumerWidget {
             ),
           ),
         ChecksSection(a),
+        ApplicationSections(id),
         if (stage == Stage.rejected && hasAi)
           SectionCard(
             title: 'Feedback',
@@ -949,7 +959,7 @@ class ApplicationPage extends ConsumerWidget {
     if (!await confirm(
       context,
       title: 'Delete this application?',
-      message: 'It, its timeline and its steps are removed from every device.',
+      message: 'It, its timeline, its steps and its sections are removed from every device.',
       action: 'Delete',
       destructive: true,
     )) {
@@ -963,6 +973,7 @@ class ApplicationPage extends ConsumerWidget {
       for (final step in await s.book.activity(applicationId: a.id)) {
         await s.book.remove(s.db.careerActivity, step.id);
       }
+      await s.book.deleteSectionsOf(a.id);
       await s.book.remove(s.db.jobApplications, a.id);
     });
     if (context.mounted) Navigator.of(context).maybePop();

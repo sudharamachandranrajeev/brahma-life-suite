@@ -1042,3 +1042,68 @@ class CareerEmployerNotes extends Table with SyncedRow {
   /// A hash of the kind, employer and text, so the same item is kept once.
   TextColumn get hash => text()();
 }
+
+/// A custom section (plan A5): a list of things to do or keep for an
+/// application, such as pre-employment checks or assessment centre tasks,
+/// or one standing alone. A row marked [template] is a saved template, not
+/// a section in use.
+@DataClassName('SectionRow')
+class CareerSections extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_sections';
+
+  TextColumn get title => text()();
+
+  /// The application (job_applications id) it belongs to; null: standalone.
+  TextColumn get applicationId => text().nullable()();
+
+  /// True for a saved template; [templateName] is what the list calls it.
+  BoolColumn get template => boolean().withDefault(const Constant(false))();
+  TextColumn get templateName => text().withDefault(const Constant(''))();
+
+  /// Where it came from: you | page (proposed from a page) | ai | template
+  TextColumn get origin => text().withDefault(const Constant('you'))();
+
+  /// The page it was proposed from, if any (web addresses only).
+  TextColumn get sourceUrl => text().nullable()();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// One item of a custom section: a note, a date, a choice, a file kept on
+/// the device, or a checklist. Each may have a due date and be done.
+@DataClassName('SectionItemRow')
+class CareerSectionItems extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_section_items';
+
+  TextColumn get sectionId => text()();
+  IntColumn get position => integer().withDefault(const Constant(0))();
+
+  /// text | date | choice | file | checklist (domain/sections.dart).
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+
+  /// What it is for, in plain words, when known (templates, proposals).
+  TextColumn get help => text().withDefault(const Constant(''))();
+
+  /// The value: the text, the date (yyyy-MM-dd), the chosen option, or for
+  /// a file its name and SHA-256 as JSON (the file stays on the device).
+  TextColumn get value => text().withDefault(const Constant(''))();
+
+  /// A choice's options, JSON list of text.
+  TextColumn get options => text().withDefault(const Constant('[]'))();
+
+  /// A checklist's sub-items, JSON list of {"title", "done"}.
+  TextColumn get checklist => text().withDefault(const Constant('[]'))();
+
+  /// yyyy-MM-dd, or null for no due date.
+  TextColumn get due => text().nullable()();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+
+  /// Drafted by Udyoga or the AI and not yet confirmed by the person.
+  BoolColumn get suggested => boolean().withDefault(const Constant(false))();
+  TextColumn get changed => text()();
+}

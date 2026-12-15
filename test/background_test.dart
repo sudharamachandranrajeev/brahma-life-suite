@@ -27,6 +27,7 @@ class _FakeRefresher extends Refresher {
   Future<RefreshReport> run({
     required String today,
     bool force = false,
+    bool watchNow = false,
     bool ai = false,
     String? onlyPlan,
     Progress? onProgress,

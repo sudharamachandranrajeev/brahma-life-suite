@@ -180,9 +180,12 @@ class Refresher {
   /// The job sites are asked once per search plan that is due (see
   /// search_plans.dart), immediate plans first; [onlyPlan] runs just that
   /// plan now ("Search now"), and nothing else on the feeds' side.
+  /// [watchNow] runs the employer and site watches and the recipes now,
+  /// without forcing the feeds (the case study's morning and evening check).
   Future<RefreshReport> run({
     required String today,
     bool force = false,
+    bool watchNow = false,
     bool ai = false,
     String? onlyPlan,
     Progress? onProgress,
@@ -226,7 +229,7 @@ class Refresher {
     final extrasChecked = DateTime.tryParse(await db.localSetting(LocalKeys.extrasChecked) ?? '') ?? checked;
     final extrasDue =
         onlyPlan == null &&
-        (force || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
+        (force || watchNow || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
     if (due.isNotEmpty || extrasDue) {
       onProgress?.call('Checking job sites…');
       final added = <String>[];

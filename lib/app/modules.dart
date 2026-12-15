@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../ui/activity_ui.dart';
 import '../ui/answers_page.dart';
 import '../ui/applications_page.dart';
+import '../ui/case_study_page.dart';
 import '../ui/career_page.dart';
 import '../ui/coach_page.dart';
 import '../ui/contacts_page.dart';
@@ -75,6 +76,16 @@ final journalPage = Destination(
   icon: Icons.menu_book_outlined,
   selectedIcon: Icons.menu_book,
   page: (_) => const JournalPage(),
+);
+
+/// The guided case study: one job search followed step by step, from the
+/// search plan to a placement, with its checks and a weekly summary.
+final caseStudyPage = Destination(
+  id: 'case-study',
+  label: 'Case study',
+  icon: Icons.flag_outlined,
+  selectedIcon: Icons.flag,
+  page: (_) => const CaseStudyPage(),
 );
 
 /// Every conversation with every person, on any channel, as chat threads.
@@ -169,7 +180,7 @@ final pageGroups = <PageGroup>[
     label: 'Jobs',
     icon: Icons.work_outline,
     selectedIcon: Icons.work,
-    pages: [jobsPage, applicationsPage, answersPage, journalPage, explorePage],
+    pages: [jobsPage, applicationsPage, answersPage, journalPage, caseStudyPage, explorePage],
   ),
   PageGroup(
     id: 'network',

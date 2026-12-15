@@ -76,6 +76,11 @@ Principles:
 
   Json _text(String t) => {'type': 'text', 'text': t};
 
+  /// [t] with any closing `</page>` or `</draft>` tag broken, so text from a page
+  /// cannot end its own block and pose as instructions.
+  static String _inert(String t) =>
+      t.replaceAllMapped(RegExp(r'<\s*/\s*(page|draft)', caseSensitive: false), (m) => '< /${m[1]}');
+
   String _job(Job j) => jsonEncode({
     'title': j.title,
     'company': j.company,
@@ -517,6 +522,47 @@ Find people and teams the candidate could contact about ${job != null ? 'this jo
         ),
       ],
       schema: object({'short': string(), 'medium': string(), 'full': string()}),
+      effort: 'low',
+      maxTokens: 8000,
+    );
+    return r.data;
+  }
+
+  /// A better version of a section Udyoga drafted from a page: clearer item
+  /// titles, the right kind for each, a plain line on what each is for, and
+  /// due dates only where [page] gives them. The person checks every item;
+  /// they stay Suggested until then. Sent: [page] (the page or text the
+  /// person pasted) and the draft, after the person agrees; nothing from
+  /// the profile or CV.
+  Future<Json> improveSection({required String title, required String items, String page = ''}) async {
+    final r = await ai.ask(
+      system:
+          'You turn task lists from employers into a clear checklist for a job seeker in the UK. Use only what '
+          'the page and the draft say; never invent tasks, dates or requirements. Plain British English. '
+          'Today is $today.',
+      content: [
+        if (page.isNotEmpty)
+          _text('<page>\n${_inert(page.length > 12000 ? page.substring(0, 12000) : page)}\n</page>'),
+        _text(
+          '<draft title="${_inert(title).replaceAll('"', "'")}">\n${_inert(items)}\n</draft>\n\nImprove this draft section. For each item give a short '
+          'title, its kind (text, date, choice, file or checklist), one plain sentence on what it is for, the '
+          'options of a choice, the steps of a checklist, and its due date as yyyy-MM-dd only when the page '
+          'gives one.',
+        ),
+      ],
+      schema: object({
+        'title': string(),
+        'items': array(
+          object({
+            'title': string(),
+            'kind': string('text | date | choice | file | checklist'),
+            'help': string(),
+            'options': strings(),
+            'steps': strings(),
+            'due': string("yyyy-MM-dd or ''"),
+          }),
+        ),
+      }),
       effort: 'low',
       maxTokens: 8000,
     );
