@@ -29,7 +29,8 @@ class AppIdentity {
   /// Base64 raw Ed25519 public keys the publisher signs each release's
   /// SHA256SUMS.txt with (see `update_signing.dart`). With any key here the
   /// in-app updater installs nothing whose checksums are not signed by one
-  /// of them; a list, so a new key can ship before the old one retires.
+  /// of them for this app ([id]) and the release's version; a list, so a new
+  /// key can ship before the old one retires. Each app has its own key.
   /// Empty: checksums are trusted unsigned, as before.
   final List<String> updateKeys;
 

@@ -43,6 +43,14 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+      - name: Release signer (core/tool/signer, its own package)
+        if: matrix.package == 'core'
+        working-directory: core/tool/signer
+        run: |
+          dart pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed .
+          dart analyze --fatal-infos
+          dart compile exe bin/signer.dart -o "$RUNNER_TEMP/signer"
       - name: Keychain values survive a GNOME Keyring restart
         if: matrix.package == 'core'
         run: |
