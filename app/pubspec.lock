@@ -1852,7 +1852,7 @@ packages:
       path: "../apps/udyoga"
       relative: true
     source: path
-    version: "0.11.0+21"
+    version: "0.12.3+33"
   ui_kit:
     dependency: "direct overridden"
     description:
@@ -2058,7 +2058,7 @@ packages:
       path: "../apps/vidya"
       relative: true
     source: path
-    version: "0.5.0+8"
+    version: "0.6.1+10"
   vm_service:
     dependency: transitive
     description:
@@ -2147,6 +2147,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.27.2"
+  webview_windows:
+    dependency: "direct overridden"
+    description:
+      path: "../apps/udyoga/third_party/webview_windows"
+      relative: true
+    source: path
+    version: "0.4.0"
   win32:
     dependency: transitive
     description:
