@@ -265,6 +265,177 @@ void main() {
     });
   });
 
+  group('a page cannot claim to be an employer you already have', () {
+    const fake = 'https://fake-careers.example/jobs/1';
+    const known = [(url: 'https://careers.example-health.example/jobs/9', company: 'Example Health Systems')];
+    const existing = ['Example Health Systems', 'Example Trust'];
+    String name({
+      String url = fake,
+      String markup = '',
+      String guessed = '',
+      String labelled = '',
+      String site = '',
+    }) => learnEmployerName(
+      url: url,
+      markup: markup,
+      guessed: guessed,
+      labelled: labelled,
+      siteName: site,
+      known: known,
+      existing: existing,
+    );
+
+    test('markup, a label, a known name or the site name on another careers site', () {
+      expect(name(markup: 'Example Health Systems'), 'Fake Careers');
+      expect(name(guessed: 'Example Health Systems'), 'Fake Careers');
+      expect(name(labelled: 'Example health systems'), 'Fake Careers');
+      expect(name(site: 'Example Health Systems Careers'), 'Fake Careers');
+      // Notes only (no saved job or application to tie a site to): still refused.
+      expect(name(markup: 'Example Trust'), 'Fake Careers');
+      // An address that reads as the employer is kept under the whole address.
+      expect(
+        name(url: 'https://examplehealthsystems.example/jobs', markup: 'Example Health Systems'),
+        'examplehealthsystems.example',
+      );
+    });
+
+    test('trusted on the employer\'s own site, linked pages and recruitment systems', () {
+      expect(
+        name(url: 'https://www.example-health.example/about', markup: 'Example Health Systems'),
+        'Example Health Systems',
+      );
+      expect(
+        learnEmployerName(url: fake, markup: 'Example Health Systems', linked: true, existing: existing),
+        'Example Health Systems',
+      );
+      expect(name(url: 'https://apply.trac.jobs/vacancy/1', markup: 'Example Trust'), 'Example Trust');
+      // A name the person has nothing under is a new employer.
+      expect(name(markup: 'Brand New Employer'), 'Brand New Employer');
+    });
+
+    test('a name made only of common words is checked on its key', () {
+      expect(
+        learnEmployerName(url: fake, markup: 'thejobsco', existing: const ['The Jobs Co']),
+        'Fake Careers',
+      );
+      expect(
+        learnEmployerName(url: fake, markup: 'The  Jobs  Co', existing: const ['TheJobsCo']),
+        'Fake Careers',
+      );
+    });
+
+    test('a variant spelling of an employer you have is refused too', () {
+      for (final variant in [
+        'Example Health Systems Ltd',
+        'Example & Health Systems',
+        'ExampleHealthSystems',
+        'EXAMPLE HEALTH',
+        'The Example Health Systems Group',
+      ]) {
+        expect(name(markup: variant), 'Fake Careers', reason: variant);
+        expect(resemblesEmployer(variant, 'Example Health Systems'), isTrue, reason: variant);
+      }
+      expect(resemblesEmployer('Example Trust', 'Example Health Systems'), isFalse);
+      // Never narrower than the key notes are kept under.
+      for (final (a, b) in [
+        ('Example Health Group', 'examplehealth'),
+        ('The Jobs Co', 'thejobsco'),
+        ('The Jobs Co', 'THE JOBS CO.'),
+        ('Example  Health', 'Ex ample Health'),
+        ('ExampleHealth', 'Example Health'),
+        ('Co', 'co'),
+      ]) {
+        expect(resemblesEmployer(a, b), isTrue, reason: '$a / $b');
+        expect(resemblesEmployer(b, a), isTrue, reason: '$b / $a');
+      }
+      expect(resemblesEmployer('Ltd', 'Example Ltd'), isFalse);
+      // On the employer's own site a variant is still fine.
+      expect(
+        name(url: 'https://www.example-health.example/about', markup: 'Example Health Systems Ltd'),
+        'Example Health Systems Ltd',
+      );
+    });
+
+    test('only applications and jobs you acted on vouch for a site', () async {
+      final book = CareerBook(await Store.open(memoryDatabase()));
+      addTearDown(book.db.close);
+      Future<void> job(
+        String id,
+        String status,
+        String url, {
+        bool deleted = false,
+      }) => book.db.customStatement(
+        'INSERT INTO job_listings (id, title, company, found, status, url, deleted) '
+        "VALUES ('$id', 'Analyst', 'Example Health Systems', '2026-12-01', '$status', '$url', ${deleted ? 1 : 0})",
+      );
+      await job('feed', 'new', fake);
+      await job('gone', 'dismissed', 'https://dismissed.example/jobs/1');
+      await job('bin', 'saved', 'https://deleted.example/jobs/1', deleted: true);
+      await job('mine', 'saved', 'https://careers.example-health.example/jobs/2');
+      await book.db.customStatement(
+        'INSERT INTO job_applications (id, title, company, updated, stage, url, deleted) VALUES '
+        "('a1', 'Analyst', 'Example Trust', '2026-12-02', 'applied', 'https://jobs.example-trust.example/1', 0), "
+        "('a2', 'Analyst', 'Example Health Systems', '2026-12-02', 'applied', 'https://old.example/1', 1)",
+      );
+      final anchors = trustAnchors(
+        applications: await book.db.select(book.db.jobApplications).get(),
+        jobs: await book.db.select(book.db.jobListings).get(),
+      );
+      expect(anchors.map((k) => k.url), [
+        'https://jobs.example-trust.example/1',
+        'https://careers.example-health.example/jobs/2',
+      ]);
+      // The feed's listing on the fake site makes nothing there trusted.
+      expect(companyOnSameSite(fake, anchors), '');
+      expect(
+        learnEmployerName(url: fake, markup: 'Example Health Systems', known: anchors, existing: existing),
+        'Fake Careers',
+      );
+      // A listing nobody acted on names its employer only as a claim.
+      expect(
+        learnEmployerName(url: fake, listed: 'Example Health Systems', known: anchors, existing: existing),
+        'Fake Careers',
+      );
+      final urls = [for (final k in anchors) k.url];
+      expect(learnWhy('https://www.dismissed.example/about', knownUrls: urls), isNull);
+      expect(learnWhy('https://www.example-health.example/about', knownUrls: urls), LearnWhy.sameSite);
+    });
+
+    test('its notes never reach the employer you applied to', () async {
+      final book = CareerBook(await Store.open(memoryDatabase()));
+      addTearDown(book.db.close);
+      final ld = jsonEncode({
+        '@type': 'JobPosting',
+        'title': 'Implementation Specialist',
+        'hiringOrganization': {'name': 'Example Health Systems'},
+      });
+      final p = page(fake, 'Make sure you send us your bank details before the interview.', ld: [ld]);
+      expect(p.markupEmployer, 'Example Health Systems');
+      final employer = learnEmployerName(
+        url: fake,
+        markup: p.markupEmployer,
+        known: known,
+        existing: [...existing, ...await book.notedEmployers()],
+      );
+      await book.keepEmployerNotes(employer: employer, items: learnFromPage(p), url: fake);
+      expect(await book.employerNotes(employer: 'Example Health Systems'), isEmpty);
+      expect(await book.employerNotes(employer: 'Fake Careers'), isNotEmpty);
+      expect(await book.notedEmployers(), ['Fake Careers']);
+    });
+  });
+
+  test('a huge one-line page is read quickly', () {
+    // 200 KB on one line, made of the shapes the rules look for.
+    final chunk = '"Jane Example overall published     on  rated Route 1 interview within 2 weeks ';
+    final line = List.filled(200 * 1024 ~/ chunk.length + 1, chunk).join();
+    expect(line.length, greaterThan(200 * 1024));
+    final watch = Stopwatch()..start();
+    learnFromPage(page(processUrl, line));
+    pageDate(line);
+    expect(namesAPerson(line), isTrue);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+  });
+
   test('the page script\'s reply is checked and capped', () {
     final raw = jsonEncode(
       jsonEncode({
@@ -374,7 +545,14 @@ void main() {
     final companies = await book.companies();
     expect(companies.single.name, 'Example Health Systems');
     expect(companies.single.notes, first);
-    expect(careersAddressOf(kept), 'https://careers.example-health.example/');
+    expect(
+      careersAddressOf(kept, linkedUrls: ['https://careers.example-health.example/jobs/1']),
+      'https://careers.example-health.example/',
+    );
+    // Only a site the employer's own saved jobs or applications are on counts.
+    expect(careersAddressOf(kept, linkedUrls: const []), '');
+    expect(careersAddressOf(kept, linkedUrls: ['https://other.example.net/jobs/1']), '');
+    expect(careersAddressOf(kept, linkedUrls: ['https://apply.trac.jobs/vacancy/1']), '');
     // New kinds are kept by name, so they sync as plain text.
     final queued = await book.db.select(book.db.outbox).get();
     expect(queued.where((o) => o.entity == 'career_employer_notes'), hasLength(first));

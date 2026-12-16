@@ -17,6 +17,7 @@ import 'insights.dart';
 import 'interview_book.dart';
 import 'job_identity.dart';
 import 'json.dart';
+import 'learn_use.dart' show EmployerTestTopic, LearnUseBook, testTopicTitle;
 import 'pipeline.dart';
 import 'profile.dart';
 import 'role_insight.dart';
@@ -33,6 +34,7 @@ Json vidyaPlan({
   required Map<String, ({int confirmed, int drafts})> storyCounts,
   required List<GrowthItem> learning,
   List<EvidenceFramework> roles = const [],
+  List<EmployerTestTopic> employerTests = const [],
 }) {
   final ready = readiness(storyCounts);
   final role = profile.targets.roles.firstOrNull ?? '';
@@ -88,6 +90,32 @@ Json vidyaPlan({
                 str(g['mitigation']),
               ].where((t) => t.isNotEmpty).join(' '),
             },
+      ],
+    });
+  }
+
+  // The tests named on the pages of employers in the person's applications
+  // (plan L3). Udyoga keeps no list of practice sites, so no links are
+  // given beyond the employer's own page that names the test.
+  if (employerTests.isNotEmpty) {
+    courses.add({
+      'title': 'Tests employers use',
+      'kind': 'practice',
+      'startWeek': 0,
+      'dueWeek': 2,
+      'summary':
+          'Tests named on the pages of employers you applied to. Find practice tests yourself: the test '
+          'publisher the employer names, or your careers service, often has free ones.',
+      'topics': [
+        for (final t in employerTests.take(12))
+          {
+            'title': _clip(testTopicTitle(t), 200),
+            'minutes': 45,
+            'details': [
+              '${t.employers.first} says it uses this test${t.url.startsWith('http') ? ' (${_clip(t.url, 500)})' : ''}.',
+              'Find free practice tests for it and time yourself.',
+            ].join(' '),
+          },
       ],
     });
   }
@@ -676,6 +704,7 @@ extension VidyaLink on CareerBook {
     learning: await (db.select(
       db.careerGrowth,
     )..where((g) => g.deleted.not() & g.kind.equals(todoKind).not())).get(),
+    employerTests: await employerTestTopics(),
   );
 
   /// Marks finished learning done on the Growth page (adding what is not

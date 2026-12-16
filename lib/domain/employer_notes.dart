@@ -141,7 +141,7 @@ final _redFlag = RegExp(
 
 final _dateWords = RegExp(
   r'(?:published|updated|posted|last updated|date of (?:inspection|report|decision)|report date|reviewed|decision date)'
-  r'\s*(?:on)?\s*[:\-]?\s*'
+  r'\s{0,3}(?:on)?\s{0,3}[:\-]?\s{0,3}'
   r'(\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}'
   r'|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})',
   caseSensitive: false,
@@ -210,7 +210,7 @@ List<NoteDraft> briefItemsFromPage({required String url, required String text}) 
       out.add(NoteDraft(NoteKind.word, top.map((e) => '${e.key} (${e.value})').join(', ')));
     }
     for (final s in sentences.where(
-      (s) => RegExp(r'\boverall\b.*\brat(ed|ing)\b', caseSensitive: false).hasMatch(s),
+      (s) => RegExp(r'\boverall\b.{0,200}\brat(ed|ing)\b', caseSensitive: false).hasMatch(s),
     )) {
       out.add(NoteDraft(NoteKind.fact, _cut(s)));
       break;

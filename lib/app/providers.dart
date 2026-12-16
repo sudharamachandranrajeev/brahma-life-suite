@@ -56,6 +56,7 @@ import '../domain/employer_finder.dart';
 import '../domain/postcodes.dart';
 import '../domain/social_advert.dart';
 import '../domain/employer_check.dart';
+import '../domain/learn_use.dart' show LearnUseBook;
 import '../domain/licence_watch.dart';
 import '../domain/occupations.dart' show loadSocIndex, socMatches;
 import '../domain/polite.dart';
@@ -1060,8 +1061,21 @@ final refreshTickerProvider = Provider<void>((ref) {
     }
   }
 
+  // A to-do when an employer's stated wait for news has passed (plan L3).
+  Future<void> waitReminders() async {
+    try {
+      if (await ref.read(sessionProvider).book.addWaitReminders(today: today()) > 0) {
+        ref.read(revisionProvider.notifier).bump();
+        ref.read(syncProvider.notifier).soon();
+      }
+    } on Object {
+      // The next hourly tick tries again.
+    }
+  }
+
   void tick({bool start = false}) {
     ref.read(refreshProvider.notifier).run().catchError((_) => null).ignore();
+    waitReminders().ignore();
     // The case study notes each hourly mail check while it runs.
     ref
         .read(mailSyncProvider.notifier)

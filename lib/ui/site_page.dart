@@ -17,6 +17,7 @@ import '../domain/form_fill.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
 import '../domain/learn_browsing.dart';
+import '../domain/learn_use.dart' show LearnUseBook;
 import '../domain/linkedin.dart' show LinkedInTool;
 import '../domain/pipeline.dart';
 import '../domain/question_inventory.dart' show QuestionGroup;
@@ -30,6 +31,7 @@ import 'form_fill_ui.dart';
 import 'kit/kit.dart';
 import 'jobs_page.dart';
 import 'learn_ui.dart';
+import 'learn_use_ui.dart' show EmployerTipsCard;
 import 'linkedin_page.dart' show openLinkedInTool;
 import 'page_reader_sheet.dart';
 import 'research_ui.dart';
@@ -420,10 +422,13 @@ class _SitePageState extends ConsumerState<SitePage> {
     final apps = ref.read(applicationsProvider).value ?? const <JobApplication>[];
     final jobs = ref.read(jobsProvider).value ?? const <Job>[];
     final jobId = _jobAt(url);
+    // Only applications and jobs the person acted on vouch for a site; a
+    // listing a feed brought in never does (see trustAnchors).
+    final known = trustAnchors(applications: apps, jobs: jobs);
     final why = learnWhy(
       url,
       linked: t.applicationId != null || jobId != null,
-      knownUrls: [for (final a in apps) a.url, for (final j in jobs) j.url],
+      knownUrls: [for (final k in known) k.url],
     );
     if (why == null) return;
     if (t.learnRetry != url) t.learnTries = 0;
@@ -457,23 +462,27 @@ class _SitePageState extends ConsumerState<SitePage> {
     t.learnHash = hash;
     final app = apps.where((a) => a.id == t.applicationId).firstOrNull;
     final job = jobs.where((j) => j.id == jobId).firstOrNull;
+    final acted = job != null && actedOn(job);
     final company = [
       app?.company ?? '',
-      job?.company ?? '',
-      companyOnSameSite(url, [
-        for (final a in apps) (url: a.url, company: a.company),
-        for (final j in jobs) (url: j.url, company: j.company),
-      ]),
+      if (acted) job.company,
+      companyOnSameSite(url, known),
     ].firstWhere((c) => c.trim().isNotEmpty, orElse: () => '');
     final lines = page.text.split('\n').where((l) => l.trim().isNotEmpty).take(40).toList();
     final employer = learnEmployerName(
       url: url,
       company: company,
+      // A feed's listing names its employer, but only as a claim.
+      listed: acted ? '' : job?.company ?? '',
       markup: page.markupEmployer,
       guessed: guessEmployer(ScreenText(url: url, title: page.title, lines: lines), _knownEmployers()),
       labelled: employerLabelIn(page.text),
       siteName: page.siteName,
+      linked: app != null || acted,
+      known: known,
+      existing: [..._knownEmployers(), ...await session.book.notedEmployers()],
     );
+    if (!await still()) return;
     if (employer.isEmpty) return show(LearnProgress(stage: LearnStage.unclear, url: url));
     final found = <NoteDraft>[];
     var p = LearnProgress(stage: LearnStage.reading, url: url, employer: employer);
@@ -503,6 +512,17 @@ class _SitePageState extends ConsumerState<SitePage> {
               applicationId: t.applicationId,
             ),
           );
+    // A watched employer with no careers page yet gets the one its notes
+    // came from, when its own applications or saved jobs are on that site.
+    if (added > 0 && mounted) {
+      final own = [
+        for (final k in known)
+          if (resemblesEmployer(k.company, employer)) k.url,
+      ];
+      if (own.isNotEmpty && (await session.book.giveWatchCareersPage(employer, linkedUrls: own)).isNotEmpty) {
+        if (mounted) ref.changed();
+      }
+    }
     final coverage = await session.book.employerCoverage(employer);
     if (!mounted || t.url != url) return;
     show(
@@ -1373,6 +1393,8 @@ class _SidePanel extends ConsumerWidget {
                     const SkeletonCards(count: 1)
                   else ...[
                     _JobCard(a, onSent: onSent),
+                    // The employer's tips and tests, while filling in its form.
+                    EmployerTipsCard(a.company),
                     ApplicationSections(a.id),
                   ],
                   const _CopyAnswers(),

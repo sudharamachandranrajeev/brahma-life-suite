@@ -143,6 +143,20 @@ const udyogaHints = <String, String>{
   'company.coverage':
       'The seven things worth knowing before you apply. Open the employer\'s pages in Udyoga\'s browser to fill '
       'the gaps; Udyoga only reads what you open.',
+  'company.practice':
+      'Questions made from what the employer\'s own pages say: its interview format, values, the role and its '
+      'tests. Each says which page it came from. Press Practise these aloud to answer them out loud; no AI is '
+      'needed.',
+  'company.watchJobs':
+      'New jobs from this employer that the daily check of its careers page or your job feeds found. Open one to '
+      'save it or apply.',
+  'application.tips':
+      'What the employer\'s own pages tell applicants: what to include, what to bring and the tests it uses. Each '
+      'line links to the page that says it.',
+  'companies.patterns':
+      'What is most common across the employers Udyoga has learned about: hiring stages, tests, interview formats '
+      'and values. Tap a line to see the employers and their pages. Your results are shown only for kinds of '
+      'process with at least 3 applications.',
   'network.bluesky':
       'Search Bluesky by topic with your own account. Save someone to keep them, with where you found '
       'them; nothing else is stored.',
