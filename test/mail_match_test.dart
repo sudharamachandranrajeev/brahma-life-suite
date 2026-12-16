@@ -44,7 +44,6 @@ MailItem item({
   String subject = 'Thank you for your application',
   String body = '',
   String id = '<m1@jobs.example.org>',
-  String authResults = '',
 }) => MailItem(
   messageId: id,
   from: from,
@@ -53,7 +52,6 @@ MailItem item({
   subject: subject,
   body: body,
   date: DateTime.utc(2026, 12, 10, 9),
-  authResults: authResults,
 );
 
 Future<void> keep(CareerBook book, JobApplication a) =>
@@ -153,13 +151,12 @@ void main() {
       expect(bySite.sure, isTrue);
     });
 
-    test("the employer's own site counts; a checked sender adds a reason", () {
+    test("the employer's own site counts", () {
       final m = matchConfirmation(
         item(
           from: 'noreply@careers.example-health.org',
           fromName: '',
           subject: 'Application received: Ward Clerk',
-          authResults: 'mx.example; dkim=pass header.d=example-health.org; spf=pass smtp.mailfrom=careers.example-health.org',
         ),
         [app('a1', company: 'Another Employer', url: 'https://www.jobs.nhs.uk/apply/1')],
         employerSites: {
@@ -168,7 +165,6 @@ void main() {
       );
       expect(m!.sure, isTrue);
       expect(m.because, contains("it came from example-health.org, the employer's own site"));
-      expect(m.because, contains('the mail server checked that it really came from example-health.org'));
     });
 
     test('a forged sender name and body never move it: a suggestion at most', () {

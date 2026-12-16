@@ -190,21 +190,6 @@ bool _namesTitleAlone(String plain, String title) {
   return false;
 }
 
-/// Whether the receiving mail server says the sender's address passed its
-/// DKIM or SPF check for the sender's own site. An extra sign only: many
-/// servers do not add the header.
-bool senderVerified(MailItem m) {
-  final r = m.authResults.toLowerCase();
-  final sender = siteOf(m.from);
-  if (r.isEmpty || sender.isEmpty) return false;
-  final domains = [
-    for (final x in RegExp(r'dkim=pass[^;]*?header\.[di]=@?([a-z0-9.-]+)').allMatches(r)) x.group(1)!,
-    for (final x in RegExp(r'spf=pass[^;]*?smtp\.mailfrom=(?:[^@\s;]*@)?([a-z0-9.-]+)').allMatches(r))
-      x.group(1)!,
-  ];
-  return domains.any((d) => siteOf(d) == sender);
-}
-
 /// A confirmation e-mail matched to an application, and why. [sure] when
 /// the signs are strong enough to move the application; otherwise it is a
 /// suggestion for the person to confirm.
@@ -237,7 +222,6 @@ MailMatch? matchConfirmation(
   final raw = '${m.subject}\n$body';
   final sender = siteOf(m.from);
   final shared = isSharedPortal(m.from);
-  final verified = senderVerified(m);
   final apps = applications.toList();
   final named = [
     for (final k in {...knownEmployers, for (final a in apps) a.company})
@@ -299,10 +283,6 @@ MailMatch? matchConfirmation(
     final byPortal = shared && applied.isNotEmpty && siteOf(applied) == sender;
     if (byPortal) {
       because.add('it came from $sender, the job site you applied on (many employers use it)');
-      score += 1;
-    }
-    if (verified && (bySite || byPortal)) {
-      because.add("the mail server checked that it really came from $sender");
       score += 1;
     }
     final sure = strongRef || ((quoted || title != null) && bySite);

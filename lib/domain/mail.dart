@@ -233,7 +233,6 @@ class MailItem {
     this.subject = '',
     this.date,
     this.body = '',
-    this.authResults = '',
   });
 
   /// Message-ID, In-Reply-To and References, each as `<id@host>`.
@@ -251,10 +250,6 @@ class MailItem {
 
   /// Plain text, without the quoted reply below it.
   final String body;
-
-  /// The topmost Authentication-Results header (added by the receiving
-  /// mail server: whether the sender's DKIM and SPF checks passed), or ''.
-  final String authResults;
 
   /// Every message this one answers, nearest first.
   List<String> get ancestors => [if (inReplyTo.isNotEmpty) inReplyTo, ...references.reversed];
@@ -285,10 +280,6 @@ MailItem parseMail(String raw) {
     subject: (m.decodeSubject() ?? '').trim(),
     date: m.decodeDate(),
     body: trimQuoted(text),
-    authResults: () {
-      final v = (m.getHeaderValue('authentication-results') ?? '').trim();
-      return v.length > 2000 ? v.substring(0, 2000) : v;
-    }(),
   );
 }
 
