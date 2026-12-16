@@ -122,8 +122,9 @@ void main() {
     expect(linux?.name, 'Paattu-1.1.0-linux-x86_64.AppImage');
     expect(linux?.kind, CompanionAssetKind.appImage);
 
-    // Android in-app APK install is deferred until native FileProvider support lands.
-    expect(pickCompanionAsset(assets, 'android'), isNull);
+    final android = pickCompanionAsset(assets, 'android');
+    expect(android?.name, 'Paattu-1.1.0-android.apk');
+    expect(android?.kind, CompanionAssetKind.androidApk);
 
     // macOS archives must not be picked on Windows or Linux.
     final macOnly = [
@@ -406,12 +407,17 @@ void main() {
       );
       expect(brahmaDb.existsSync(), isTrue);
 
-      // Pending purge queue runs cleanly before SuiteSession.open on next restart.
+      // Pending purge queue runs cleanly before SuiteSession.open on next restart,
+      // and cancelPendingModulePurge removes a re-enabled module before restart.
       final vidyaDb = File('${tempDir.path}${Platform.pathSeparator}vidya.sqlite')..writeAsBytesSync([4]);
+      final vaniDb = File('${tempDir.path}${Platform.pathSeparator}vani.sqlite')..writeAsBytesSync([5]);
       await scheduleSuiteModuleDataPurge(moduleId: 'vidya', dataDir: tempDir);
+      await scheduleSuiteModuleDataPurge(moduleId: 'vani', dataDir: tempDir);
+      await cancelPendingModulePurge(moduleId: 'vani', dataDir: tempDir);
       final purged = await applyPendingModulePurges(tempDir);
       expect(purged, 1);
       expect(vidyaDb.existsSync(), isFalse);
+      expect(vaniDb.existsSync(), isTrue);
       expect(brahmaDb.existsSync(), isTrue);
     });
   });

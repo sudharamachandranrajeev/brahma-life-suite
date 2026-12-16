@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Strictly scoped to verified APK downloads inside Brahma's managed apps or updates folders. -->
+    <files-path name="managed_installers" path="managed_apps/.installers/"/>
+    <cache-path name="updates" path="updates/"/>
+</paths>

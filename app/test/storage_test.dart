@@ -166,4 +166,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0 B data · 2.0 KB backups · 512 B cache'), findsOneWidget);
   });
+
+  test(
+    'inspectStorage measures managed companion apps and clearManagedAppTempFiles cleans only temp dirs',
+    () async {
+      final root = await Directory.systemTemp.createTemp('brahma_storage_managed_');
+      addTearDown(() async {
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+      final dataDir = Directory('${root.path}${Platform.pathSeparator}data')..createSync();
+      final cacheDir = Directory('${root.path}${Platform.pathSeparator}cache')..createSync();
+      final managedDir = Directory('${dataDir.path}${Platform.pathSeparator}managed_apps')..createSync();
+
+      // Installed companion app folder + registry.json (must NOT be touched by temp cleaner).
+      final appDir = Directory('${managedDir.path}${Platform.pathSeparator}vastra')..createSync();
+      final appBin = File('${appDir.path}${Platform.pathSeparator}vastra.exe')
+        ..writeAsBytesSync(List.filled(4096, 1));
+      final registry = File('${managedDir.path}${Platform.pathSeparator}registry.json')
+        ..writeAsStringSync('{}');
+
+      // Temporary installer/download/staging folders (safe to clean).
+      final dlDir = Directory('${managedDir.path}${Platform.pathSeparator}.downloads')..createSync();
+      final dlFile = File('${dlDir.path}${Platform.pathSeparator}vastra.zip.part')
+        ..writeAsBytesSync(List.filled(1024, 2));
+      final instDir = Directory('${managedDir.path}${Platform.pathSeparator}.installers')..createSync();
+      final instFile = File('${instDir.path}${Platform.pathSeparator}setup.apk')
+        ..writeAsBytesSync(List.filled(2048, 3));
+
+      final before = await inspectStorage(dataDir: dataDir, cacheDir: cacheDir, appNames: const {});
+      expect(before.managedAppsCount, 1);
+      expect(before.managedAppsBytes, 4096);
+      expect(before.managedTempFileCount, 2);
+      expect(before.managedTempBytes, 3072);
+
+      final cleaned = await clearManagedAppTempFiles(dataDir);
+      expect(cleaned.filesDeleted, 2);
+      expect(cleaned.bytesFreed, 3072);
+      expect(dlFile.existsSync(), isFalse);
+      expect(instFile.existsSync(), isFalse);
+      expect(appBin.existsSync(), isTrue);
+      expect(registry.existsSync(), isTrue);
+
+      final after = await inspectStorage(dataDir: dataDir, cacheDir: cacheDir, appNames: const {});
+      expect(after.managedAppsCount, 1);
+      expect(after.managedAppsBytes, 4096);
+      expect(after.managedTempFileCount, 0);
+      expect(after.managedTempBytes, 0);
+    },
+  );
 }

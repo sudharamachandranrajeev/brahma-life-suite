@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,6 +14,7 @@ import 'app_prefs.dart';
 import 'apps.dart';
 import 'backup.dart' show pathBasename;
 import 'linked_releases.dart';
+import 'session.dart' show brahmaIdentity;
 import 'storage.dart';
 
 /// Directory under `<dataDir>` where Brahma installs and manages companion apps.
@@ -677,6 +679,9 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
         '/CURRENTUSER',
         '/NORESTART',
       ], mode: ProcessStartMode.detached);
+    } else if (asset.kind == CompanionAssetKind.androidApk && platform == 'android') {
+      await MethodChannel(brahmaIdentity.updateChannel)
+          .invokeMethod<bool>('installApk', {'path': installerFile.path});
     } else {
       throw ManagedAppException('Cannot launch ${asset.name} on $platform.');
     }
@@ -826,6 +831,35 @@ Future<void> scheduleSuiteModuleDataPurge({
     final part = File('${file.path}.$unique.part');
     await part.writeAsString(jsonEncode(existing.toList()..sort()), flush: true);
     await part.rename(file.path);
+  });
+}
+
+/// Removes [moduleId] from `pending_module_purge.json` if the user re-enables
+/// the module before restarting Brahma.
+Future<void> cancelPendingModulePurge({required String moduleId, required Directory dataDir}) async {
+  if (!isValidManagedAppId(moduleId) || await FileSystemEntity.isLink(dataDir.path)) return;
+  await _withRegistryLock(() async {
+    final file = File('${dataDir.path}${Platform.pathSeparator}$_pendingPurgeFileName');
+    if (!await file.exists() || await FileSystemEntity.isLink(file.path)) return;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return;
+      final remaining = [
+        for (final item in decoded)
+          if (item is String && item != moduleId) item,
+      ];
+      if (remaining.length == decoded.length) return;
+      if (remaining.isEmpty) {
+        await file.delete();
+      } else {
+        final unique = '${DateTime.now().microsecondsSinceEpoch}.${_tempCounter++}';
+        final part = File('${file.path}.$unique.part');
+        await part.writeAsString(jsonEncode(remaining), flush: true);
+        await part.rename(file.path);
+      }
+    } on Object {
+      // Ignore malformed queue file.
+    }
   });
 }
 

@@ -22,6 +22,10 @@ class StorageSummary {
     required this.cacheFileCount,
     this.backupBytes = 0,
     this.backupFileCount = 0,
+    this.managedAppsBytes = 0,
+    this.managedAppsCount = 0,
+    this.managedTempBytes = 0,
+    this.managedTempFileCount = 0,
   });
 
   final List<AppStorageEntry> databases;
@@ -29,9 +33,13 @@ class StorageSummary {
   final int cacheFileCount;
   final int backupBytes;
   final int backupFileCount;
+  final int managedAppsBytes;
+  final int managedAppsCount;
+  final int managedTempBytes;
+  final int managedTempFileCount;
 
   int get totalDatabaseBytes => databases.fold(0, (sum, e) => sum + e.bytes);
-  int get totalBytes => totalDatabaseBytes + backupBytes + cacheBytes;
+  int get totalBytes => totalDatabaseBytes + backupBytes + managedAppsBytes + managedTempBytes + cacheBytes;
 }
 
 /// Formats [bytes] in plain, human-readable units.
@@ -153,13 +161,107 @@ Future<StorageSummary> inspectStorage({
     }
   }
 
+  var managedAppsBytes = 0;
+  var managedAppsCount = 0;
+  var managedTempBytes = 0;
+  var managedTempFileCount = 0;
+  final managedRoot = Directory('${dataDir.path}${Platform.pathSeparator}managed_apps');
+  if (await managedRoot.exists() && !await FileSystemEntity.isLink(managedRoot.path)) {
+    try {
+      await for (final entry in managedRoot.list(followLinks: false)) {
+        if (entry is! Directory || await FileSystemEntity.isLink(entry.path)) continue;
+        final name = pathBasename(entry.path);
+        final isTempDir =
+            name == '.downloads' ||
+            name == '.installers' ||
+            name.startsWith('.staging-') ||
+            name.startsWith('.backup-');
+        var dirBytes = 0;
+        var dirFiles = 0;
+        try {
+          await for (final child in entry.list(recursive: true, followLinks: false)) {
+            if (child is! File || await FileSystemEntity.isLink(child.path)) continue;
+            try {
+              dirBytes += await child.length();
+              dirFiles++;
+            } on FileSystemException {
+              // Skip unreadable/locked files.
+            }
+          }
+        } on FileSystemException {
+          // Skip unreadable subdirectories.
+        }
+        if (isTempDir) {
+          managedTempBytes += dirBytes;
+          managedTempFileCount += dirFiles;
+        } else if (!name.startsWith('.')) {
+          managedAppsCount++;
+          managedAppsBytes += dirBytes;
+        }
+      }
+    } on FileSystemException {
+      // Ignore unreadable managed_apps root.
+    }
+  }
+
   return StorageSummary(
     databases: databases,
     cacheBytes: cacheBytes,
     cacheFileCount: cacheFileCount,
     backupBytes: backupBytes,
     backupFileCount: backupFileCount,
+    managedAppsBytes: managedAppsBytes,
+    managedAppsCount: managedAppsCount,
+    managedTempBytes: managedTempBytes,
+    managedTempFileCount: managedTempFileCount,
   );
+}
+
+/// Safely removes temporary installer/download/staging folders inside `<dataDir>/managed_apps/`
+/// (`.downloads`, `.installers`, `.staging-*`, `.backup-*`) without touching installed companion apps
+/// or `registry.json`. Never follows symlinks.
+Future<({int filesDeleted, int bytesFreed})> clearManagedAppTempFiles(Directory dataDir) async {
+  if (!await dataDir.exists() || await FileSystemEntity.isLink(dataDir.path)) {
+    return (filesDeleted: 0, bytesFreed: 0);
+  }
+  final managedRoot = Directory('${dataDir.path}${Platform.pathSeparator}managed_apps');
+  if (!await managedRoot.exists() || await FileSystemEntity.isLink(managedRoot.path)) {
+    return (filesDeleted: 0, bytesFreed: 0);
+  }
+  final canonicalRoot = (await managedRoot.resolveSymbolicLinks()).toLowerCase();
+  var filesDeleted = 0;
+  var bytesFreed = 0;
+  try {
+    await for (final entry in managedRoot.list(followLinks: false)) {
+      if (entry is! Directory || await FileSystemEntity.isLink(entry.path)) continue;
+      final name = pathBasename(entry.path);
+      final isTempDir =
+          name == '.downloads' ||
+          name == '.installers' ||
+          name.startsWith('.staging-') ||
+          name.startsWith('.backup-');
+      if (!isTempDir) continue;
+      final canonicalParent = (await entry.parent.resolveSymbolicLinks()).toLowerCase();
+      if (canonicalParent != canonicalRoot) continue;
+      try {
+        await for (final child in entry.list(recursive: true, followLinks: false)) {
+          if (child is! File || await FileSystemEntity.isLink(child.path)) continue;
+          try {
+            bytesFreed += await child.length();
+            filesDeleted++;
+          } on FileSystemException {
+            // Skip locked files.
+          }
+        }
+        await entry.delete(recursive: true);
+      } on FileSystemException {
+        // Skip locked temp folders.
+      }
+    }
+  } on FileSystemException {
+    // Ignore unreadable managed_apps root.
+  }
+  return (filesDeleted: filesDeleted, bytesFreed: bytesFreed);
 }
 
 /// Deletes disposable temporary files inside [cacheDir], never following

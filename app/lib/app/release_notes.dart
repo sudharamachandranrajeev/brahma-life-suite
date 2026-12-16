@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.18.0';
+const latestReleaseVersion = '1.19.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.19.0',
+    date: '2026-12-16',
+    highlights: [
+      'Android in-suite APK installer & Storage Cleaner companion-app breakdown: Android devices can now install SHA-256-verified companion APKs directly from Brahma via a scoped FileProvider, and Settings → Storage cleaner now tracks installed companion app space and cleans temporary installer downloads.',
+    ],
+  ),
   ReleaseNote(
     version: '1.18.0',
     date: '2026-12-16',

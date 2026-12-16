@@ -200,7 +200,19 @@ class ManageAppsPage extends ConsumerWidget {
                       icon: Icon(Icons.delete_outline, color: scheme.onSurfaceVariant, size: 20),
                       onPressed: () => _confirmUninstallSuite(context, ref, app),
                     ),
-                    Switch(value: enabled, onChanged: (v) => notifier.setEnabled(id, v)),
+                    Switch(
+                      value: enabled,
+                      onChanged: (v) async {
+                        await notifier.setEnabled(id, v);
+                        if (v) {
+                          try {
+                            await cancelPendingModulePurge(moduleId: id, dataDir: await appDataDirectory());
+                          } on Object {
+                            // Best-effort cancellation of any pending DB purge.
+                          }
+                        }
+                      },
+                    ),
                     ReorderableDragStartListener(
                       index: index,
                       child: Padding(

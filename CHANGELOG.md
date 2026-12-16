@@ -3,6 +3,12 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.19.0 (2026-12-16)
+
+- **Android native in-suite APK installer**: added `dev.brahma.app/update` (`installApk`) in `MainActivity.kt` with a strictly scoped `FileProvider` (`update_paths.xml`) and `REQUEST_INSTALL_PACKAGES` permission, enabling SHA-256-verified in-app companion APK installs and updates on Android.
+- **Storage Cleaner companion-app breakdown**: **Settings → Storage cleaner** now measures installed companion apps inside `<dataDir>/managed_apps/` with a direct **Manage apps** shortcut, and safely cleans temporary `.downloads`/`.installers`/`.staging-*`/`.backup-*` files without touching installed apps or databases.
+- **Pending module purge cancellation**: toggling a built-in module back ON before restarting cancels any queued database deletion.
+
 ## 1.18.0 (2026-12-16)
 
 - **In-suite App Store & Manager**: built-in and companion Brahma apps now display their versions on Home and in **Settings → Manage apps**. Companion apps ("More Brahma apps") no longer open external browser links — Brahma downloads, verifies (`SHA256SUMS`), installs into Brahma's managed apps folder, updates with live progress, launches, and uninstalls them directly inside the suite (always asking before deleting saved data). Built-in modules also support one-tap removal/uninstall with optional local database cleanup in **Manage apps**.
