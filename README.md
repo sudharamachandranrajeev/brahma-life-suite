@@ -9,18 +9,20 @@
 <h4 align="center">Your money, home, car, career, learning, shopping and social media in one private app, on your phone and computer.</h4>
 
 <p align="center">
-  <a href="https://github.com/sudharamachandranrajeev/brahma-life-suite/releases"><img src="https://img.shields.io/github/v/release/sudharamachandranrajeev/brahma-life-suite?include_prereleases&color=8a5cf6&label=download" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/works%20on-Linux%20%7C%20Windows%20%7C%20Android-555" alt="Works on Linux, Windows and Android">
+  <a href="https://github.com/sudharamachandranrajeev/brahma-life-suite/releases"><img src="https://img.shields.io/github/v/release/sudharamachandranrajeev/brahma-life-suite?color=8a5cf6&label=download" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/works%20on-Windows%20%7C%20Linux%20%7C%20Android-555" alt="Works on Windows, Linux and Android">
   <img src="https://img.shields.io/badge/your%20data-encrypted-2e7d32" alt="Your data is encrypted">
   <img src="https://img.shields.io/badge/apps%20inside-7-8a5cf6" alt="Seven apps inside">
+  <img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0">
 </p>
 
 <p align="center">
   <a href="#-what-it-does">What it does</a> •
   <a href="#-the-brahma-family">The family</a> •
   <a href="#-get-started">Get started</a> •
+  <a href="#%EF%B8%8F-updating">Updating</a> •
   <a href="#-how-it-works">How it works</a> •
-  <a href="#-faq-and-troubleshooting">FAQ</a> •
+  <a href="#-faq">FAQ</a> •
   <a href="#%EF%B8%8F-for-developers">For developers</a>
 </p>
 
@@ -28,35 +30,53 @@
   <img src="docs/screenshots/hero.png" alt="The Brahma home screen on a desktop window and a phone" width="100%">
 </p>
 
-Brahma is a family of personal apps, and **Brahma** is the one app that holds them all. Each app
-keeps its own look and its own locked database, and one sign-in covers every app. Everything stays
-on your devices unless you choose to sync through a server you own. Status: **early test
-releases** (0.x). They work, but expect rough edges.
+Brahma is for anyone who wants their everyday personal tools in one calm, private place without
+handing their life to cloud subscriptions. For example: check your bills in **Artha**, review a
+job application in **Udyoga**, and run a security check-up in **Sentinel** — all inside one window.
+Each app keeps its own look and its own encrypted database on your device, and nothing leaves your
+device unless you turn on sync through a server you own.
+
+> [!WARNING]
+> Your sync password and recovery key are the only ways to unlock synced data, and your backup
+> passphrase is the only way to unlock a `.brahma-backup` file. Nobody — not even the server owner
+> — can reset them for you. Keep a written copy somewhere safe.
 
 ## ✨ What it does
 
-- 🏠 **A life dashboard** – the home screen shows a card per app with its key numbers and the next
-  thing to do. Tap **Manage apps** to hide apps you don't need, pin favourites, or reorder cards, or
-  press `Ctrl+K` (search icon) to jump straight to any app or setting. Tap a card to open the app;
-  **All apps** brings you back.
+- 🏠 **Live life dashboard** – the Home screen shows a live glance strip (Sentinel status, active
+  and pinned apps, local backup freshness, and Quick Search) plus a card for each app with quick
+  actions (`⋮` menu to Open, Pin, or Hide).
+- ⌨️ **Fast keyboard navigation** – press `Ctrl+K` (`⌘+K` on macOS) for **Quick Search** with
+  recent-query chips, `Ctrl+1` through `Ctrl+9` to launch pinned apps instantly, and `Ctrl+/` or
+  `?` on Home to open the **Keyboard shortcuts** cheat sheet.
 - 🧩 **Seven apps in one** – money, career, property, cars, learning, shopping and social media,
-  each in its own look. More Brahma apps appear as cards that open their download page.
-- 🔒 **Locked on your device** – each app's data sits in an encrypted database. The key lives in
-  your system's password store (keychain).
-- 🔄 **Sync, only if you want it** – on first start, choose "this device only" or sync through
-  your own server at home or on a free cloud plan. The server cannot read your data.
-- 🔑 **One account for everything** – one password and one recovery key unlock every Brahma app on
-  every device. Add a device by scanning a code.
-- 🛡️ **Sentinel** – a security posture check-up on the home screen and per-app badges: updates,
-  sync and device settings, app checks, and live warnings about active global threats (OS, browsers,
-  common apps, routers and VPNs).
-- 🔐 **App lock** (optional) – a PIN, your fingerprint or face, or Windows Hello before the app
-  opens.
-- 💬 **Help when you are stuck** – searchable **Help & FAQ** right inside Brahma (Home, Settings, or `Ctrl+K`), **Ask AI** for any screen, and **Report a problem** to open a pre-filled GitHub issue.
-- 🧹 **Storage cleaner** – see each app's encrypted database size and safely clear temporary cache files without touching your data.
-- 🎨 **Appearance switcher** – pick System, Light, or Dark mode under **Settings → Appearance**.
-- 🔔 **Update notice** – once a day, Brahma says when a newer version is out, with what's new and a
-  **Download** button. ...and more.
+  each in its own look. Ten more Brahma family apps appear as linked cards with live release
+  version badges.
+- 🔒 **Encrypted on your device** – each app's data lives in its own encrypted SQLite database
+  (`SQLite3MultipleCiphers`), with keys stored in your operating system's secure keychain.
+- 🛡️ **Sentinel security watch** – built-in security check-up with a Posture Card, per-app Home
+  badges, active global threats (CISA KEV), bundled library advisories (OSV.dev), Ed25519-signed
+  rules verification, a 90-day privacy-safe Posture History timeline, a **Snoozed & muted checks**
+  manager, Daily/Weekly digest reminders, and redacted **Markdown / JSON** report exports.
+- 💾 **Encrypted local & cross-device backups** – create, verify, import, save copies of, and
+  restore passphrase-encrypted `.brahma-backup` archives (Argon2id + XChaCha20-Poly1305) under
+  **Settings → Backup & restore**, with optional portable key sealing for moving to a new device
+  and configurable **7 / 14 / 30 day** backup reminders.
+- 🔄 **End-to-end encrypted sync (optional)** – start with **Keep everything on this device**, or
+  sync through your own home server or free Cloudflare worker. One account unlocks every Brahma
+  app; add a new device by scanning a code.
+- 📋 **Portable settings profiles** – export or import your Brahma Suite preferences (theme,
+  pinned/hidden/ordered apps, Sentinel digest, and backup reminder schedule) as a clean JSON file
+  under **Settings → Settings profile** — never includes keys, tokens, or app data.
+- 🩺 **Privacy-redacted diagnostics** – preview, copy, or save a redacted troubleshooting summary
+  (version, OS, storage sizes, backup freshness, Sentinel posture) under **Settings → Diagnostics &
+  support bundle** or Quick Search.
+- 🔐 **Optional App lock** – protect Brahma with a PIN, fingerprint, face unlock, or Windows Hello.
+- 🧹 **Storage cleaner** – view every app's encrypted database size and safely clear temporary
+  cache files and cached feeds without touching your databases.
+- 💬 **Built-in Help, What's new & Appearance** – searchable **Help & FAQ**, automatic post-update
+  **What's new** release notes, **System / Light / Dark** theme switching, **Ask AI**, and
+  **Report a problem**.
 
 ## 🧩 The Brahma family
 
@@ -72,7 +92,8 @@ Seven apps run **inside** Brahma. Each one also ships on its own.
 | [Bhojana](https://github.com/sudharamachandranrajeev/bhojana-grocery-shopping) | Shopping: lists and UK grocery prices compared across shops |
 | [Vani](https://github.com/sudharamachandranrajeev/vani-social-media-manager) | Social media: scheduled posts, one inbox and alerts |
 
-These run **on their own** for now. Their cards on the Brahma home screen open their download page.
+These run **on their own** for now. Their cards on the Brahma Home screen show their latest release
+and open their download page.
 
 | App | What it does for you |
 | --- | --- |
@@ -108,200 +129,213 @@ These run **on their own** for now. Their cards on the Brahma home screen open t
 
 ### Step 1 – Download
 
-Open the [releases page](https://github.com/sudharamachandranrajeev/brahma-life-suite/releases) and, under
-the newest release, pick the file for your device:
+Open the [Releases page](https://github.com/sudharamachandranrajeev/brahma-life-suite/releases)
+and pick the file for your device under the newest release:
 
 | Your device | File to download | Works on |
 | --- | --- | --- |
-| 🐧 Linux computer | `Brahma-<version>-linux-x64.tar.gz` | Ubuntu 24.04, Fedora, Arch and similar (64-bit x86) |
-| 🪟 Windows computer | `Brahma-<version>-windows-x64-setup.exe` | Windows 10 and 11 |
+| 🪟 Windows computer | `Brahma-<version>-windows-x64-setup.exe` (or `Brahma-<version>-windows-x64-portable.zip`) | Windows 10 and 11 (64-bit) |
+| 🐧 Linux computer | `Brahma-<version>-linux-x64.tar.gz` (or one-line installer below) | Ubuntu 24.04, Fedora, Arch, Omarchy (64-bit x86) |
 | 🤖 Android phone | `Brahma-<version>-android.apk` | Android 7 and newer |
 
-Each release also has `SHA256SUMS.txt`, a list of fingerprints to check the files are genuine.
+Every release includes `SHA256SUMS.txt` so you can verify your download has not been altered.
 
 ### Step 2 – Install
 
 <details>
+<summary><b>🪟 Windows</b></summary>
+
+1. Double-click `Brahma-<version>-windows-x64-setup.exe` (no administrator rights needed).
+2. If Windows SmartScreen says *"Windows protected your PC"*, click **More info**, then click
+   **Run anyway**. (This appears because the installer does not use a paid signing certificate yet.)
+3. Choose your install folder if you like, click **Install**, and open **Brahma** from the Start
+   menu.
+4. Prefer a portable copy? Unzip `Brahma-<version>-windows-x64-portable.zip` anywhere and run
+   `brahma.exe`.
+
+</details>
+
+<details>
 <summary><b>🐧 Linux</b></summary>
 
-**One command, to install or update** (Arch, Omarchy, Ubuntu, Debian, Fedora). Paste it in a terminal
-(on Omarchy: `Super + Enter`):
+**One command to install or update** (Arch, Omarchy, Ubuntu, Debian, Fedora). Open a terminal and
+paste:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sudharamachandranrajeev/brahma-life-suite/main/install-linux.sh | bash
 ```
 
-It installs the few libraries Brahma needs (on Arch and Omarchy with `pacman`), downloads the newest
-release, checks it is not damaged (SHA-256), and adds Brahma to your app menu. Your password is asked
-once, for the libraries only. **To update, run the same line again**; your data is kept. To remove the
-app: `curl -fsSL https://raw.githubusercontent.com/sudharamachandranrajeev/brahma-life-suite/main/install-linux.sh | bash -s -- --uninstall`. Prefer to read it first? It is
+This installs the small desktop libraries Brahma needs, downloads the newest release, checks its
+SHA-256 fingerprint, and adds **Brahma** to your app menu. Prefer to read the script first? See
 [install-linux.sh](install-linux.sh).
 
-Or do it by hand:
+Or install manually from the release archive:
 
-1. Open a terminal in the folder where the download landed.
-2. Unpack it and run the installer as your normal user (not `sudo`):
+1. Open a terminal in your Downloads folder.
+2. Unpack and run the user installer (do not use `sudo`):
    ```sh
    tar -xzf Brahma-*-linux-x64.tar.gz
    cd brahma-*-linux-x64 && ./install.sh
    ```
 3. Open **Brahma** from your app menu.
 
-Brahma needs GTK 3, libsecret and a running keyring (GNOME Keyring or KWallet), which holds the
-key to your data. To try it without installing, run `./brahma` in that folder. To remove it,
-run `./install.sh --uninstall`. Your data stays.
-
-</details>
-
-<details>
-<summary><b>🪟 Windows</b></summary>
-
-1. Double-click `Brahma-<version>-windows-x64-setup.exe`. No admin rights needed.
-2. Windows may say *"Windows protected your PC"*. This appears because the app isn't paid-signed
-   yet, not because it is harmful. Click **More info → Run anyway**.
-3. Follow the installer, then open **Brahma** from the Start menu.
-
-Prefer no installer? Download `…-windows-x64-portable.zip`, unzip it anywhere and run `brahma.exe`.
+Brahma requires GTK 3, `libsecret`, and a running desktop keyring (GNOME Keyring or KWallet).
 
 </details>
 
 <details>
 <summary><b>🤖 Android</b></summary>
 
-1. Open the downloaded `.apk` on your phone.
-2. If Android asks, allow installs from your browser or file manager. This is normal for apps
-   from outside an app store.
+1. Tap the downloaded `Brahma-<version>-android.apk` file on your phone.
+2. If Android asks, turn on **Allow from this source** for your browser or file manager.
 3. Tap **Install**, then **Open**.
-
-Newer versions install over the top and keep your data.
 
 </details>
 
 ### Step 3 – First launch
 
-1. Brahma asks **where your data should live**. Pick **Keep everything on this device** to start.
-   You can turn on sync later in **Settings → Sync**.
-2. The home screen shows a card per app. Tap one, for example **Artha**, to set it up.
-3. Tap **All apps** (the grid icon) to come back to the home screen.
+1. Pick **Keep everything on this device** to start immediately offline (you can turn on sync
+   later under **Settings → Sync**).
+2. Tap **Choose my apps** on the welcome card — or **Manage apps** any time — to hide apps you
+   don't use and pin your favourites.
+3. Tap any app card (for example **Artha**) to open it. Tap **All apps** (grid icon) to return
+   Home, or press `Ctrl+K` to jump anywhere.
 
-### Step 4 (optional) – Use it on more than one device
+### Step 4 (optional) – Sync across devices
 
-1. Set up your own sync server: at home on any Linux computer that stays on, or free on
-   Cloudflare. The [sync server guide](server/README.md) walks you through it, step by step.
-2. In Brahma, open **Settings → Set up sync** and choose **Home server** or **Cloud server**. Paste the
-   setup link the server printed, or tap **Find my home server** on the same Wi-Fi.
-3. Choose **Create account**. **Write down the recovery key** it shows and keep it away from the
-   device.
-4. To add your next device, open **Settings → Add a device** here. On the new device, choose
-   **Sync across my devices → Join from a device I already use**, then scan or paste the code.
+1. Set up your own sync server on a home Linux box or a free Cloudflare plan using the
+   [sync server guide](server/README.md).
+2. Open **Settings → Set up sync**, choose **Home server** or **Cloud server**, and paste your
+   setup link (or tap **Find my home server** on the same Wi-Fi).
+3. Tap **Create account** and **write down your recovery key** somewhere safe.
+4. On another device, open **Settings → Add a device** on the first device and scan or paste the
+   pairing code on the new one.
 
-The same account works in every Brahma app, inside Brahma or on its own.
+## ⬆️ Updating
 
-## 🧭 How it works
+Brahma checks GitHub once a day for new releases (you can turn this off under **Sentinel**) and
+shows an update banner with a **Download** button. After updating, a one-time **What's new** banner
+summarizes the changes.
+
+- **Windows:** run the newest `Brahma-<version>-windows-x64-setup.exe`. It upgrades in place and
+  keeps all your encrypted databases and settings.
+- **Linux:** re-run the one-line `install-linux.sh` command above, or unpack the new `.tar.gz` and
+  run `./install.sh`. Your data stays untouched.
+- **Android:** open the newest `.apk` and tap **Update**. Your data stays untouched.
+
+## 🧩 How it works
 
 ```mermaid
 flowchart LR
-    P["📱 Brahma on your phone"] -->|"locked before it leaves"| S[("🏠 Your sync server<br/>at home or in the cloud")]
-    L["💻 Brahma on your computer"] -->|"locked before it leaves"| S
-    S -->|"locked data only"| P
-    S -->|"locked data only"| L
+    U["📱💻 Brahma Suite<br/>7 encrypted SQLite DBs"] -->|"Keys stay in OS Keychain"| K["🔐 KeyVault"]
+    U -->|"Optional E2EE sync"| S[("🏠 Your Sync Server<br/>Home or Cloudflare")]
+    U -->|"Passphrase-encrypted<br/>Argon2id + XChaCha20"| B["💾 .brahma-backup"]
+    U -->|"Optional checks<br/>(toggleable in Sentinel)"| N["🛡️ GitHub / CISA KEV / OSV"]
 ```
 
-- **Each app keeps its own database** inside Brahma, encrypted with a key from your keychain.
-- **Sync is optional.** Without it, nothing leaves the device.
-- **With sync**, each device encrypts its changes before sending them. The server stores and
-  passes them on, but cannot read them (end-to-end encryption: only your devices hold the key).
-- **What Brahma itself contacts**: your sync server, if you use one, and GitHub to look for new
-  versions (switch that off under **Sentinel**). Each app lists its own online services in its
-  **Settings**.
+- **Local-first & encrypted:** every app keeps its own encrypted SQLite database; database keys
+  never leave your OS keychain unless you explicitly choose a portable encrypted backup or sync.
+- **Zero-knowledge sync:** if you enable sync, changes are encrypted on your device before upload.
+  The server cannot read your data.
+- **Explicit network controls:** every external check (GitHub release check, CISA KEV active
+  threats, OSV.dev library advisories) has its own plain toggle inside **Sentinel**.
 
-> [!IMPORTANT]
-> Your password and recovery key are the only ways to unlock synced data. If you lose both, nobody
-> can recover it, not even the server owner. On Android, uninstalling the app deletes its data, so
-> sync first.
-
-## ❓ FAQ and troubleshooting
+## ❓ FAQ
 
 <details>
-<summary><b>Do I need an account or the internet?</b></summary>
+<summary><b>Do I need an account or an internet connection?</b></summary>
 
-No. Brahma works offline on one device. You only need a server if you want sync.
+No. Every core feature works completely offline on one device. You only need a server if you choose
+to sync between devices.
 </details>
 
 <details>
-<summary><b>I already use Artha (or another app) on its own. Will Brahma see that data?</b></summary>
+<summary><b>How do I back up or move my data to a new computer or phone?</b></summary>
 
-Not by itself. Brahma keeps its own copy, so both can run side by side. To share data between
-them, sign both into the same sync account.
+Open **Settings → Backup & restore** and tap **Create encrypted backup** (choose a strong
+passphrase). To restore on a *different* device, enable **Include database key for moving to
+another device** when creating the backup, save a copy with **Save copy**, then use **Import from
+file…** and **Restore** on the new device.
 </details>
 
 <details>
-<summary><b>Windows says the app might be unsafe</b></summary>
+<summary><b>Can I share just my Brahma layout and settings without my data?</b></summary>
 
-The build isn't code-signed (a paid certificate). Click **More info → Run anyway**. Check the file
-against `SHA256SUMS.txt` on the release if you want to be sure it is genuine.
+Yes. Open **Settings → Settings profile** and tap **Export settings** to save a plain JSON file
+containing only your theme, pinned/hidden/ordered apps, Sentinel digest schedule, and backup
+reminder interval. No keys, tokens, or app data are included.
 </details>
 
 <details>
-<summary><b>Linux: Brahma will not start and talks about a key</b></summary>
+<summary><b>Windows says "Windows protected your PC" when installing</b></summary>
 
-The key that unlocks your data lives in the desktop keyring. Make sure GNOME Keyring or KWallet is
-running and unlocked, then start Brahma again.
+The installer is not signed with a paid code-signing certificate yet. Click **More info → Run
+anyway**. You can verify the download against `SHA256SUMS.txt` on the Releases page before running
+it.
 </details>
 
 <details>
-<summary><b>Where is my data stored?</b></summary>
+<summary><b>Where is my data stored, and what happens if I uninstall?</b></summary>
 
-Linux: `~/.local/share/dev.brahma.app`. Windows: under `%APPDATA%\Brahma\Brahma`. Android: inside
-the app. On Linux uninstalling leaves your data in place; on Windows interactive uninstall asks
-whether to remove local Brahma data (default **No**, leaving standalone apps untouched).
+- **Windows:** `%APPDATA%\Brahma\Brahma` (and cache under `%LOCALAPPDATA%\Brahma\Brahma`). Running
+  the interactive uninstaller asks whether to remove local Brahma Suite data (default **No**), and
+  never touches sibling standalone Brahma apps.
+- **Linux:** `~/.local/share/dev.brahma.app`. Uninstalling leaves your data in place.
+- **Android:** inside the app's private storage (Android deletes app storage on uninstall, so
+  create an encrypted backup or enable sync first).
 </details>
 
 <details>
-<summary><b>Does Ask AI see my data?</b></summary>
+<summary><b>Linux: Brahma will not start and mentions a keyring</b></summary>
 
-No. It sends only the name of the screen and your question. The simplest choice opens a popular AI
-chat site in your browser with the question filled in. You can also use your own key or an
-AI on your own computer.
+Brahma stores its database encryption keys in your desktop keyring. Make sure **GNOME Keyring** or
+**KWallet** is installed, running, and unlocked, then start Brahma again.
+</details>
+
+<details>
+<summary><b>Does Ask AI or the Diagnostics bundle see my personal data?</b></summary>
+
+No. **Ask AI** sends only the screen name and your question. **Diagnostics & support bundle**
+automatically redacts sensitive patterns and contains only counts, sizes, version, and OS family —
+never keys, tokens, emails, sync URLs, file paths, or app records.
 </details>
 
 ## 🛠️ For developers
 
 <details>
-<summary>Build from source, test and release</summary>
+<summary>Stack, folder layout, build and test commands</summary>
 
-You need [Git](https://git-scm.com) and [Flutter](https://flutter.dev) 3.47. On Linux also
-`clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev`.
+**Stack:** Flutter 3.47 / Dart 3.13, Riverpod 3, Drift + SQLite3MultipleCiphers, Rust (`sync-rs`),
+TypeScript / Cloudflare Workers (`server/`, `watch/`).
+
+| Folder | Purpose |
+| --- | --- |
+| `app/` | Brahma, the all-in-one Flutter suite app |
+| `core/` | `brahma_core` shared package: encrypted DB, sync, pairing, Sentinel, UI kit ([core/README.md](core/README.md)) |
+| `apps/<name>/` | Hosted apps pulled as git subtrees (edit upstream, then run `scripts/pull-apps.sh`) |
+| `sync-rs/` | Rust sync client library (`brahma-sync`) |
+| `server/` | Self-hosted or Cloudflare sync server ([server/README.md](server/README.md)) |
+| `sentinel/` | Ed25519-signed security advisory rules ([sentinel/README.md](sentinel/README.md)) |
+| `watch/` | Brahma Watch Cloudflare Worker for property alerts ([watch/README.md](watch/README.md)) |
+
+**Prerequisites:** [Git](https://git-scm.com) and [Flutter](https://flutter.dev) 3.47+. On Linux
+also install `clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev`.
 
 ```bash
 git clone https://github.com/sudharamachandranrajeev/brahma-life-suite
-cd brahma/app
+cd brahma-life-suite/app
 flutter pub get
 flutter run -d linux        # or windows, or an Android device
 
-flutter analyze && flutter test                                    # check and test
-BRAHMA_SHOTS=/tmp/shots FLUTTER_ROOT=<flutter sdk> \
-  flutter test test/screenshots_test.dart                          # render the screenshots
+# Format, analyze, and test
+dart format --line-length 110 lib test
+flutter analyze
+flutter test
 ```
 
-What lives where:
-
-- `app/`: Brahma, the all-in-one app.
-- `apps/<name>/`: each app, as a git subtree of its own repository. Never edit them here: change
-  the app's repository, then run `scripts/pull-apps.sh` (or `scripts/pull-apps.sh <name>`).
-- `core/`: `brahma_core`, the shared package: encrypted database, sync, pairing, app frame,
-  Sentinel and `SuiteApp` ([core/README.md](core/README.md)).
-- `server/`: the sync server, home or Cloudflare ([server/README.md](server/README.md)).
-- `sentinel/`: signed security advisories every app shows ([sentinel/README.md](sentinel/README.md)).
-- `watch/`: Brahma Watch, a Cloudflare Worker that checks saved property searches and pushes
-  alerts through ntfy ([watch/README.md](watch/README.md)).
-
-To add an app: export a `SuiteApp` from its `lib/suite.dart`, add it with
-`git subtree add --prefix apps/<name> <repo url> main`, then add the path dependency to
-`app/pubspec.yaml` and the app to `app/lib/app/apps.dart`. Core needs no change.
-
-A `v*` tag builds, smoke-tests and publishes the Android, Windows and Linux builds
-(`.github/workflows/release.yml`). Changes per version: [CHANGELOG.md](CHANGELOG.md).
+A `v*` git tag triggers `.github/workflows/release.yml`, which builds, smoke-tests (Ubuntu 24.04,
+Fedora, Arch, Android emulator), signs `SHA256SUMS.txt`, and publishes Windows, Linux, and Android
+artifacts. Full version history: [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
@@ -312,26 +346,22 @@ A `v*` tag builds, smoke-tests and publishes the Android, Windows and Linux buil
 - [drift](https://drift.simonbinder.eu) and [sqlite3](https://pub.dev/packages/sqlite3) with
   [SQLite3MultipleCiphers](https://utelle.github.io/SQLite3MultipleCiphers/)
 - [cryptography](https://pub.dev/packages/cryptography),
-  [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage) and
-  [qr](https://pub.dev/packages/qr)
+  [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage),
+  [file_picker](https://pub.dev/packages/file_picker), and [qr](https://pub.dev/packages/qr)
 - [PocketBase](https://pocketbase.io) for the original sync server
 - [ntfy](https://ntfy.sh) for Brahma Watch alerts
-- Known exploited flaws from a public government catalogue, for Sentinel
+- CISA Known Exploited Vulnerabilities catalogue and OSV.dev advisories for Sentinel
 
 </details>
 
 ## Related
 
-- [Vinyasa](https://github.com/sudharamachandranrajeev/vinyasa-space-organiser) – plan and rearrange a room, built
-  on the same core (not in Brahma yet).
-- [Adisthanam](https://github.com/sudharamachandranrajeev/adisthanam-home-server) – installs your own Brahma
-  login and data server with one command.
+- [Vinyasa](https://github.com/sudharamachandranrajeev/vinyasa-space-organiser) – plan and
+  rearrange a room, built on the same core.
+- [Adisthanam](https://github.com/sudharamachandranrajeev/adisthanam-home-server) – installs your
+  own Brahma login and data server with one command.
 
-## License
+## Licence
 
 [Apache License 2.0](LICENSE). The apps under `apps/` come from their own repositories and follow
 those repositories' licences ([NOTICE](NOTICE)).
-
----
-
-> GitHub [@sudharamachandranrajeev](https://github.com/sudharamachandranrajeev)

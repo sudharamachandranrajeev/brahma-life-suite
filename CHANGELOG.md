@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.12.0 (2026-12-16)
+
+- **README & user-guide refresh**: updated `README.md` to cover all v1.0–v1.11 features (encrypted local & cross-device backups, Sentinel posture history & snooze manager, settings profiles, redacted diagnostics bundle, keyboard shortcuts, and storage cleaner), with step-by-step OS install & updating guides, a Mermaid architecture diagram, and an expanded plain-English FAQ.
+
 ## 1.11.0 (2026-12-16)
 
 - **In-app Diagnostics & support bundle**: open **Settings → Diagnostics & support bundle** or search **Diagnostics** in Quick Search (`Ctrl+K`) to preview, copy as Markdown, or save as JSON (`brahma-diagnostics/v1`) a privacy-redacted summary of app version, OS, database/cache sizes, backup freshness, and Sentinel posture — never includes keys, tokens, emails, file paths, or personal data.
