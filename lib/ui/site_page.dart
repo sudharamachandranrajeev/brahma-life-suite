@@ -420,10 +420,13 @@ class _SitePageState extends ConsumerState<SitePage> {
     final apps = ref.read(applicationsProvider).value ?? const <JobApplication>[];
     final jobs = ref.read(jobsProvider).value ?? const <Job>[];
     final jobId = _jobAt(url);
+    // Only applications and jobs the person acted on vouch for a site; a
+    // listing a feed brought in never does (see trustAnchors).
+    final known = trustAnchors(applications: apps, jobs: jobs);
     final why = learnWhy(
       url,
       linked: t.applicationId != null || jobId != null,
-      knownUrls: [for (final a in apps) a.url, for (final j in jobs) j.url],
+      knownUrls: [for (final k in known) k.url],
     );
     if (why == null) return;
     if (t.learnRetry != url) t.learnTries = 0;
@@ -457,24 +460,23 @@ class _SitePageState extends ConsumerState<SitePage> {
     t.learnHash = hash;
     final app = apps.where((a) => a.id == t.applicationId).firstOrNull;
     final job = jobs.where((j) => j.id == jobId).firstOrNull;
-    final known = [
-      for (final a in apps) (url: a.url, company: a.company),
-      for (final j in jobs) (url: j.url, company: j.company),
-    ];
+    final acted = job != null && actedOn(job);
     final company = [
       app?.company ?? '',
-      job?.company ?? '',
+      if (acted) job.company,
       companyOnSameSite(url, known),
     ].firstWhere((c) => c.trim().isNotEmpty, orElse: () => '');
     final lines = page.text.split('\n').where((l) => l.trim().isNotEmpty).take(40).toList();
     final employer = learnEmployerName(
       url: url,
       company: company,
+      // A feed's listing names its employer, but only as a claim.
+      listed: acted ? '' : job?.company ?? '',
       markup: page.markupEmployer,
       guessed: guessEmployer(ScreenText(url: url, title: page.title, lines: lines), _knownEmployers()),
       labelled: employerLabelIn(page.text),
       siteName: page.siteName,
-      linked: why == LearnWhy.linked,
+      linked: app != null || acted,
       known: known,
       existing: [..._knownEmployers(), ...await session.book.notedEmployers()],
     );

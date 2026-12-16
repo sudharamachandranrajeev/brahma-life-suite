@@ -130,7 +130,7 @@ class CompanyProfilePage extends ConsumerWidget {
                 employer: employer,
                 watched: watched,
                 notes: notes,
-                linkedUrls: [for (final j in jobs) j.url, for (final a in apps) a.url],
+                linkedUrls: [for (final k in trustAnchors(applications: apps, jobs: jobs)) k.url],
               ),
             ],
           ),

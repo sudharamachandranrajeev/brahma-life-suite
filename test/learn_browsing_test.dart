@@ -313,6 +313,71 @@ void main() {
       expect(name(markup: 'Brand New Employer'), 'Brand New Employer');
     });
 
+    test('a variant spelling of an employer you have is refused too', () {
+      for (final variant in [
+        'Example Health Systems Ltd',
+        'Example & Health Systems',
+        'ExampleHealthSystems',
+        'EXAMPLE HEALTH',
+        'The Example Health Systems Group',
+      ]) {
+        expect(name(markup: variant), 'Fake Careers', reason: variant);
+        expect(resemblesEmployer(variant, 'Example Health Systems'), isTrue, reason: variant);
+      }
+      expect(resemblesEmployer('Example Trust', 'Example Health Systems'), isFalse);
+      expect(resemblesEmployer('Ltd', 'Example Ltd'), isFalse);
+      // On the employer's own site a variant is still fine.
+      expect(
+        name(url: 'https://www.example-health.example/about', markup: 'Example Health Systems Ltd'),
+        'Example Health Systems Ltd',
+      );
+    });
+
+    test('only applications and jobs you acted on vouch for a site', () async {
+      final book = CareerBook(await Store.open(memoryDatabase()));
+      addTearDown(book.db.close);
+      Future<void> job(
+        String id,
+        String status,
+        String url, {
+        bool deleted = false,
+      }) => book.db.customStatement(
+        'INSERT INTO job_listings (id, title, company, found, status, url, deleted) '
+        "VALUES ('$id', 'Analyst', 'Example Health Systems', '2026-12-01', '$status', '$url', ${deleted ? 1 : 0})",
+      );
+      await job('feed', 'new', fake);
+      await job('gone', 'dismissed', 'https://dismissed.example/jobs/1');
+      await job('bin', 'saved', 'https://deleted.example/jobs/1', deleted: true);
+      await job('mine', 'saved', 'https://careers.example-health.example/jobs/2');
+      await book.db.customStatement(
+        'INSERT INTO job_applications (id, title, company, updated, stage, url, deleted) VALUES '
+        "('a1', 'Analyst', 'Example Trust', '2026-12-02', 'applied', 'https://jobs.example-trust.example/1', 0), "
+        "('a2', 'Analyst', 'Example Health Systems', '2026-12-02', 'applied', 'https://old.example/1', 1)",
+      );
+      final anchors = trustAnchors(
+        applications: await book.db.select(book.db.jobApplications).get(),
+        jobs: await book.db.select(book.db.jobListings).get(),
+      );
+      expect(anchors.map((k) => k.url), [
+        'https://jobs.example-trust.example/1',
+        'https://careers.example-health.example/jobs/2',
+      ]);
+      // The feed's listing on the fake site makes nothing there trusted.
+      expect(companyOnSameSite(fake, anchors), '');
+      expect(
+        learnEmployerName(url: fake, markup: 'Example Health Systems', known: anchors, existing: existing),
+        'Fake Careers',
+      );
+      // A listing nobody acted on names its employer only as a claim.
+      expect(
+        learnEmployerName(url: fake, listed: 'Example Health Systems', known: anchors, existing: existing),
+        'Fake Careers',
+      );
+      final urls = [for (final k in anchors) k.url];
+      expect(learnWhy('https://www.dismissed.example/about', knownUrls: urls), isNull);
+      expect(learnWhy('https://www.example-health.example/about', knownUrls: urls), LearnWhy.sameSite);
+    });
+
     test('its notes never reach the employer you applied to', () async {
       final book = CareerBook(await Store.open(memoryDatabase()));
       addTearDown(book.db.close);

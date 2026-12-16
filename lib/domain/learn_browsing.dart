@@ -146,23 +146,82 @@ bool siteNamesEmployer(String url) {
   return !isSharedPortal(host) && !_hostIn(host, learnRecruitmentHosts) && !_hostIn(host, learnJobBoards);
 }
 
+/// Words that do not tell one employer from another ("Ltd", "&").
+const _identityNoise = {
+  'the',
+  'and',
+  'ltd',
+  'limited',
+  'plc',
+  'llp',
+  'inc',
+  'co',
+  'company',
+  'group',
+  'uk',
+  'careers',
+  'career',
+  'jobs',
+};
+
+List<String> _identityWords(String name) => [
+  for (final w in normaliseEmployer(name).split(' '))
+    if (w.isNotEmpty && !_identityNoise.contains(w)) w,
+];
+
+/// Whether [a] and [b] may name the same employer, read loosely: the same
+/// words once case, punctuation, "&" or "and" and endings such as "Ltd"
+/// are set aside, the same letters with the spaces taken out, or one
+/// name's words found whole in the other's ("Example Health" in "Example
+/// Health Systems"). Used where a wrong match must be refused, so it errs
+/// towards a match.
+bool resemblesEmployer(String a, String b) {
+  final x = _identityWords(a), y = _identityWords(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  if (x.join() == y.join()) return true;
+  final sx = ' ${x.join(' ')} ', sy = ' ${y.join(' ')} ';
+  return sx.contains(sy) || sy.contains(sx);
+}
+
+/// Whether the person acted on [j]: saved it or applied for it. A job a
+/// feed brought in and nobody touched ('new'), and one dismissed or
+/// deleted, is not.
+bool actedOn(Job j) => !j.deleted && (j.status == 'saved' || j.status == 'applied');
+
+/// The addresses and employers the person's own records vouch for: their
+/// applications (not deleted) and the jobs they acted on ([actedOn]). A
+/// listing a feed brought in can never make its site trusted.
+List<({String url, String company})> trustAnchors({
+  required Iterable<JobApplication> applications,
+  required Iterable<Job> jobs,
+}) => [
+  for (final a in applications)
+    if (!a.deleted) (url: a.url, company: a.company),
+  for (final j in jobs)
+    if (actedOn(j)) (url: j.url, company: j.company),
+];
+
 /// The employer a page is about, in this order: the application's or saved
-/// job's [company], the employer the page's job markup names ([markup]), a
+/// job's [company], the employer a job listing the person has not acted on
+/// names ([listed]), the employer the page's job markup names ([markup]), a
 /// known employer named on the page ([guessed], see guessEmployer), an
 /// "Employer:" line on the page ([labelled]), then, on the employer's own
 /// site only, the site's name ([siteName]) or its address. '' when unclear.
 ///
-/// What a page says about itself is only trusted to name an employer the
-/// person already has ([existing]: applications, saved jobs, notes, watched
-/// employers) when the page is [linked] to an application or saved job, is
-/// on a shared recruitment system where the posting names the employer, or
-/// is on the same site as one of that employer's saved jobs or applications
-/// ([known]). Otherwise any careers site could claim to be an employer the
-/// person applied to and slip its words into that employer's profile: such
-/// a page's notes are filed under a name from its own address instead.
+/// What a page (or a feed's listing) says about itself is only trusted to
+/// name an employer the person already has ([existing]: applications, saved
+/// jobs, notes, watched employers), or one that [resemblesEmployer] it,
+/// when the page is [linked] to an application or a job the person acted
+/// on, is on a shared recruitment system where the posting names the
+/// employer, or is on the same site as one of that employer's applications
+/// or acted-on jobs ([known], see [trustAnchors]). Otherwise any careers
+/// site could claim to be an employer the person applied to and slip its
+/// words into that employer's profile: such a page's notes are filed under
+/// a name from its own address instead.
 String learnEmployerName({
   required String url,
   String company = '',
+  String listed = '',
   String markup = '',
   String guessed = '',
   String labelled = '',
@@ -173,24 +232,24 @@ String learnEmployerName({
 }) {
   if (company.trim().isNotEmpty) return capText(company.trim(), maxLabel);
   final trusted = linked || !siteNamesEmployer(url);
-  final have = {
+  final have = [
     for (final n in [...existing, for (final k in known) k.company])
-      if (employerKeyOf(n) case final k when k.isNotEmpty) k,
-  };
+      if (n.trim().isNotEmpty) n,
+  ];
   final site = siteOf(_bareHost(url));
   // Whether the page may use [name]: a new employer, or one of the person's
-  // whose own saved jobs or applications are on this site.
+  // whose own applications or acted-on jobs are on this site.
   bool mayUse(String name) {
     if (trusted) return true;
-    final key = employerKeyOf(name);
-    if (!have.contains(key)) return true;
+    if (!have.any((e) => resemblesEmployer(e, name))) return true;
     return known.any(
-      (k) => employerKeyOf(k.company) == key && siteNamesEmployer(k.url) && siteOf(_bareHost(k.url)) == site,
+      (k) =>
+          resemblesEmployer(k.company, name) && siteNamesEmployer(k.url) && siteOf(_bareHost(k.url)) == site,
     );
   }
 
   String? claimed;
-  for (final n in [markup, guessed, labelled]) {
+  for (final n in [listed, markup, guessed, labelled]) {
     if (n.trim().isNotEmpty) {
       claimed = capText(n.trim(), maxLabel);
       break;
