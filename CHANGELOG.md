@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Job sites inside Udyoga work like a browser (Windows).** The mouse wheel scrolls the part of the page under the pointer, so LinkedIn's job lists and details scroll. **Apply** buttons that open the employer's site in a new window (LinkedIn's "Apply ↗") now open it in the same tab. A click on a drop-down (Title, Country and the like) shows its choices under the box.
+- **"Udyoga didn't work" in Log what happened.** When Udyoga lets you down while you apply, pick **Udyoga didn't work**, tick what went wrong (the page wouldn't scroll, a button did nothing, a drop-down wouldn't open, Fill from my answers put things in the wrong boxes, and more) and say what happened if you like. It is noted on the application and kept in **Settings > Problem reports** (the bug log) with the site's name and your words, but not the job or employer, so it can be fixed.
+- **Fill from my answers reads forms better.** On portals that give several boxes the same label (one NHS trust portal labelled Address and City "First Name"), each box is read by the label beside it, so your name no longer goes into the address boxes. Portals that check a box only as you type (their **Next** button stays off) now see filled boxes as typed.
+
 ## 0.12.1 (2026-12-16)
 
 - **Confirmation e-mails are safer to trust.** A sender's address can be faked, so an e-mail only moves an application to **Applied** by itself when it quotes your reference; a match by the site it came from is now a **Possible confirmation e-mail** for you to confirm. Shared application systems (Jobtrain, Taleo, Workday and others) and bare addresses such as nhs.uk never count as an employer's own site.

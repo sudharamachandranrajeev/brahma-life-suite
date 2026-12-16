@@ -30,6 +30,7 @@ void main() {
       expect(slot('Full name'), FillSlot.fullName);
       expect(slot('Email address'), FillSlot.email);
       expect(slot('Mobile number'), FillSlot.phone);
+      expect(slot('Lastly, tell me your mobile number?', name: 'Mobile'), FillSlot.phone);
       expect(slot('Postcode'), FillSlot.postcode);
       expect(slot('Town or city'), FillSlot.town);
       expect(slot('LinkedIn profile URL'), FillSlot.linkedin);
@@ -128,6 +129,8 @@ void main() {
   group('never submits', () {
     test('the fill and list scripts press nothing', () {
       final fill = fillFormScript([(selector: '#a', value: 'x')], origin: 'https://jobs.example.org');
+      // Portals that check a box on key release see it filled, with no key.
+      expect(fill, contains("new Event('keyup', {bubbles: true})"));
       for (final script in [fill, listFieldsScript]) {
         for (final banned in [
           '.click(',

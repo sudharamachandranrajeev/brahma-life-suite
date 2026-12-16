@@ -13,6 +13,7 @@ import 'package:drift/drift.dart';
 
 import '../db/database.dart';
 import 'book.dart';
+import 'pipeline.dart';
 import 'todos.dart';
 
 /// What a step was, as the journal's filter names it.
@@ -132,6 +133,41 @@ extension ActivityBook on CareerBook {
       );
     }
     return id;
+  }
+
+  /// "Udyoga didn't work" on application [a]: logged on its timeline with
+  /// what went wrong ([problems], codes from [udyogaProblems]) and the
+  /// person's [note], and queued as a problem report (kind "applying") with
+  /// the site's host name, so it can be fixed. The job title and employer
+  /// are kept out of the report.
+  Future<void> logUdyogaFailed(
+    JobApplication a, {
+    required Set<String> problems,
+    String note = '',
+    required String at,
+  }) async {
+    final labels = [
+      for (final p in udyogaProblems)
+        if (problems.contains(p.code)) p.label,
+    ];
+    final n = note.trim();
+    await logEvent(
+      a.id,
+      udyogaFailedKind,
+      at: at,
+      summary: [
+        [eventKinds[udyogaFailedKind]!.$1, if (labels.isNotEmpty) labels.join('; ')].join(': '),
+        if (n.isNotEmpty) n,
+      ].join(' — '),
+    );
+    final host = Uri.tryParse(a.url.trim())?.host ?? '';
+    await reportProblem(
+      'applying',
+      labels.isEmpty ? "Didn't work while applying" : "Didn't work while applying: ${labels.join('; ')}",
+      [if (host.isNotEmpty) 'Site: $host', if (n.isNotEmpty) n].join(' · '),
+      personal: [a.title, a.company],
+      now: DateTime.tryParse(at),
+    );
   }
 
   /// Queues a problem for the developer: [kind] (mail, siteWatch,

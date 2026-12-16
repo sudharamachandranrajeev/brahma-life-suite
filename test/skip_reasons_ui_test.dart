@@ -438,6 +438,66 @@ void main() {
     await app.close();
   });
 
+  testWidgets("Log what happened: Udyoga didn't work is logged and kept as a problem report", (tester) async {
+    final app = AppHarness(tester)..desktop();
+    late String appId;
+    await app.open(
+      seed: (b) async {
+        await _job(b, 'j1');
+        appId = await b.applyFor(await b.job('j1'), today: today());
+        await b.save(
+          b.db.jobApplications,
+          (await b.application(appId)).copyWith(url: 'https://vacancies.example.org/Apply?JobId=27'),
+          appId,
+        );
+      },
+    );
+    await app.run(home: ApplicationPage(appId));
+    await app.tapText('Log what happened');
+    await app.tap(find.byType(DropdownButtonFormField<String>));
+    // Far down the menu: scrolled to.
+    await tester.scrollUntilVisible(
+      find.text("Udyoga didn't work"),
+      80,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await app.tap(find.text("Udyoga didn't work").last);
+
+    // Nothing ticked and nothing said: asks for one.
+    await app.tapText('Save');
+    expect(find.text('Tick what went wrong, or say what happened'), findsOneWidget);
+
+    await app.tap(find.byKey(const ValueKey('problem-dropdown')));
+    await app.tap(find.byKey(const ValueKey('problem-fill_wrong')));
+    await app.enter('What happened (optional)', 'Title box at Sample Trust stayed empty');
+    await app.tapText('Save');
+
+    late List<JobEvent> events;
+    late List<ProblemReport> reports;
+    late Stage stage;
+    await tester.runAsync(() async {
+      events = await app.book.db.select(app.book.db.jobEvents).get();
+      reports = await app.book.problemReports();
+      stage = Stage.of((await app.book.application(appId)).stage);
+    });
+    final e = events.where((e) => e.kind == udyogaFailedKind).single;
+    expect(
+      e.summary,
+      "Udyoga didn't work: A drop-down wouldn't open; Fill from my answers put things in the wrong boxes"
+      ' — Title box at Sample Trust stayed empty',
+    );
+    expect(stage, Stage.preparing);
+    final r = reports.single;
+    expect(r.kind, 'applying');
+    expect(
+      r.what,
+      "Didn't work while applying: A drop-down wouldn't open; Fill from my answers put things in the wrong boxes",
+    );
+    expect(r.error, 'Site: vacancies.example.org · Title box at [removed] stayed empty');
+    expect('${r.what} ${r.error}', isNot(contains('Ward Clerk')));
+    await app.close();
+  });
+
   testWidgets('Log what happened: Never looked at, Never applied and Didn\'t apply with reasons', (
     tester,
   ) async {
