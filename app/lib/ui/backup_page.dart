@@ -126,6 +126,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       }
       container.invalidate(localBackupCountProvider);
       container.invalidate(backupStatusProvider);
+      container.invalidate(storageSummaryProvider);
       if (!mounted) return;
       _passCtrl.clear();
       _confirmCtrl.clear();
@@ -324,6 +325,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final imported = await importBackupBytes(fileName: picked.name, bytes: bytes, dataDir: dir);
       container.invalidate(localBackupCountProvider);
       container.invalidate(backupStatusProvider);
+      container.invalidate(storageSummaryProvider);
       if (!mounted) return;
       await _refreshList();
       if (!mounted) return;
@@ -424,6 +426,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     } finally {
       container.invalidate(localBackupCountProvider);
       container.invalidate(backupStatusProvider);
+      container.invalidate(storageSummaryProvider);
       if (mounted) {
         await _refreshList();
         if (mounted) setState(() => _busy = false);

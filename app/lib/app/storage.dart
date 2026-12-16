@@ -59,6 +59,8 @@ const _protectedExtensions = [
   '.key',
   '.keybackup',
   '.keybackup.part',
+  backupExtension,
+  '$backupExtension.part',
 ];
 
 bool _isProtectedFile(String path) {
@@ -120,10 +122,13 @@ Future<StorageSummary> inspectStorage({
 
   var cacheBytes = 0;
   var cacheFileCount = 0;
-  if (await cacheDir.exists() && !await _dirsOverlap(cacheDir, dataDir)) {
+  if (await cacheDir.exists() &&
+      !await FileSystemEntity.isLink(cacheDir.path) &&
+      (!await dataDir.exists() || !await _dirsOverlap(cacheDir, dataDir))) {
     try {
       await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
         if (entity is! File || _isProtectedFile(entity.path)) continue;
+        if (await FileSystemEntity.isLink(entity.path)) continue;
         try {
           cacheBytes += await entity.length();
           cacheFileCount++;
@@ -139,6 +144,7 @@ Future<StorageSummary> inspectStorage({
   var backupBytes = 0;
   var backupFileCount = 0;
   for (final backup in await listLocalBackups(dataDir)) {
+    if (await FileSystemEntity.isLink(backup.path)) continue;
     try {
       backupBytes += await backup.length();
       backupFileCount++;
@@ -163,7 +169,9 @@ Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(
   Directory cacheDir, {
   required Directory dataDir,
 }) async {
-  if (!await cacheDir.exists()) return (filesDeleted: 0, bytesFreed: 0);
+  if (!await cacheDir.exists() || await FileSystemEntity.isLink(cacheDir.path)) {
+    return (filesDeleted: 0, bytesFreed: 0);
+  }
   if (await dataDir.exists() && await _dirsOverlap(cacheDir, dataDir)) {
     return (filesDeleted: 0, bytesFreed: 0);
   }
@@ -173,7 +181,7 @@ Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(
   try {
     await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
       if (entity is File) {
-        if (_isProtectedFile(entity.path)) continue;
+        if (_isProtectedFile(entity.path) || await FileSystemEntity.isLink(entity.path)) continue;
         try {
           final size = await entity.length();
           await entity.delete();
@@ -182,7 +190,7 @@ Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(
         } on FileSystemException {
           // Skip files currently locked by the OS.
         }
-      } else if (entity is Directory) {
+      } else if (entity is Directory && !await FileSystemEntity.isLink(entity.path)) {
         dirs.add(entity);
       }
     }
@@ -192,6 +200,7 @@ Future<({int filesDeleted, int bytesFreed})> clearCacheDirectory(
   // Remove empty subdirectories deepest-first.
   dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
   for (final d in dirs) {
+    if (await FileSystemEntity.isLink(d.path)) continue;
     try {
       if (await d.list(followLinks: false).isEmpty) {
         await d.delete();

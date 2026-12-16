@@ -60,6 +60,17 @@ class _StoragePageState extends ConsumerState<StoragePage> {
     }
   }
 
+  Future<void> _openBackupManager() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
+      if (mounted) ref.invalidate(storageSummaryProvider);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(storageSummaryProvider);
@@ -152,26 +163,43 @@ class _StoragePageState extends ConsumerState<StoragePage> {
               SectionCard(
                 title: 'Local encrypted backups',
                 padding: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const Icon(Icons.backup_outlined),
-                  title: const Text('Saved .brahma-backup archives'),
-                  subtitle: Text(
-                    s.backupFileCount == 0
-                        ? 'No local encrypted backups saved yet.'
-                        : '${formatBytes(s.backupBytes)} across ${s.backupFileCount} '
-                              '${s.backupFileCount == 1 ? 'backup' : 'backups'}. '
-                              'Set retention limits or prune older copies in Backup & restore.',
-                  ),
-                  trailing: OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            await Navigator.of(context)
-                                .push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
-                            if (mounted) ref.invalidate(storageSummaryProvider);
-                          },
-                    child: const Text('Manage & prune'),
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 480;
+                    final subtitle = Text(
+                      s.backupFileCount == 0
+                          ? 'No local encrypted backups saved yet.'
+                          : '${formatBytes(s.backupBytes)} across ${s.backupFileCount} '
+                                '${s.backupFileCount == 1 ? 'backup' : 'backups'}. '
+                                'Set retention limits or prune older copies in Backup & restore.',
+                    );
+                    final button = OutlinedButton(
+                      onPressed: _busy ? null : _openBackupManager,
+                      child: const Text('Manage & prune'),
+                    );
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.backup_outlined),
+                            title: const Text('Saved .brahma-backup archives'),
+                            subtitle: subtitle,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                            child: Align(alignment: AlignmentDirectional.centerEnd, child: button),
+                          ),
+                        ],
+                      );
+                    }
+                    return ListTile(
+                      leading: const Icon(Icons.backup_outlined),
+                      title: const Text('Saved .brahma-backup archives'),
+                      subtitle: subtitle,
+                      trailing: button,
+                    );
+                  },
                 ),
               ),
               SectionCard(

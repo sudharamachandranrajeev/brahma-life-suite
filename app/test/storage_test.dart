@@ -70,8 +70,16 @@ void main() {
         .writeAsBytes(List.filled(128, 9));
     final protectedJournal = await File('${cacheDir.path}/app.sqlite-journal')
         .writeAsBytes(List.filled(64, 8));
+    final protectedArchive = await File('${cacheDir.path}/kept$backupExtension')
+        .writeAsBytes(List.filled(256, 5));
+    final protectedPart = await File('${cacheDir.path}/inprogress$backupExtension.part')
+        .writeAsBytes(List.filled(128, 6));
     final sub = await Directory('${cacheDir.path}/sub').create();
     await File('${sub.path}/a.cache').writeAsBytes(List.filled(300, 3));
+
+    final beforeClean = await inspectStorage(dataDir: dataDir, cacheDir: cacheDir, appNames: const {});
+    expect(beforeClean.cacheBytes, 1000);
+    expect(beforeClean.cacheFileCount, 2);
 
     final result = await clearCacheDirectory(cacheDir, dataDir: dataDir);
     expect(result.filesDeleted, 2);
@@ -81,6 +89,8 @@ void main() {
     expect(await protectedDb.exists(), isTrue);
     expect(await protectedBackup.exists(), isTrue);
     expect(await protectedJournal.exists(), isTrue);
+    expect(await protectedArchive.exists(), isTrue);
+    expect(await protectedPart.exists(), isTrue);
 
     // Overlap guard: refuses to delete anything when cacheDir == dataDir.
     final dataFile = await File('${dataDir.path}/receipt.bin').writeAsBytes(List.filled(200, 7));
@@ -90,7 +100,14 @@ void main() {
     expect(await dataFile.exists(), isTrue);
   });
 
-  testWidgets('StoragePage renders local backup space breakdown and Manage & prune button', (tester) async {
+  testWidgets('StoragePage & StorageCard render zero, singular, and compact phone layouts cleanly', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -101,7 +118,7 @@ void main() {
               cacheBytes: 512,
               cacheFileCount: 1,
               backupBytes: 4096,
-              backupFileCount: 2,
+              backupFileCount: 1,
             ),
           ),
         ],
@@ -111,7 +128,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Local encrypted backups'), findsOneWidget);
-    expect(find.textContaining('4.0 KB across 2 backups.'), findsOneWidget);
+    expect(find.textContaining('4.0 KB across 1 backup.'), findsOneWidget);
     expect(find.text('Manage & prune'), findsOneWidget);
+
+    // Zero-backup StorageCard subtitle omits "backups", non-zero includes it.
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('zero'),
+        overrides: [
+          storageSummaryProvider.overrideWith(
+            (_) async => const StorageSummary(databases: [], cacheBytes: 512, cacheFileCount: 1),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: StorageCard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 B data · 512 B cache'), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('nonzero'),
+        overrides: [
+          storageSummaryProvider.overrideWith(
+            (_) async => const StorageSummary(
+              databases: [],
+              cacheBytes: 512,
+              cacheFileCount: 1,
+              backupBytes: 2048,
+              backupFileCount: 2,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: StorageCard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 B data · 2.0 KB backups · 512 B cache'), findsOneWidget);
   });
 }
