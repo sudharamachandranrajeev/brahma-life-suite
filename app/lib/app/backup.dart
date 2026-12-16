@@ -620,3 +620,69 @@ Future<File> exportBackupFile({required File sourceBackup, required File destina
   await _atomicWriteBytes(target, bytes);
   return target;
 }
+
+/// Safely prunes the oldest `.brahma-backup` files in `<dataDir>/backups/` so at
+/// most [keepCount] backups remain.
+///
+/// - When [keepCount] `<= 0`, does nothing (unlimited retention).
+/// - Never deletes [keepFile] (e.g. a newly created backup), even if timestamps skew.
+/// - Never follows symlinks, never leaves `<dataDir>/backups/`, and never touches
+///   non-`.brahma-backup` files or `pre-restore-*` snapshot folders.
+Future<({int deletedCount, int bytesFreed})> pruneOldBackups({
+  required Directory dataDir,
+  required int keepCount,
+  File? keepFile,
+}) async {
+  if (keepCount <= 0) return (deletedCount: 0, bytesFreed: 0);
+  if (await FileSystemEntity.isLink(dataDir.path)) return (deletedCount: 0, bytesFreed: 0);
+  final backupsDir = Directory('${dataDir.path}${Platform.pathSeparator}backups');
+  if (!await backupsDir.exists() || await FileSystemEntity.isLink(backupsDir.path)) {
+    return (deletedCount: 0, bytesFreed: 0);
+  }
+
+  final canonicalBackupsDir = (await backupsDir.resolveSymbolicLinks()).toLowerCase();
+  String? canonicalKeep;
+  if (keepFile != null && await keepFile.exists()) {
+    try {
+      canonicalKeep = (await keepFile.resolveSymbolicLinks()).toLowerCase();
+    } on FileSystemException {
+      canonicalKeep = keepFile.path.toLowerCase();
+    }
+  }
+
+  final backups = await listLocalBackups(dataDir);
+  if (backups.length <= keepCount) return (deletedCount: 0, bytesFreed: 0);
+
+  // Preserve keepFile first (if present), then the newest remaining backups up to keepCount.
+  final kept = <File>[];
+  final candidates = <File>[];
+  for (final file in backups) {
+    final resolved = (await file.resolveSymbolicLinks()).toLowerCase();
+    if (canonicalKeep != null && resolved == canonicalKeep) {
+      kept.add(file);
+    } else {
+      candidates.add(file);
+    }
+  }
+  final slotsRemaining = (keepCount - kept.length).clamp(0, candidates.length);
+  final toDelete = candidates.skip(slotsRemaining).toList();
+
+  var deletedCount = 0;
+  var bytesFreed = 0;
+  for (final file in toDelete) {
+    if (!file.path.toLowerCase().endsWith(backupExtension)) continue;
+    final entityType = await FileSystemEntity.type(file.path, followLinks: false);
+    if (entityType != FileSystemEntityType.file) continue;
+    final canonicalParent = (await file.parent.resolveSymbolicLinks()).toLowerCase();
+    if (canonicalParent != canonicalBackupsDir) continue;
+    try {
+      final size = (await file.stat()).size;
+      await file.delete();
+      deletedCount++;
+      bytesFreed += size;
+    } on FileSystemException {
+      // Skip locked or concurrently removed files.
+    }
+  }
+  return (deletedCount: deletedCount, bytesFreed: bytesFreed);
+}
