@@ -20,11 +20,23 @@ final suiteApps = <SuiteApp>[
   vaniSuite,
 ];
 
-/// A Brahma app that runs on its own rather than inside the suite (it is not
-/// a Flutter app on brahma_core yet). Its home-screen card opens [page],
-/// where it can be downloaded.
+/// Bundled versions of each built-in suite app (kept in sync with `apps/*/pubspec.yaml`
+/// and verified by `app/test/managed_apps_test.dart`).
+const suiteAppVersions = <String, String>{
+  'artha': '0.2.0-beta.15',
+  'udyoga': '0.11.0',
+  'anveshana': '0.17.0',
+  'vahana': '0.2.1',
+  'vidya': '0.5.0',
+  'bhojana': '0.9.1',
+  'vani': '0.2.0',
+};
+
+/// A companion Brahma app managed directly inside the Brahma Suite
+/// (downloaded, verified, installed, updated, launched, and uninstalled in-app).
 class LinkedApp {
   const LinkedApp({
+    required this.id,
     required this.name,
     required this.tagline,
     required this.icon,
@@ -33,22 +45,25 @@ class LinkedApp {
     this.repo,
   });
 
+  /// Stable lowercase identifier used for managed install folders and registry keys.
+  final String id;
   final String name;
   final String tagline;
   final IconData icon;
   final Color color;
   final Uri page;
 
-  /// Optional GitHub `owner/repo` slug used to check the newest release tag.
+  /// Optional GitHub `owner/repo` slug used to check and install releases.
   final String? repo;
 }
 
 const _ownerSlug = 'sudharamachandranrajeev';
 const _owner = 'https://github.com/$_ownerSlug';
 
-/// The linked apps, in home-screen order after [suiteApps].
+/// The companion Brahma apps, in home-screen order after [suiteApps].
 final linkedApps = <LinkedApp>[
   LinkedApp(
+    id: 'vastra',
     name: 'Vastra',
     tagline: 'Fashion and personal care',
     icon: Icons.checkroom_outlined,
@@ -57,6 +72,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/vastra-fashion-finds',
   ),
   LinkedApp(
+    id: 'arogya',
     name: 'Arogya',
     tagline: 'Health records',
     icon: Icons.medical_services_outlined,
@@ -65,6 +81,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/arogya-health-records-ehr',
   ),
   LinkedApp(
+    id: 'bhandara',
     name: 'Bhandara',
     tagline: 'Storage and disk health',
     icon: Icons.storage_outlined,
@@ -72,16 +89,17 @@ final linkedApps = <LinkedApp>[
     page: Uri.parse('$_owner/bhandara-storage-monitor/releases'),
     repo: '$_ownerSlug/bhandara-storage-monitor',
   ),
-  // No release yet, so the card opens the repository.
   LinkedApp(
+    id: 'ganana',
     name: 'Ganana',
     tagline: 'AI tokens, costs and limits',
     icon: Icons.data_usage_outlined,
     color: const Color(0xFFB07A2E),
-    page: Uri.parse('$_owner/ganana-ai-usage-tracker'),
+    page: Uri.parse('$_owner/ganana-ai-usage-tracker/releases'),
     repo: '$_ownerSlug/ganana-ai-usage-tracker',
   ),
   LinkedApp(
+    id: 'kosha',
     name: 'Kosha',
     tagline: 'Encrypted files and cross-device sync',
     icon: Icons.cloud_sync_outlined,
@@ -90,6 +108,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/kosha-sync-manager',
   ),
   LinkedApp(
+    id: 'sachiva',
     name: 'Sachiva',
     tagline: 'A calm desk assistant for admin work',
     icon: Icons.inbox_outlined,
@@ -98,6 +117,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/sachiva',
   ),
   LinkedApp(
+    id: 'samriddhi',
     name: 'Samriddhi',
     tagline: 'See where your money stands',
     icon: Icons.account_balance_outlined,
@@ -106,6 +126,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/samriddhi-wealth-manager',
   ),
   LinkedApp(
+    id: 'nidhi',
     name: 'Nidhi',
     tagline: 'Private wealth file for personal finance',
     icon: Icons.savings_outlined,
@@ -114,6 +135,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/nidhi-wealth-file',
   ),
   LinkedApp(
+    id: 'paattu',
     name: 'Paattu',
     tagline: 'Free and ad-free music player',
     icon: Icons.music_note_outlined,
@@ -122,6 +144,7 @@ final linkedApps = <LinkedApp>[
     repo: '$_ownerSlug/paattu',
   ),
   LinkedApp(
+    id: 'chithram',
     name: 'Chithram',
     tagline: 'Watch YouTube, live TV and torrents',
     icon: Icons.live_tv_outlined,

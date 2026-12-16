@@ -4,19 +4,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
+import '../app/linked_releases.dart';
+import '../app/managed_apps.dart';
 import '../app/providers.dart';
 
-/// Lets the user choose which Brahma apps appear on the home screen, pin
-/// favourites to the top, and reorder them. Disabling an app never deletes
-/// its encrypted database.
+/// Lets the user install, update, launch, uninstall, pin, reorder, and show/hide
+/// all Brahma modules and companion apps inside the suite.
 class ManageAppsPage extends ConsumerWidget {
   const ManageAppsPage({super.key});
+
+  Future<void> _confirmUninstallSuite(BuildContext context, WidgetRef ref, SuiteApp app) async {
+    final result = await showDialog<({bool confirmed, bool deleteData})>(
+      context: context,
+      builder: (_) => _UninstallDialog(
+        appName: app.identity.name,
+        description:
+            'Removing ${app.identity.name} hides it from Home and pauses its background checks on this device.',
+        deleteDataLabel: 'Also delete local ${app.identity.name} database on this device (cannot be undone)',
+      ),
+    );
+    if (result == null || !result.confirmed || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(managedAppsProvider.notifier).uninstallSuiteModule(app, deleteData: result.deleteData);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            result.deleteData
+                ? 'Removed ${app.identity.name} and deleted its local database.'
+                : 'Removed ${app.identity.name} from Home (saved data kept safely).',
+          ),
+        ),
+      );
+    } on Object catch (e) {
+      final msg = e is ManagedAppException ? e.message : 'Could not remove ${app.identity.name}.';
+      messenger?.showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  Future<void> _confirmUninstallCompanion(BuildContext context, WidgetRef ref, LinkedApp app) async {
+    final result = await showDialog<({bool confirmed, bool deleteData})>(
+      context: context,
+      builder: (_) => _UninstallDialog(
+        appName: app.name,
+        description:
+            'Uninstalls ${app.name} from Brahma\'s managed apps folder. You can install it again anytime.',
+        deleteDataLabel: 'Also delete local app data saved by ${app.name}',
+      ),
+    );
+    if (result == null || !result.confirmed || !context.mounted) return;
+    await ref.read(managedAppsProvider.notifier).uninstallCompanion(app, deleteData: result.deleteData);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
     final notifier = ref.read(appPrefsProvider.notifier);
     final allSuite = prefs.orderedSuiteApps(ref.watch(suiteProvider).apps);
+    final linkedDetails =
+        ref.watch(linkedReleaseDetailsProvider).value ?? const <String, LinkedReleaseInfo>{};
+    final managed = ref.watch(managedAppsProvider);
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
     return PageScaffold(
@@ -37,8 +84,9 @@ class ManageAppsPage extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Turn off any app you do not need right now. Hiding an app pauses its '
-                    'background checks on this device, and your encrypted data stays safe.',
+                    'Install, update, pin, or uninstall Brahma apps right here. Companion apps '
+                    'install cleanly inside Brahma\'s own apps folder, and uninstalling always asks '
+                    'before deleting any saved data.',
                     style: type.bodyMedium,
                   ),
                 ),
@@ -60,6 +108,7 @@ class ManageAppsPage extends ConsumerWidget {
               final id = app.identity.id;
               final enabled = !prefs.isHidden(id);
               final pinned = prefs.isPinned(id);
+              final version = suiteAppVersions[id];
               final own = app.theme(ref, Theme.of(context).brightness).colorScheme;
               return ListTile(
                 key: ValueKey('suite:$id'),
@@ -72,7 +121,15 @@ class ManageAppsPage extends ConsumerWidget {
                   ),
                   child: Icon(app.icon, size: 20, color: own.onPrimary),
                 ),
-                title: Text(app.identity.name),
+                title: Row(
+                  children: [
+                    Flexible(child: Text(app.identity.name, overflow: TextOverflow.ellipsis)),
+                    if (version != null) ...[
+                      const SizedBox(width: 8),
+                      _VersionPill(label: 'v$version', color: own.primary),
+                    ],
+                  ],
+                ),
                 subtitle: Text(app.tagline, maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -85,6 +142,11 @@ class ManageAppsPage extends ConsumerWidget {
                         size: 20,
                       ),
                       onPressed: () => notifier.togglePinned(id),
+                    ),
+                    IconButton(
+                      tooltip: 'Uninstall ${app.identity.name}',
+                      icon: Icon(Icons.delete_outline, color: scheme.onSurfaceVariant, size: 20),
+                      onPressed: () => _confirmUninstallSuite(context, ref, app),
                     ),
                     Switch(value: enabled, onChanged: (v) => notifier.setEnabled(id, v)),
                     ReorderableDragStartListener(
@@ -107,22 +169,26 @@ class ManageAppsPage extends ConsumerWidget {
             child: Column(
               children: [
                 for (final app in linkedApps)
-                  SwitchListTile(
-                    secondary: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: app.color.withValues(
-                          alpha: prefs.isHidden(AppPrefs.linkedAppKey(app)) ? 0.35 : 1,
-                        ),
-                      ),
-                      child: Icon(app.icon, size: 20, color: Colors.white),
-                    ),
-                    title: Text(app.name),
-                    subtitle: Text(app.tagline, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    value: !prefs.isHidden(AppPrefs.linkedAppKey(app)),
-                    onChanged: (v) => notifier.setEnabled(AppPrefs.linkedAppKey(app), v),
+                  _CompanionAppTile(
+                    app: app,
+                    release: linkedDetails[app.repo],
+                    installed: managed.installed[app.id],
+                    job: managed.jobs[app.id],
+                    error: managed.errors[app.id],
+                    shownOnHome: !prefs.isHidden(AppPrefs.linkedAppKey(app)),
+                    onToggleHome: (v) => notifier.setEnabled(AppPrefs.linkedAppKey(app), v),
+                    onInstallOrUpdate: (release) =>
+                        ref.read(managedAppsProvider.notifier).installOrUpdate(app, release),
+                    onLaunch: () async {
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      try {
+                        await ref.read(managedAppsProvider.notifier).launch(app);
+                      } on Object catch (e) {
+                        final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+                        messenger?.showSnackBar(SnackBar(content: Text(msg)));
+                      }
+                    },
+                    onUninstall: () => _confirmUninstallCompanion(context, ref, app),
                   ),
               ],
             ),
@@ -130,6 +196,225 @@ class ManageAppsPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _VersionPill extends StatelessWidget {
+  const _VersionPill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: color.withValues(alpha: 0.14)),
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+class _CompanionAppTile extends StatelessWidget {
+  const _CompanionAppTile({
+    required this.app,
+    required this.release,
+    required this.installed,
+    required this.job,
+    required this.error,
+    required this.shownOnHome,
+    required this.onToggleHome,
+    required this.onInstallOrUpdate,
+    required this.onLaunch,
+    required this.onUninstall,
+  });
+
+  final LinkedApp app;
+  final LinkedReleaseInfo? release;
+  final InstalledAppRecord? installed;
+  final ManagedAppJob? job;
+  final String? error;
+  final bool shownOnHome;
+  final ValueChanged<bool> onToggleHome;
+  final void Function(LinkedReleaseInfo release) onInstallOrUpdate;
+  final VoidCallback onLaunch;
+  final VoidCallback onUninstall;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final hasUpdate =
+        installed != null && release != null && isNewerReleaseVersion(release!.version, installed!.version);
+    final canInstall = release != null && release!.canInstall;
+    final versionLabel = hasUpdate
+        ? 'v${installed!.version} → ${release!.tag}'
+        : (release?.tag ?? (installed != null ? 'v${installed!.version}' : null));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  color: app.color.withValues(alpha: shownOnHome ? 1 : 0.35),
+                ),
+                child: Icon(app.icon, size: 20, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            app.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: type.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (versionLabel != null) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: _VersionPill(
+                              label: versionLabel,
+                              color: hasUpdate ? Status.warning.color : app.color,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      app.tagline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              Tooltip(
+                message: shownOnHome ? 'Shown on Home' : 'Hidden from Home',
+                child: Switch(value: shownOnHome, onChanged: onToggleHome),
+              ),
+            ],
+          ),
+          if (job != null) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(value: job!.progress, minHeight: 5),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              job!.progress != null ? '${job!.message} (${(job!.progress! * 100).round()}%)' : job!.message,
+              style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (hasUpdate && canInstall)
+                  FilledButton.icon(
+                    onPressed: () => onInstallOrUpdate(release!),
+                    icon: const Icon(Icons.system_update_alt, size: 16),
+                    label: const Text('Update'),
+                  ),
+                if (installed != null)
+                  FilledButton.tonalIcon(
+                    onPressed: onLaunch,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Open'),
+                  ),
+                if (installed == null && canInstall)
+                  FilledButton.tonalIcon(
+                    onPressed: () => onInstallOrUpdate(release!),
+                    icon: const Icon(Icons.download_outlined, size: 16),
+                    label: const Text('Get'),
+                  ),
+                if (installed != null)
+                  OutlinedButton.icon(
+                    onPressed: onUninstall,
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: const Text('Uninstall'),
+                  ),
+                if (installed == null && !canInstall)
+                  Text(
+                    'No release for this device yet',
+                    style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ],
+          if (error != null && job == null) ...[
+            const SizedBox(height: 6),
+            Text(error!, style: type.bodySmall?.copyWith(color: scheme.error)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UninstallDialog extends StatefulWidget {
+  const _UninstallDialog({required this.appName, required this.description, required this.deleteDataLabel});
+
+  final String appName;
+  final String description;
+  final String deleteDataLabel;
+
+  @override
+  State<_UninstallDialog> createState() => _UninstallDialogState();
+}
+
+class _UninstallDialogState extends State<_UninstallDialog> {
+  var _deleteData = false;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Uninstall ${widget.appName}?'),
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.description),
+          const SizedBox(height: 12),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _deleteData,
+            onChanged: (v) => setState(() => _deleteData = v ?? false),
+            title: Text(widget.deleteDataLabel, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop((confirmed: false, deleteData: false)),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.of(context).pop((confirmed: true, deleteData: _deleteData)),
+        child: const Text('Uninstall'),
+      ),
+    ],
+  );
 }
 
 /// Settings card that opens [ManageAppsPage] and shows how many apps are on.
@@ -148,8 +433,8 @@ class ManageAppsCard extends ConsumerWidget {
       padding: EdgeInsets.zero,
       child: ListTile(
         leading: const Icon(Icons.apps_outlined),
-        title: const Text('Choose your apps'),
-        subtitle: Text('$shown of $total apps shown on Home'),
+        title: const Text('Choose & manage apps'),
+        subtitle: Text('$shown of $total apps shown on Home — install, update, or uninstall'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () =>
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage())),
