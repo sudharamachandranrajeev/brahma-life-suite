@@ -393,7 +393,7 @@ void main() {
 
       // One added earlier (by hand or by an older Vidya) is passed over.
       final t = await topic('Centering');
-      await book.addItem(t.id, 'article', 'Old advert', url: advert['url']! as String, required: true);
+      await book.addItem(t.id, 'article', 'Old advert', url: advert['url']!, required: true);
       var n = await next();
       expect(n!.item!.title, 'Centering talk');
 
