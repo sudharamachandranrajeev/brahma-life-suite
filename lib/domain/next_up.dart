@@ -28,7 +28,8 @@ typedef NextUp = ({Program? program, Course course, Topic topic, StudyItem? item
 /// plan's week order) and then the order they were added; topics and items
 /// by their list order. In the first open topic, the next open required
 /// item comes first, then an unpassed quiz, then any other open item
-/// (interview drills aside). [quizPercents] holds each topic's last quiz
+/// (interview drills aside). Job adverts are never next up: they belong in
+/// Udyoga (see [isJobAdvert]). [quizPercents] holds each topic's last quiz
 /// score. With [courseId], only that course. Null when nothing is waiting.
 NextUp? nextUp({
   required List<Program> programs,
@@ -77,7 +78,7 @@ NextUp? nextUp({
 
   final byTopic = <String, List<StudyItem>>{};
   for (final i in items) {
-    if (!i.deleted && i.retired.isEmpty) (byTopic[i.topicId] ??= []).add(i);
+    if (!i.deleted && i.retired.isEmpty && !isJobAdvert(i.url)) (byTopic[i.topicId] ??= []).add(i);
   }
   int byOrd(({int ord, String id}) a, ({int ord, String id}) b) =>
       a.ord != b.ord ? a.ord.compareTo(b.ord) : a.id.compareTo(b.id);

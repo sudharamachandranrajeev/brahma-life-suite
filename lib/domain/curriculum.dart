@@ -455,6 +455,8 @@ List<PlanItem> _items(Map topic, String topicTitle, [Map<String, String> topicNa
     final url = _str(x['url'], 500);
     final title = _str(x['title'], _maxTitle).isNotEmpty ? _str(x['title'], _maxTitle) : url;
     if (title.isEmpty) continue;
+    // A job advert closes: it belongs in Udyoga, not in a course.
+    if (isJobAdvert(url)) continue;
     var type = itemTypeOf(_str(x['type'], 40));
     // A capstone comes only from a `capstone` block, with its rules.
     if (type == capstoneType) type = '';
