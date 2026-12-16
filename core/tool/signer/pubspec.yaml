@@ -1,0 +1,12 @@
+name: update_signer
+description: "Signs release checksums for the Brahma apps' in-app updaters. Depends on cryptography only."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.5
+
+# Pinned exactly, with pubspec.lock checked in: release CI builds this with
+# `dart pub get --enforce-lockfile`, and nothing else runs next to the key.
+dependencies:
+  cryptography: 2.9.0
