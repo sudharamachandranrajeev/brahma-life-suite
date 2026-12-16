@@ -75,6 +75,9 @@ const eventKinds = {
   neverLookedKind: ('Never looked at', null),
   neverAppliedKind: ('Never applied', null),
   didntApplyKind: ("Didn't apply – pick reasons", null),
+  // Udyoga itself let the person down while applying: logged on the
+  // application and queued as a problem report for a fix.
+  udyogaFailedKind: ("Udyoga didn't work", null),
   'note': ('Note', null),
 };
 
@@ -82,12 +85,36 @@ const eventKinds = {
 const neverLookedKind = 'never_looked', neverAppliedKind = 'never_applied', didntApplyKind = 'didnt_apply';
 const notAppliedKinds = {neverLookedKind, neverAppliedKind, didntApplyKind};
 
+/// The "Log what happened" kind for Udyoga failing while applying.
+const udyogaFailedKind = 'udyoga_failed';
+
+/// What can go wrong in Udyoga while applying, for "Udyoga didn't work".
+const udyogaProblems = <({String code, String label})>[
+  (code: 'page_load', label: "The site didn't open or load"),
+  (code: 'scroll', label: "The page wouldn't scroll"),
+  (code: 'button', label: 'A button or link did nothing'),
+  (code: 'dropdown', label: "A drop-down wouldn't open"),
+  (code: 'typing', label: "I couldn't type in a box"),
+  (code: 'fill_wrong', label: 'Fill from my answers put things in the wrong boxes'),
+  (code: 'fill_missed', label: 'Fill from my answers missed boxes'),
+  (code: 'upload', label: "Uploading a file didn't work"),
+  (code: 'sign_in', label: "Signing in didn't work"),
+  (code: 'other', label: 'Something else'),
+];
+
 /// The "Log what happened" kind that also asks why (domain/skip_reasons.dart).
 const gaveUpEventKind = 'form_abandoned';
 
 /// The person's own steps before applying, which the employer never saw:
 /// kept out of what the AI is told when drafting to the employer.
-const ownEventKinds = {'viewed', 'shortlisted_self', 'form_started', gaveUpEventKind, ...notAppliedKinds};
+const ownEventKinds = {
+  'viewed',
+  'shortlisted_self',
+  'form_started',
+  gaveUpEventKind,
+  udyogaFailedKind,
+  ...notAppliedKinds,
+};
 
 const leadKinds = {
   'recruiter': 'Recruiter',

@@ -42,6 +42,7 @@ const _eventIcons = {
   'shortlisted_self': Icons.star_outline,
   'form_started': Icons.edit_document,
   'form_abandoned': Icons.do_not_disturb_on_outlined,
+  udyogaFailedKind: Icons.bug_report_outlined,
   'note': Icons.sticky_note_2_outlined,
 };
 
@@ -802,6 +803,8 @@ class ApplicationPage extends ConsumerWidget {
     final summary = TextEditingController();
     // "Gave up on the form": why, from the "Can't apply" reasons.
     var reasons = <String>{};
+    // "Udyoga didn't work": what went wrong.
+    var problems = <String>{};
     final saved = await showFormDialog(
       context,
       title: 'Log what happened',
@@ -834,13 +837,40 @@ class ApplicationPage extends ConsumerWidget {
           Field(time, 'Time', hint: '14:30'),
           if (kind == gaveUpEventKind)
             GaveUpChips(picked: reasons, onChanged: (v) => setState(() => reasons = v)),
+          if (kind == udyogaFailedKind) ...[
+            const Text(
+              'Sorry it let you down. Tick what went wrong: it is noted on this application and kept '
+              'as a problem report (Settings > Problem reports) so it can be fixed. The report keeps '
+              "the site's name and what you write here, not the job or employer.",
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in udyogaProblems)
+                  FilterChip(
+                    key: ValueKey('problem-${p.code}'),
+                    label: Text(p.label),
+                    selected: problems.contains(p.code),
+                    onSelected: (on) => setState(() => on ? problems.add(p.code) : problems.remove(p.code)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           Field(
             summary,
-            kind == gaveUpEventKind ? 'Note (optional)' : 'Details',
+            kind == gaveUpEventKind
+                ? 'Note (optional)'
+                : kind == udyogaFailedKind
+                ? 'What happened (optional)'
+                : 'Details',
             lines: 2,
             hint: switch (kind) {
               'interview' => 'Panel interview, 45 minutes, Teams',
               gaveUpEventKind => 'What stopped you',
+              udyogaFailedKind => 'The Apply button did nothing',
               'viewed' || 'shortlisted_self' || 'form_started' => 'What happened',
               _ => 'What they said',
             },
@@ -853,8 +883,13 @@ class ApplicationPage extends ConsumerWidget {
         final t = time.text.trim();
         if (t.isNotEmpty && !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(t)) return 'Time as 14:30';
         final at = t.isEmpty ? '${date}T09:00' : '${date}T${t.padLeft(5, '0')}';
+        if (kind == udyogaFailedKind && problems.isEmpty && summary.text.trim().isEmpty) {
+          return 'Tick what went wrong, or say what happened';
+        }
         await ref.mutate((s) async {
-          if (kind == gaveUpEventKind) {
+          if (kind == udyogaFailedKind) {
+            await s.book.logUdyogaFailed(a, problems: problems, note: summary.text.trim(), at: at);
+          } else if (kind == gaveUpEventKind) {
             // The note stays with the reasons; the timeline says only what
             // happened and why, in the reasons' words.
             await s.book.logEvent(
