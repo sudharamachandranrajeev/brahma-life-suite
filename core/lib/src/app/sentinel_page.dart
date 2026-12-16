@@ -178,17 +178,72 @@ class _SentinelPageState extends ConsumerState<SentinelPage> {
                     ],
                   ),
                 ),
-              ListTile(
-                title: const Text('Snoozed'),
-                subtitle: Text(r.snoozed == 0 ? 'Nothing snoozed.' : '${r.snoozed} hidden for now.'),
-                trailing: OutlinedButton(
-                  onPressed: r.snoozed == 0 ? null : () => ref.read(snoozesProvider.notifier).restore(),
-                  child: const Text('Show again'),
-                ),
-              ),
+              _SnoozeManagerSection(report: r),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _SnoozeManagerSection extends ConsumerWidget {
+  const _SnoozeManagerSection({required this.report});
+
+  final SentinelReport report;
+
+  Future<void> _runAction(BuildContext context, Future<void> Function() action) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await action();
+    } on Object {
+      messenger?.showSnackBar(const SnackBar(content: Text('Could not update snoozed Sentinel checks.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snoozes = ref.watch(snoozesProvider).value ?? const <String, String>{};
+    final byId = <String, Finding>{for (final f in report.snoozedFindings) f.id: f};
+    final ids = snoozes.keys.toList()..sort();
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          title: const Text('Snoozed & muted checks'),
+          subtitle: Text(
+            ids.isEmpty
+                ? 'No snoozed checks — all Sentinel alerts are active.'
+                : '${ids.length} ${ids.length == 1 ? 'check' : 'checks'} snoozed on this device.',
+          ),
+          trailing: OutlinedButton(
+            onPressed: ids.isEmpty
+                ? null
+                : () => _runAction(context, () => ref.read(snoozesProvider.notifier).restore()),
+            child: const Text('Restore all'),
+          ),
+        ),
+        for (final id in ids)
+          ListTile(
+            dense: true,
+            leading: Icon(
+              byId[id] != null ? sentinelIcon(byId[id]!.status) : Icons.notifications_off_outlined,
+              size: 20,
+              color: byId[id] != null ? byId[id]!.status.color : scheme.onSurfaceVariant,
+            ),
+            title: Text(byId[id]?.title ?? id, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              'Hidden until ${snoozes[id]}',
+              style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            trailing: TextButton(
+              onPressed: () => _runAction(context, () => ref.read(snoozesProvider.notifier).unsnooze(id)),
+              child: const Text('Restore'),
+            ),
+          ),
       ],
     );
   }
