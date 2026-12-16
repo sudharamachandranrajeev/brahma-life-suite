@@ -10,10 +10,13 @@ import 'package:http/http.dart' as http;
 import '../identity.dart';
 import '../sentinel/releases.dart';
 import 'providers.dart';
+import 'update_signing.dart';
 
 /// The in-app updater: finds a newer release of a standalone app on GitHub,
 /// downloads this device's file, checks it against the release's
 /// SHA256SUMS.txt and installs it. Nothing is installed that does not match.
+/// When the app has [AppIdentity.updateKeys], SHA256SUMS.txt itself is
+/// trusted only with a valid signature by one of them (SHA256SUMS.txt.sig).
 ///
 /// Each app opts in by overriding [updaterProvider] in its own main(), in a
 /// release build. The Brahma Suite app hosts modules without one, since the
@@ -149,6 +152,7 @@ class AppUpdater {
       );
     }
     final sumsBody = await (await _send(sums.url)).stream.toBytes().timeout(const Duration(seconds: 30));
+    await _checkSigned(release, sumsBody);
     final expected = parseChecksums(utf8.decode(sumsBody))[asset.name];
     if (expected == null) throw UpdateException('${asset.name} is missing from the release checksums.');
 
@@ -181,6 +185,20 @@ class AppUpdater {
       throw UpdateException('The download did not match its checksum, so it was not installed.');
     }
     return part.rename(file.path);
+  }
+
+  /// Throws unless [sums] (the exact bytes of SHA256SUMS.txt) carries a valid
+  /// signature by one of the app's update keys. No keys: nothing to check.
+  Future<void> _checkSigned(Release release, List<int> sums) async {
+    if (app.updateKeys.isEmpty) return;
+    final asset = release.assets[checksumsSignatureName];
+    final sig = asset == null
+        ? null
+        : await (await _send(asset.url)).stream.toBytes().timeout(const Duration(seconds: 30));
+    if (sig == null ||
+        !await checksumsSignedBy(sums, utf8.decode(sig, allowMalformed: true), app.updateKeys)) {
+      throw UpdateException(unsignedUpdateMessage(app.name));
+    }
   }
 
   /// Installs a checked [file]. Android opens its installer; Windows runs the

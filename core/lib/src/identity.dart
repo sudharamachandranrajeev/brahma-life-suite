@@ -5,7 +5,13 @@
 /// all of them. Each app keeps its own keychain entries, database file and
 /// link scheme.
 class AppIdentity {
-  const AppIdentity({required this.id, required this.name, required this.androidPackage, this.releases});
+  const AppIdentity({
+    required this.id,
+    required this.name,
+    required this.androidPackage,
+    this.releases,
+    this.updateKeys = const [],
+  });
 
   /// Lower-case id: keychain prefix, database file name and link scheme.
   final String id;
@@ -19,6 +25,13 @@ class AppIdentity {
   /// The GitHub repository ("owner/name") whose releases ship this app, so
   /// Sentinel can say when a newer one is out; null for no update check.
   final String? releases;
+
+  /// Base64 raw Ed25519 public keys the publisher signs each release's
+  /// SHA256SUMS.txt with (see `update_signing.dart`). With any key here the
+  /// in-app updater installs nothing whose checksums are not signed by one
+  /// of them; a list, so a new key can ship before the old one retires.
+  /// Empty: checksums are trusted unsigned, as before.
+  final List<String> updateKeys;
 
   String get linkScheme => id;
   String get linkChannel => '$androidPackage/links';

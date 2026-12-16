@@ -52,27 +52,51 @@ void main() {
     setUp(() async => dir = await Directory.systemTemp.createTemp('brahma-update'));
     tearDown(() => dir.delete(recursive: true));
 
-    AppUpdater updater(List<int> file, {String? sum, List<List<String>>? ran}) {
+    /// An updater for a release holding [file]. [sums] replaces the served
+    /// SHA256SUMS.txt; [sig] is served as SHA256SUMS.txt.sig (none: the
+    /// release has no such file); [keys] are the app's update keys.
+    AppUpdater updater(
+      List<int> file, {
+      String? sum,
+      String? sums,
+      String? sig,
+      List<String> keys = const [],
+      List<List<String>>? ran,
+    }) {
       const name = 'Example-0.2.0-linux-x64.tar.gz';
       final client = MockClient((req) async {
         final url = '${req.url}';
         if (url.startsWith('https://api.github.com/')) {
           return http.Response(
             jsonEncode([
-              _release('v0.2.0', assets: {name: _dl(name), 'SHA256SUMS.txt': _dl('SHA256SUMS.txt')}),
+              _release(
+                'v0.2.0',
+                assets: {
+                  name: _dl(name),
+                  'SHA256SUMS.txt': _dl('SHA256SUMS.txt'),
+                  if (sig != null) 'SHA256SUMS.txt.sig': _dl('SHA256SUMS.txt.sig'),
+                },
+              ),
             ]),
             200,
           );
         }
         if (url == _dl('SHA256SUMS.txt')) {
-          return http.Response('${sum ?? sha256.convert(file)}  $name\n', 200);
+          return http.Response(sums ?? '${sum ?? sha256.convert(file)}  $name\n', 200);
         }
+        if (url == _dl('SHA256SUMS.txt.sig') && sig != null) return http.Response(sig, 200);
         if (url == _dl(name)) return http.Response.bytes(file, 200);
         return http.Response('', 404);
       });
       return AppUpdater(
         client,
-        app: _app,
+        app: AppIdentity(
+          id: _app.id,
+          name: _app.name,
+          releases: _app.releases,
+          androidPackage: _app.androidPackage,
+          updateKeys: keys,
+        ),
         current: '0.1.0',
         dir: Directory('${dir.path}/updates'),
         os: 'linux',
@@ -116,6 +140,89 @@ void main() {
         throwsA(isA<UpdateException>().having((e) => e.message, 'message', contains('checksum'))),
       );
       expect(Directory('${dir.path}/updates').listSync(), isEmpty);
+    });
+
+    group('signed checksums', () {
+      const name = 'Example-0.2.0-linux-x64.tar.gz';
+      final file = [1, 2, 3, 4];
+      final sums = '${sha256.convert(file)}  $name\n';
+      late ({String seed, String publicKey}) a, b;
+      setUpAll(() async {
+        // Test keys, made here and thrown away; no real key is in the repo.
+        a = await newUpdateKeyPair();
+        b = await newUpdateKeyPair();
+      });
+      Future<String> signedBy(({String seed, String publicKey}) k, [String? text]) =>
+          signChecksums(utf8.encode(text ?? sums), base64.decode(k.seed));
+      final refused = throwsA(
+        isA<UpdateException>().having(
+          (e) => e.message,
+          'message',
+          'This update is not signed by Example\'s publisher, so it was not installed.',
+        ),
+      );
+
+      Future<void> downloads(AppUpdater u) async {
+        final f = await u.download((await u.check())!);
+        expect(f.readAsBytesSync(), file);
+      }
+
+      Future<void> isRefused(AppUpdater u) async {
+        await expectLater(u.download((await u.check())!), refused);
+        // Refused before the installer is fetched: nothing is left behind.
+        final updates = Directory('${dir.path}/updates');
+        expect(updates.existsSync() ? updates.listSync() : const [], isEmpty);
+      }
+
+      test('a valid signature passes', () async {
+        await downloads(updater(file, sig: await signedBy(a), keys: [a.publicKey]));
+      });
+
+      test('tampered checksums fail', () async {
+        final other = '${'0' * 64}  $name\n';
+        await isRefused(updater(file, sums: other, sig: await signedBy(a), keys: [a.publicKey]));
+        // Even a change that keeps the checksum: one extra line.
+        await isRefused(
+          updater(file, sums: '$sums${'1' * 64}  extra\n', sig: await signedBy(a), keys: [a.publicKey]),
+        );
+      });
+
+      test('a signature by another key fails', () async {
+        await isRefused(updater(file, sig: await signedBy(b), keys: [a.publicKey]));
+      });
+
+      test('a missing or unreadable signature fails when the app has keys', () async {
+        await isRefused(updater(file, keys: [a.publicKey]));
+        await isRefused(updater(file, sig: 'not base64 at all', keys: [a.publicKey]));
+        await isRefused(updater(file, sig: '', keys: [a.publicKey]));
+      });
+
+      test('either of two keys is accepted', () async {
+        final keys = [a.publicKey, b.publicKey];
+        await downloads(updater(file, sig: await signedBy(a), keys: keys));
+        await downloads(updater(file, sig: await signedBy(b), keys: keys));
+      });
+
+      test('a placeholder key accepts nothing', () async {
+        await isRefused(updater(file, sig: await signedBy(a), keys: ['PLACEHOLDER-set-before-release']));
+      });
+
+      test('with no keys, checksums are trusted unsigned as before', () async {
+        await downloads(updater(file));
+        await downloads(updater(file, sig: 'ignored'));
+      });
+
+      test('the signature covers the exact bytes', () async {
+        final sig = await signedBy(a);
+        expect(await checksumsSignedBy(utf8.encode(sums), sig, [a.publicKey]), isTrue);
+        expect(
+          await checksumsSignedBy(utf8.encode(sums.replaceAll('\n', '\r\n')), sig, [a.publicKey]),
+          isFalse,
+        );
+        expect(await checksumsSignedBy(utf8.encode(sums), sig, const []), isFalse);
+        expect(base64.decode(sig.trim()), hasLength(64));
+        expect(sig, endsWith('\n'));
+      });
     });
 
     test('no update when this build is the newest', () async {
