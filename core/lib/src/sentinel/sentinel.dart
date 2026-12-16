@@ -120,6 +120,7 @@ const _order = [Status.critical, Status.serious, Status.warning, Status.info];
 
 final sentinelProvider = Provider<SentinelReport>((ref) {
   final snoozes = ref.watch(snoozesProvider).value ?? const {};
+  final now = today();
   var checking = false, snoozed = 0;
   final shown = <Finding>[];
   final hidden = <Finding>[];
@@ -146,7 +147,8 @@ final sentinelProvider = Provider<SentinelReport>((ref) {
     }
     final checkShown = <Finding>[];
     for (final f in raw) {
-      if (snoozes.containsKey(f.id)) {
+      final until = snoozes[f.id];
+      if (until != null && isValidIsoDate(until) && until.compareTo(now) > 0) {
         snoozed++;
         hidden.add(f);
       } else {
@@ -179,7 +181,11 @@ void recheck(WidgetRef ref) {
 /// device only, like the findings themselves.
 class Snoozes extends AsyncNotifier<Map<String, String>> {
   static const _key = 'sentinel.snoozed';
-  static final _isoDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  static const maxEntries = 128;
+  static const _maxInspectedEntries = 512;
+  static const _maxIdLength = 128;
+  static const _maxStoredBytes = 32768;
+  static final _controlChars = RegExp(r'[\x00-\x1F\x7F]');
   Future<void> _queue = Future<void>.value();
 
   Future<T> _serialized<T>(Future<T> Function() action) {
@@ -188,22 +194,31 @@ class Snoozes extends AsyncNotifier<Map<String, String>> {
     return run;
   }
 
+  static bool _isValidId(String id) =>
+      id.isNotEmpty && id.length <= _maxIdLength && !_controlChars.hasMatch(id);
+
+  static Map<String, String> _pruneActive(Map<String, String> source, String now) => {
+    for (final e in source.entries)
+      if (_isValidId(e.key) && isValidIsoDate(e.value) && e.value.compareTo(now) > 0) e.key: e.value,
+  };
+
   @override
   Future<Map<String, String>> build() async {
     final saved = await ref.watch(coreSessionProvider).db.localSetting(_key);
-    if (saved == null || saved.isEmpty || saved.length > 32768) return const {};
+    if (saved == null || saved.isEmpty || saved.length > _maxStoredBytes) return const {};
     try {
       final decoded = jsonDecode(saved);
       if (decoded is! Map) return const {};
       final now = today();
       final out = <String, String>{};
+      var inspected = 0;
       for (final entry in decoded.entries) {
-        if (out.length >= 256) break;
+        if (inspected++ >= _maxInspectedEntries || out.length >= maxEntries) break;
         final k = entry.key;
         final v = entry.value;
         if (k is! String || v is! String) continue;
         final id = k.trim();
-        if (id.isEmpty || id.length > 128 || !_isoDatePattern.hasMatch(v)) continue;
+        if (!_isValidId(id) || !isValidIsoDate(v)) continue;
         if (v.compareTo(now) > 0) out[id] = v;
       }
       return out;
@@ -219,27 +234,42 @@ class Snoozes extends AsyncNotifier<Map<String, String>> {
 
   Future<void> _persist(Map<String, String> next) async {
     if (!ref.mounted) return;
-    await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next));
+    final encoded = jsonEncode(next);
+    if (encoded.length > _maxStoredBytes) {
+      throw StateError('Snoozed checks list exceeds maximum storage size');
+    }
+    await ref.read(coreSessionProvider).db.setLocalSetting(_key, encoded);
     if (ref.mounted) state = AsyncData(next);
   }
 
   Future<void> snooze(String id, {int days = 30}) => _serialized(() async {
     if (!ref.mounted) return;
     final cleanId = id.trim();
-    if (cleanId.isEmpty || cleanId.length > 128) return;
+    if (!_isValidId(cleanId)) return;
     final cur = await _current();
     if (!ref.mounted) return;
+    final now = today();
+    final next = _pruneActive(cur, now);
     final clampedDays = days.clamp(1, 365);
-    final next = {...cur, cleanId: addDays(today(), clampedDays)};
+    next[cleanId] = addDays(now, clampedDays);
+    // Enforce entry cap by evicting earliest-expiring entries if needed.
+    while (next.length > maxEntries) {
+      final earliest = next.entries.reduce((a, b) => a.value.compareTo(b.value) <= 0 ? a : b).key;
+      next.remove(earliest);
+    }
     await _persist(next);
   });
 
   /// Restores a single snoozed finding by [id] so it shows again immediately.
   Future<void> unsnooze(String id) => _serialized(() async {
     if (!ref.mounted) return;
+    final cleanId = id.trim();
+    if (cleanId.isEmpty) return;
     final cur = await _current();
-    if (!ref.mounted || !cur.containsKey(id)) return;
-    final next = {...cur}..remove(id);
+    if (!ref.mounted) return;
+    final next = _pruneActive(cur, today());
+    final removed = next.remove(cleanId) != null;
+    if (!removed && next.length == cur.length) return;
     await _persist(next);
   });
 

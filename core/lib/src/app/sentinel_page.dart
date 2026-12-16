@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../dates.dart';
 import '../db/synced_database.dart' show appDataDirectory;
 import '../help/ask_ai_ui.dart';
 import '../sentinel/core_checks.dart';
@@ -187,27 +188,61 @@ class _SentinelPageState extends ConsumerState<SentinelPage> {
   }
 }
 
-class _SnoozeManagerSection extends ConsumerWidget {
+class _SnoozeManagerSection extends ConsumerStatefulWidget {
   const _SnoozeManagerSection({required this.report});
 
   final SentinelReport report;
 
-  Future<void> _runAction(BuildContext context, Future<void> Function() action) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+  @override
+  ConsumerState<_SnoozeManagerSection> createState() => _SnoozeManagerSectionState();
+}
+
+class _SnoozeManagerSectionState extends ConsumerState<_SnoozeManagerSection> {
+  var _busy = false;
+
+  Future<void> _runAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       await action();
     } on Object {
-      messenger?.showSnackBar(const SnackBar(content: Text('Could not update snoozed Sentinel checks.')));
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(const SnackBar(content: Text('Could not update snoozed Sentinel checks.')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final snoozes = ref.watch(snoozesProvider).value ?? const <String, String>{};
-    final byId = <String, Finding>{for (final f in report.snoozedFindings) f.id: f};
-    final ids = snoozes.keys.toList()..sort();
+  Widget build(BuildContext context) {
+    final snoozesAsync = ref.watch(snoozesProvider);
+    final now = today();
+    final rawSnoozes = snoozesAsync.value ?? const <String, String>{};
+    final activeSnoozes = <String, String>{
+      for (final e in rawSnoozes.entries)
+        if (isValidIsoDate(e.value) && e.value.compareTo(now) > 0) e.key: e.value,
+    };
+    final byId = <String, Finding>{for (final f in widget.report.snoozedFindings) f.id: f};
+    final ids = activeSnoozes.keys.toList()..sort();
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
+
+    if (snoozesAsync.isLoading && !snoozesAsync.hasValue) {
+      return const ListTile(title: Text('Snoozed & muted checks'), subtitle: Text('Loading snoozed checks…'));
+    }
+
+    if (snoozesAsync.hasError && !snoozesAsync.hasValue) {
+      return ListTile(
+        title: const Text('Snoozed & muted checks'),
+        subtitle: const Text('Could not load snoozed checks.'),
+        trailing: OutlinedButton(
+          onPressed: () => ref.invalidate(snoozesProvider),
+          child: const Text('Retry'),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,9 +255,9 @@ class _SnoozeManagerSection extends ConsumerWidget {
                 : '${ids.length} ${ids.length == 1 ? 'check' : 'checks'} snoozed on this device.',
           ),
           trailing: OutlinedButton(
-            onPressed: ids.isEmpty
+            onPressed: _busy || ids.isEmpty
                 ? null
-                : () => _runAction(context, () => ref.read(snoozesProvider.notifier).restore()),
+                : () => _runAction(() => ref.read(snoozesProvider.notifier).restore()),
             child: const Text('Restore all'),
           ),
         ),
@@ -236,11 +271,13 @@ class _SnoozeManagerSection extends ConsumerWidget {
             ),
             title: Text(byId[id]?.title ?? id, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(
-              'Hidden until ${snoozes[id]}',
+              'Hidden until ${activeSnoozes[id]}',
               style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
             trailing: TextButton(
-              onPressed: () => _runAction(context, () => ref.read(snoozesProvider.notifier).unsnooze(id)),
+              onPressed: _busy
+                  ? null
+                  : () => _runAction(() => ref.read(snoozesProvider.notifier).unsnooze(id)),
               child: const Text('Restore'),
             ),
           ),
@@ -457,7 +494,17 @@ class _FindingCard extends ConsumerWidget {
               children: [
                 AskAiButton(screen: 'Sentinel', topic: [f.title, f.why, ?f.steps].join('\n')),
                 TextButton(
-                  onPressed: () => ref.read(snoozesProvider.notifier).snooze(f.id),
+                  onPressed: () async {
+                    try {
+                      await ref.read(snoozesProvider.notifier).snooze(f.id);
+                    } on Object {
+                      if (context.mounted) {
+                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                          const SnackBar(content: Text('Could not update snoozed Sentinel checks.')),
+                        );
+                      }
+                    }
+                  },
                   child: const Text('Snooze 30 days'),
                 ),
                 if (f.fix case final fix?)

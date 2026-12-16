@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,12 +10,14 @@ class _FakeDb implements SyncedDatabase {
   final Map<String, String> settings = {};
   bool failWrites = false;
   int writeCount = 0;
+  Completer<void>? writeGate;
 
   @override
   Future<String?> localSetting(String key) async => settings[key];
 
   @override
   Future<void> setLocalSetting(String key, String value) async {
+    if (writeGate case final gate?) await gate.future;
     if (failWrites) throw StateError('Simulated DB write failure');
     writeCount++;
     settings[key] = value;
@@ -61,7 +66,7 @@ const _app = AppIdentity(
 
 void main() {
   group('Snoozes notifier', () {
-    test('snooze, unsnooze single item, no-op skip, restore all, and persist across containers', () async {
+    test('snooze, trimmed unsnooze, no-op skip, restore all, and persist across containers', () async {
       final db = _FakeDb();
       final session = _FakeSession(db);
       final c1 = ProviderContainer(overrides: [coreSessionProvider.overrideWithValue(session)]);
@@ -69,10 +74,11 @@ void main() {
 
       expect(await c1.read(snoozesProvider.future), isEmpty);
 
-      await c1.read(snoozesProvider.notifier).snooze('sync.stale', days: 14);
-      await c1.read(snoozesProvider.notifier).snooze('backup.overdue', days: 7);
+      await c1.read(snoozesProvider.notifier).snooze('sync.stale', days: 0); // clamped to 1
+      await c1.read(snoozesProvider.notifier).snooze('backup.overdue', days: 9999); // clamped to 365
       final afterSnooze = c1.read(snoozesProvider).value!;
-      expect(afterSnooze.keys.toSet(), {'sync.stale', 'backup.overdue'});
+      expect(afterSnooze['sync.stale'], addDays(today(), 1));
+      expect(afterSnooze['backup.overdue'], addDays(today(), 365));
 
       // Reload from fresh container to prove DB persistence.
       final c2 = ProviderContainer(overrides: [coreSessionProvider.overrideWithValue(session)]);
@@ -84,8 +90,8 @@ void main() {
       await c2.read(snoozesProvider.notifier).unsnooze('nonexistent.id');
       expect(db.writeCount, writesBefore);
 
-      // Single unsnooze removes only that finding.
-      await c2.read(snoozesProvider.notifier).unsnooze('sync.stale');
+      // Single unsnooze trims whitespace and removes only that finding.
+      await c2.read(snoozesProvider.notifier).unsnooze('  sync.stale  ');
       expect(c2.read(snoozesProvider).value!.keys.toList(), ['backup.overdue']);
 
       // Restore all clears remaining snoozes.
@@ -93,44 +99,78 @@ void main() {
       expect(c2.read(snoozesProvider).value, isEmpty);
     });
 
-    test('safely handles corrupted, non-map, oversized, expired, and malformed stored JSON', () async {
-      for (final bad in ['{bad json', '[]', '{"x":"${'a' * 33000}"}', '{"a":123,"b":"not-a-date"}']) {
+    test('rejects invalid calendar dates, control chars, oversized IDs, and enforces entry cap', () async {
+      final badPayloads = [
+        '{bad json',
+        '[]',
+        '{"x":"${'a' * 33000}"}',
+        '{"a":123,"b":"not-a-date","c":"9999-99-99","d":"2026-02-31","e":"2026-13-01"}',
+        jsonEncode({'bad\nid': '2099-01-01', 'bad\x00id': '2099-01-01', 'a' * 129: '2099-01-01'}),
+      ];
+      for (final bad in badPayloads) {
         final db = _FakeDb()..settings['sentinel.snoozed'] = bad;
         final c = ProviderContainer(overrides: [coreSessionProvider.overrideWithValue(_FakeSession(db))]);
         addTearDown(c.dispose);
         expect(await c.read(snoozesProvider.future), isEmpty);
       }
 
-      // Expired date is filtered out while future date is kept.
+      // Expired date is filtered out while valid future date is kept.
       final db = _FakeDb()
         ..settings['sentinel.snoozed'] = '{"old.check":"2020-01-01","future.check":"2099-12-31"}';
       final c = ProviderContainer(overrides: [coreSessionProvider.overrideWithValue(_FakeSession(db))]);
       addTearDown(c.dispose);
       expect(await c.read(snoozesProvider.future), {'future.check': '2099-12-31'});
+
+      // Invalid IDs are ignored by snooze().
+      await c.read(snoozesProvider.notifier).snooze('bad\nid');
+      await c.read(snoozesProvider.notifier).snooze('   ');
+      await c.read(snoozesProvider.notifier).snooze('x' * 129);
+      expect(c.read(snoozesProvider).value, {'future.check': '2099-12-31'});
+
+      // Entry cap enforced on snooze() (maxEntries = 128) and stays <= 32768 bytes.
+      final capDb = _FakeDb();
+      final capContainer = ProviderContainer(
+        overrides: [coreSessionProvider.overrideWithValue(_FakeSession(capDb))],
+      );
+      addTearDown(capContainer.dispose);
+      for (var i = 0; i < Snoozes.maxEntries + 5; i++) {
+        await capContainer.read(snoozesProvider.notifier).snooze('check.$i', days: i + 1);
+      }
+      final capped = capContainer.read(snoozesProvider).value!;
+      expect(capped.length, Snoozes.maxEntries);
+      expect(capDb.settings['sentinel.snoozed']!.length, lessThanOrEqualTo(32768));
     });
 
-    test('leaves state unchanged when DB write fails', () async {
+    test('leaves state unchanged on DB write failure and serializes concurrent writes', () async {
       final db = _FakeDb();
       final session = _FakeSession(db);
       final c = ProviderContainer(overrides: [coreSessionProvider.overrideWithValue(session)]);
       addTearDown(c.dispose);
 
-      await c.read(snoozesProvider.notifier).snooze('sync.stale');
-      db.failWrites = true;
+      // Concurrent snoozes serialize cleanly without losing either entry.
+      await Future.wait([
+        c.read(snoozesProvider.notifier).snooze('a.check'),
+        c.read(snoozesProvider.notifier).snooze('b.check'),
+      ]);
+      expect(c.read(snoozesProvider).value!.keys.toSet(), {'a.check', 'b.check'});
 
-      await expectLater(c.read(snoozesProvider.notifier).unsnooze('sync.stale'), throwsA(isA<StateError>()));
-      expect(c.read(snoozesProvider).value!.keys.toList(), ['sync.stale']);
+      db.failWrites = true;
+      await expectLater(c.read(snoozesProvider.notifier).snooze('c.check'), throwsA(isA<StateError>()));
+      expect(c.read(snoozesProvider).value!.keys.toSet(), {'a.check', 'b.check'});
+
+      await expectLater(c.read(snoozesProvider.notifier).unsnooze('a.check'), throwsA(isA<StateError>()));
+      expect(c.read(snoozesProvider).value!.keys.toSet(), {'a.check', 'b.check'});
 
       await expectLater(c.read(snoozesProvider.notifier).restore(), throwsA(isA<StateError>()));
-      expect(c.read(snoozesProvider).value!.keys.toList(), ['sync.stale']);
+      expect(c.read(snoozesProvider).value!.keys.toSet(), {'a.check', 'b.check'});
     });
   });
 
-  testWidgets('SentinelPage Snoozed & muted checks manager lists items and restores individually or all', (
+  testWidgets('SentinelPage Snoozed & muted checks manager lists, restores, handles orphans & errors', (
     tester,
   ) async {
     final db = _FakeDb()
-      ..settings['sentinel.snoozed'] = '{"dev.warn":"2099-05-01","dev.serious":"2099-06-15"}';
+      ..settings['sentinel.snoozed'] = '{"dev.warn":"2099-05-01","orphan.check":"2099-06-15"}';
     final session = _FakeSession(db);
     final check = SecurityCheck(
       id: 'device',
@@ -163,25 +203,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Scroll to the Snoozed & muted checks section.
+    // Active finding 'No screen lock' can be snoozed end-to-end.
+    expect(find.text('No screen lock'), findsOneWidget);
+    await tester.tap(find.text('Snooze 30 days'));
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(find.text('Snoozed & muted checks'), 300);
     await tester.pumpAndSettle();
 
     expect(find.text('Snoozed & muted checks'), findsOneWidget);
-    expect(find.text('2 checks snoozed on this device.'), findsOneWidget);
+    expect(find.text('3 checks snoozed on this device.'), findsOneWidget);
     expect(find.text('Low disk'), findsOneWidget);
-    expect(find.text('Hidden until 2099-05-01'), findsOneWidget);
-    expect(find.text('No screen lock'), findsOneWidget);
-    expect(find.text('Hidden until 2099-06-15'), findsOneWidget);
+    expect(find.text('orphan.check'), findsOneWidget); // Orphaned snooze renders ID fallback.
 
-    // Restore one check individually (dev.serious is sorted alphabetically before dev.warn).
+    // Error SnackBar shown when Restore fails.
+    db.failWrites = true;
     await tester.tap(find.text('Restore').first);
     await tester.pumpAndSettle();
-    expect(find.text('1 check snoozed on this device.'), findsOneWidget);
-    expect(find.text('Hidden until 2099-06-15'), findsNothing);
-    expect(find.text('Hidden until 2099-05-01'), findsOneWidget);
+    expect(find.text('Could not update snoozed Sentinel checks.'), findsOneWidget);
 
-    // Restore all remaining checks.
+    // Restore individually and Restore all succeed once DB recovers.
+    db.failWrites = false;
+    await tester.tap(find.text('Restore').first);
+    await tester.pumpAndSettle();
+    expect(find.text('2 checks snoozed on this device.'), findsOneWidget);
+
     await tester.tap(find.text('Restore all'));
     await tester.pumpAndSettle();
     expect(find.text('No snoozed checks — all Sentinel alerts are active.'), findsOneWidget);
