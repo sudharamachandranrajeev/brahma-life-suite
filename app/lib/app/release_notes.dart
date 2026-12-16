@@ -20,7 +20,7 @@ const brahmaReleaseNotes = <ReleaseNote>[
     version: '1.7.0',
     date: '2026-12-15',
     highlights: [
-      'In-app "What\'s new" screen shown once after each Brahma update and available any time under Settings → What\'s new or Quick Search (Ctrl+K).',
+      'In-app "What\'s new" changelog: shows a dismissible Home banner once after future Brahma updates and is always available under Settings → What\'s new or Quick Search (Ctrl+K).',
     ],
   ),
   ReleaseNote(
@@ -78,14 +78,35 @@ const brahmaReleaseNotes = <ReleaseNote>[
   ),
 ];
 
-/// Returns true only when the user upgraded from an older seen version to [currentVersion].
-/// Fresh installs (`lastSeenVersion == null`) return false so first-launch onboarding stays calm.
+List<int>? _parseVersionParts(String raw) {
+  final core = raw.trim().split('+').first.split('-').first;
+  if (core.isEmpty) return null;
+  final parts = core.split('.');
+  final nums = <int>[];
+  for (final p in parts) {
+    final n = int.tryParse(p);
+    if (n == null || n < 0) return null;
+    nums.add(n);
+  }
+  return nums;
+}
+
+/// Returns true only when [currentVersion] is strictly newer than [lastSeenVersion].
+/// Fresh installs (`lastSeenVersion == null`) and downgrades return false.
 bool shouldShowWhatsNew({required String? lastSeenVersion, required String currentVersion}) {
-  final cur = currentVersion.trim();
-  if (cur.isEmpty) return false;
-  final prev = lastSeenVersion?.trim();
-  if (prev == null || prev.isEmpty) return false;
-  return prev != cur;
+  final cur = _parseVersionParts(currentVersion);
+  if (cur == null) return false;
+  final prevRaw = lastSeenVersion?.trim();
+  if (prevRaw == null || prevRaw.isEmpty) return false;
+  final prev = _parseVersionParts(prevRaw);
+  if (prev == null) return prevRaw != currentVersion.trim();
+  final len = cur.length > prev.length ? cur.length : prev.length;
+  for (var i = 0; i < len; i++) {
+    final c = i < cur.length ? cur[i] : 0;
+    final p = i < prev.length ? prev[i] : 0;
+    if (c != p) return c > p;
+  }
+  return false;
 }
 
 /// Tracks whether the user has seen the release notes for [latestReleaseVersion].
@@ -100,16 +121,23 @@ class WhatsNewNotifier extends AsyncNotifier<bool> {
   }
 
   @override
-  Future<bool> build() async {
+  Future<bool> build() {
     final db = ref.watch(coreSessionProvider).db;
-    final saved = await db.localSetting(_key);
-    if (!ref.mounted) return false;
-    if (saved == null || saved.trim().isEmpty) {
-      // Fresh install: record current version silently without interrupting first-launch onboarding.
-      await db.setLocalSetting(_key, latestReleaseVersion);
-      return false;
-    }
-    return shouldShowWhatsNew(lastSeenVersion: saved, currentVersion: latestReleaseVersion);
+    return _serialized(() async {
+      if (!ref.mounted) return false;
+      final saved = await db.localSetting(_key);
+      if (!ref.mounted) return false;
+      if (saved == null || saved.trim().isEmpty) {
+        // Fresh install (or first run with this feature): record baseline silently.
+        try {
+          await db.setLocalSetting(_key, latestReleaseVersion);
+        } on Object {
+          // Non-fatal: keep onboarding calm if local settings cannot be written.
+        }
+        return false;
+      }
+      return shouldShowWhatsNew(lastSeenVersion: saved, currentVersion: latestReleaseVersion);
+    });
   }
 
   Future<void> dismiss() => _serialized(() async {

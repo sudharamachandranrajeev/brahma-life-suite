@@ -21,15 +21,20 @@ void main() {
     expect(latestReleaseVersion, match!.group(1));
     expect(brahmaReleaseNotes, isNotEmpty);
     expect(brahmaReleaseNotes.first.version, latestReleaseVersion);
+    final seenVersions = <String>{};
     for (final note in brahmaReleaseNotes) {
+      expect(seenVersions.add(note.version), isTrue, reason: 'Duplicate version ${note.version}');
       expect(note.highlights, isNotEmpty);
     }
+    final changelog = File('../CHANGELOG.md').readAsStringSync();
+    expect(changelog, contains('## $latestReleaseVersion '));
   });
 
-  test('shouldShowWhatsNew only triggers on upgrades, not fresh installs or same version', () {
+  test('shouldShowWhatsNew only triggers on upgrades, not fresh installs, same version, or downgrades', () {
     expect(shouldShowWhatsNew(lastSeenVersion: null, currentVersion: '1.7.0'), isFalse);
     expect(shouldShowWhatsNew(lastSeenVersion: '', currentVersion: '1.7.0'), isFalse);
     expect(shouldShowWhatsNew(lastSeenVersion: '1.7.0', currentVersion: '1.7.0'), isFalse);
+    expect(shouldShowWhatsNew(lastSeenVersion: '1.8.0', currentVersion: '1.7.0'), isFalse);
     expect(shouldShowWhatsNew(lastSeenVersion: '1.6.0', currentVersion: '1.7.0'), isTrue);
   });
 

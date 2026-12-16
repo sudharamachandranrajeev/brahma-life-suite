@@ -23,11 +23,43 @@ class WhatsNewCard extends StatelessWidget {
 }
 
 /// Dismissible Home banner shown once after Brahma updates to a newer version.
-class WhatsNewBanner extends ConsumerWidget {
+class WhatsNewBanner extends ConsumerStatefulWidget {
   const WhatsNewBanner({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WhatsNewBanner> createState() => _WhatsNewBannerState();
+}
+
+class _WhatsNewBannerState extends ConsumerState<WhatsNewBanner> {
+  var _busy = false;
+
+  Future<void> _openAndDismiss() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final navigator = Navigator.of(context);
+    try {
+      await ref.read(whatsNewAvailableProvider.notifier).dismiss();
+    } on Object {
+      // Still let the user read static release notes even if persisting dismiss failed.
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!navigator.mounted) return;
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()));
+  }
+
+  Future<void> _dismissOnly() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await guarded(context, () => ref.read(whatsNewAvailableProvider.notifier).dismiss());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final show = ref.watch(whatsNewAvailableProvider).value ?? false;
     if (!show) return const SizedBox.shrink();
 
@@ -37,7 +69,7 @@ class WhatsNewBanner extends ConsumerWidget {
 
     return Card(
       margin: const EdgeInsets.only(top: 14),
-      color: scheme.primaryContainer.withValues(alpha: 0.45),
+      color: Color.alphaBlend(scheme.primaryContainer.withValues(alpha: 0.45), scheme.surfaceContainerLow),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: scheme.primary.withValues(alpha: 0.35)),
@@ -67,17 +99,10 @@ class WhatsNewBanner extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 FilledButton.tonal(
-                  onPressed: () {
-                    guarded(context, () => ref.read(whatsNewAvailableProvider.notifier).dismiss());
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()));
-                  },
+                  onPressed: _busy ? null : _openAndDismiss,
                   child: const Text("See what's new"),
                 ),
-                TextButton(
-                  onPressed: () =>
-                      guarded(context, () => ref.read(whatsNewAvailableProvider.notifier).dismiss()),
-                  child: const Text('Dismiss'),
-                ),
+                TextButton(onPressed: _busy ? null : _dismissOnly, child: const Text('Dismiss')),
               ],
             ),
           ],
