@@ -144,7 +144,8 @@ const udyogaHints = <String, String>{
       'Search people and posts by topic, post when you press Post, and see your direct messages with '
       'saved contacts in Conversations.',
   'coach.readiness':
-      'Two confirmed stories make a competency ready. Your check-ins and documents add drafts.',
+      'Two confirmed stories make a competency ready. Your check-ins and documents add drafts; '
+      'they count once you check them in Your stories.',
   'coach.folders':
       'CVs, references, interview notes and applications in these folders are read into your profile. '
       'Files stay on this device; what is read from them syncs with your account.',

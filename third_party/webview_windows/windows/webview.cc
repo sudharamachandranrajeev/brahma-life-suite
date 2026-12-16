@@ -602,9 +602,9 @@ void Webview::SendScroll(double delta, bool horizontal) {
 
   auto offset = static_cast<short>(delta * kScrollMultiplier);
 
-  // Udyoga patch: wheel input goes where the mouse is, not to the top-left
-  // corner, so pages that scroll inside panels (LinkedIn) scroll too.
-  POINT point = last_cursor_pos_;
+  POINT point;
+  point.x = 0;
+  point.y = 0;
 
   if (horizontal) {
     composition_controller_->SendMouseInput(

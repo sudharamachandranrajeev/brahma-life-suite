@@ -430,4 +430,13 @@ void main() {
     expect(securityFrom('not json'), isNull);
     expect(securityFrom('{}'), isNull);
   });
+
+  test('the wheel scrolls the page by script: the box under the pointer, else the page', () {
+    final js = wheelScrollScript(const Offset(400, 300), const Offset(0, 60) * wheelPixels);
+    expect(js, contains('elementFromPoint'));
+    expect(js, contains('scrollBy(dx, dy)'));
+    expect(js, endsWith('(400.0, 300.0, 0.0, 100.0)'));
+    // A bad number never reaches the page as script.
+    expect(wheelScrollScript(const Offset(double.nan, 1), Offset.zero), endsWith('(0, 1.0, 0.0, 0.0)'));
+  });
 }
