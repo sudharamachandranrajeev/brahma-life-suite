@@ -89,7 +89,8 @@ jobs:
           VIDYA_KEY_PASSWORD: ${{ secrets.VIDYA_KEY_PASSWORD }}
         run: |
           flutter build apk --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/Vidya-${{ needs.version.outputs.version }}-android.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,7 +118,8 @@ jobs:
       - name: Build
         run: |
           flutter build windows --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
       - name: Bundle the Visual C++ runtime
         run: |
           # So the app runs on a fresh Windows without the VC++ redistributable.
@@ -194,7 +196,8 @@ jobs:
       - name: Build
         run: |
           flutter build linux --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
       - name: Tarball
         run: |
           version=${{ needs.version.outputs.version }}
