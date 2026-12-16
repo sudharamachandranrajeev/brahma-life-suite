@@ -16,6 +16,7 @@ import '../domain/employer_notes.dart';
 import '../domain/form_fill.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
+import '../domain/learn_browsing.dart';
 import '../domain/linkedin.dart' show LinkedInTool;
 import '../domain/pipeline.dart';
 import '../domain/question_inventory.dart' show QuestionGroup;
@@ -28,6 +29,7 @@ import 'employer_notes_ui.dart';
 import 'form_fill_ui.dart';
 import 'kit/kit.dart';
 import 'jobs_page.dart';
+import 'learn_ui.dart';
 import 'linkedin_page.dart' show openLinkedInTool;
 import 'page_reader_sheet.dart';
 import 'research_ui.dart';
@@ -89,6 +91,14 @@ class _Tab {
   final shot = GlobalKey();
   var researchLogged = false;
   var ticks = 0;
+
+  /// Learning from employer pages: where it has got to on [learn]'s page,
+  /// that page's text as last read (a scroll that loads nothing new is not
+  /// read again), and a page still loading, read again at the next look.
+  LearnProgress? learn;
+  var learnHash = 0;
+  String? learnRetry;
+  var learnTries = 0;
 }
 
 class SitePage extends ConsumerStatefulWidget {
@@ -362,7 +372,13 @@ class _SitePageState extends ConsumerState<SitePage> {
         }
       }
       final research = ref.read(researchModeProvider).value ?? false;
-      if (researchActiveOn(url, on: research) && t.watcher.settled(url, at.y)) await _capture(t);
+      if (researchActiveOn(url, on: research)) {
+        if (t.watcher.settled(url, at.y)) await _capture(t);
+      } else if (!isSocialSite(url) && (ref.read(learnBrowsingProvider).value ?? true)) {
+        // Called first, so it sees every look; a page that was still
+        // loading is read again at the next look.
+        if (t.watcher.settled(url, at.y) || t.learnRetry == url) await _learn(t, url);
+      }
       t.ticks++;
       final app = t.applicationId;
       if (app != null && !t.confirmed.contains(app) && !isSocialSite(url) && (moved || t.ticks % 3 == 0)) {
@@ -388,6 +404,135 @@ class _SitePageState extends ConsumerState<SitePage> {
         .where((j) => j.url.isNotEmpty && bare(j.url) == here)
         .firstOrNull
         ?.id;
+  }
+
+  /// Learns from the employer page the person stopped on (see
+  /// domain/learn_browsing.dart): reads what the page has loaded, keeps
+  /// what an applicant needs, and shows how far it has got. The first read
+  /// of a page shows each stage; a scroll that loads more adds to it
+  /// quietly. Turning the setting off, or leaving the page, stops it before
+  /// anything is kept. Reads only; never scrolls, clicks or loads anything.
+  Future<void> _learn(_Tab t, String url) async {
+    final session = ref.read(sessionProvider);
+    Future<bool> still() async =>
+        mounted && t.url == url && learnBrowsingOn(await session.db.localSetting(learnBrowsingKey));
+    if (!await still()) return;
+    final apps = ref.read(applicationsProvider).value ?? const <JobApplication>[];
+    final jobs = ref.read(jobsProvider).value ?? const <Job>[];
+    final jobId = _jobAt(url);
+    final why = learnWhy(
+      url,
+      linked: t.applicationId != null || jobId != null,
+      knownUrls: [for (final a in apps) a.url, for (final j in jobs) j.url],
+    );
+    if (why == null) return;
+    if (t.learnRetry != url) t.learnTries = 0;
+    final fresh = t.learn?.url != url;
+    void show(LearnProgress p) {
+      if (!mounted) return;
+      setState(() => t.learn = p);
+    }
+
+    if (fresh) show(LearnProgress(stage: LearnStage.reading, url: url));
+    final read = LearnPage.decode(await t.browser.read(learnPageScript));
+    if (!await still()) return;
+    if (read == null || read.loading || read.text.trim().length < 40) {
+      // Still loading: read again at the next look, a few times.
+      t.learnRetry = ++t.learnTries <= 5 ? url : null;
+      if (t.learnRetry == null && fresh && mounted) setState(() => t.learn = null);
+      return;
+    }
+    t.learnRetry = null;
+    // The web view's own address, not the one the page's script reports.
+    final page = LearnPage(
+      url: url,
+      title: read.title,
+      text: read.text,
+      ld: read.ld,
+      siteName: read.siteName,
+      links: read.links,
+    );
+    final hash = page.text.hashCode;
+    if (!fresh && hash == t.learnHash) return;
+    t.learnHash = hash;
+    final app = apps.where((a) => a.id == t.applicationId).firstOrNull;
+    final job = jobs.where((j) => j.id == jobId).firstOrNull;
+    final company = [
+      app?.company ?? '',
+      job?.company ?? '',
+      companyOnSameSite(url, [
+        for (final a in apps) (url: a.url, company: a.company),
+        for (final j in jobs) (url: j.url, company: j.company),
+      ]),
+    ].firstWhere((c) => c.trim().isNotEmpty, orElse: () => '');
+    final lines = page.text.split('\n').where((l) => l.trim().isNotEmpty).take(40).toList();
+    final employer = learnEmployerName(
+      url: url,
+      company: company,
+      markup: page.markupEmployer,
+      guessed: guessEmployer(ScreenText(url: url, title: page.title, lines: lines), _knownEmployers()),
+      labelled: employerLabelIn(page.text),
+      siteName: page.siteName,
+    );
+    if (employer.isEmpty) return show(LearnProgress(stage: LearnStage.unclear, url: url));
+    final found = <NoteDraft>[];
+    var p = LearnProgress(stage: LearnStage.reading, url: url, employer: employer);
+    for (final area in LearnArea.values) {
+      if (fresh) {
+        show(p = p.copyWith(stage: LearnStage.looking, area: area));
+        // Lets the bar show this step before the next.
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (!await still()) {
+        if (mounted && t.learn?.url == url && t.learn!.busy) setState(() => t.learn = null);
+        return;
+      }
+      found.addAll(learnArea(area, page));
+    }
+    final items = tidyItems(found);
+    final added = items.isEmpty
+        ? 0
+        : await ref.mutate(
+            (s) => s.book.keepEmployerNotes(
+              employer: employer,
+              items: items,
+              url: url,
+              title: page.title,
+              sourceDate: pageDate(page.text),
+              jobId: jobId,
+              applicationId: t.applicationId,
+            ),
+          );
+    final coverage = await session.book.employerCoverage(employer);
+    if (!mounted || t.url != url) return;
+    show(
+      LearnProgress(
+        stage: LearnStage.done,
+        url: url,
+        employer: employer,
+        added: added + (fresh ? 0 : t.learn?.added ?? 0),
+        coverage: coverage,
+        suggestions: gapLinks(page, coverage),
+      ),
+    );
+  }
+
+  /// The learning bar for [t]'s page, or null when there is none.
+  Widget? _learnBar(_Tab? t, {required bool on}) {
+    final p = t?.learn;
+    if (t == null || p == null || !on || p.url != t.url) return null;
+    return LearnStatusBar(
+      p,
+      onTap: switch (p.stage) {
+        LearnStage.done => () => showLearnedFromPage(
+          context,
+          p,
+          onOpen: (url, title) => _openTab(url, title),
+        ),
+        LearnStage.unclear => () => _link(t),
+        _ => null,
+      },
+    );
   }
 
   /// The text on screen, with the address the web view itself reports;
@@ -1097,6 +1242,7 @@ class _SitePageState extends ConsumerState<SitePage> {
           _toolbar(t, opened: opened, social: social, company: company),
           const Divider(height: 1),
           ?researchNote,
+          ?_learnBar(t, on: ref.watch(learnBrowsingProvider).value ?? true),
           // Measured here, below the bars, so the panel's share is of the
           // space the page and panel really have.
           Expanded(

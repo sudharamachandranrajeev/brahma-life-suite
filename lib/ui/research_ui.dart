@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../domain/employer_notes.dart';
 import '../domain/research_mode.dart';
+import 'learn_ui.dart';
 
 /// Whether research mode is on, on this device. Off until the person turns
 /// it on and accepts the warning.
@@ -27,8 +28,8 @@ final researchNoteCountProvider = FutureProvider<int>((ref) async {
   return (await ref.watch(sessionProvider).book.employerNotes(kind: NoteKind.capture)).length;
 });
 
-/// Settings > Research mode: the switch, its warning, and deleting the
-/// research notes kept.
+/// Settings > Research: learning from employer pages, research mode's
+/// switch, its warning, and deleting the research notes kept.
 class ResearchModeCard extends ConsumerWidget {
   const ResearchModeCard({super.key});
 
@@ -37,12 +38,28 @@ class ResearchModeCard extends ConsumerWidget {
     final on = ref.watch(researchModeProvider).value ?? false;
     final pictures = ref.watch(researchOcrProvider).value ?? true;
     final notes = ref.watch(researchNoteCountProvider).value ?? 0;
+    final learn = ref.watch(learnBrowsingProvider).value ?? true;
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SectionCard(
-      title: 'Research mode',
+      title: 'Research',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SwitchListTile(
+            key: const ValueKey('learn.switch'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Learn from employer pages I open'),
+            subtitle: Text(
+              learn
+                  ? 'On, on this device. Udyoga reads the employer and careers pages you open in its browser, and '
+                        'keeps how they hire, tests, interviews, values, tips, benefits and role facts. It never '
+                        'opens or clicks anything.'
+                  : 'Off. Udyoga does not read the employer pages you open.',
+            ),
+            value: learn,
+            onChanged: (v) => setLearnBrowsing(ref, v),
+          ),
+          const Divider(height: 24),
           SwitchListTile(
             key: const ValueKey('research.switch'),
             contentPadding: EdgeInsets.zero,

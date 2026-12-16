@@ -23,10 +23,18 @@ import '../db/database.dart';
 import 'activity.dart' show activityTime;
 import 'book.dart';
 
-/// What an item says about the employer.
+/// What an item says about the employer. Kept by name, so the order here
+/// is only the order they are shown in. An older Udyoga that does not know
+/// a kind (the ones learned while browsing) leaves it out of its brief.
 enum NoteKind {
   value('Their values'),
   word('Words they use'),
+  hiring('How they hire'),
+  tests('Tests and assessments'),
+  interview('Interview format'),
+  tip('Tips for applicants'),
+  benefit('Benefits'),
+  role('Role facts'),
   staff('What staff say'),
   candidate('What candidates say'),
   redFlag('Red flags'),

@@ -134,6 +134,15 @@ const udyogaHints = <String, String>{
       'where to look, examples and how to tailor it. Udyoga never adds anything you did not say.',
   'page.profile':
       'Import your CV and the AI fills this in. Everything Udyoga does starts from it, so keep it accurate.',
+  'page.companies':
+      'Employers Udyoga has learned about from the pages you opened in its browser. Open one for how it hires, '
+      'its tests, interviews, values, tips, benefits and role facts.',
+  'page.company':
+      'What this employer\'s own pages say, and what reviews and reports say about it. Each item keeps its link '
+      'and date. Press Remove on anything wrong.',
+  'company.coverage':
+      'The seven things worth knowing before you apply. Open the employer\'s pages in Udyoga\'s browser to fill '
+      'the gaps; Udyoga only reads what you open.',
   'network.bluesky':
       'Search Bluesky by topic with your own account. Save someone to keep them, with where you found '
       'them; nothing else is stored.',

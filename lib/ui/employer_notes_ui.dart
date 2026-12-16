@@ -7,6 +7,7 @@ import '../db/database.dart';
 import '../domain/activity.dart';
 import '../domain/employer_notes.dart';
 import 'common.dart';
+import 'company_profile_page.dart';
 import 'site_browser.dart';
 
 /// The employer brief's items for one employer, newest first.
@@ -57,6 +58,26 @@ class EmployerNotesCard extends ConsumerWidget {
             for (final n in notes.where((n) => n.kind == k.name).take(k == NoteKind.capture ? 3 : 8))
               _NoteTile(n),
           ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('brief.profile'),
+                onPressed: () => openCompanyProfile(context, employer),
+                icon: const Icon(Icons.domain_outlined),
+                label: const Text('Company profile'),
+              ),
+              TextButton(
+                key: const ValueKey('brief.companies'),
+                onPressed: () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const CompaniesPage())),
+                child: const Text('Companies'),
+              ),
+            ],
+          ),
         ],
       ),
     );
