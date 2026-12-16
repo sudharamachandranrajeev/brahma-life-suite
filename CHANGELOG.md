@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Updates install inside Vidya (Android, Windows and Linux), with no browser. At start, a newer version is offered: Update downloads it with progress, checks it against the release's checksums, then runs the installer (on Android, the system asks you to confirm). Settings, About has **Check for updates**. This starts with the next version: 0.6.0 must be updated by hand once.
+- **Next up has Done and Skip.** Tick an item done, or skip it, straight from Home. A skipped item is kept under **Set aside** on its topic, with **Use again**; a plan sent again does not bring it back.
+- **Job adverts are no longer study items.** A plan link to a single job advert (NHS Jobs, Trac, LinkedIn, Indeed and others) is left out of the course, and one already added never shows as Next up. Adverts close; Udyoga keeps track of them.
 
 ## 0.6.0 (2026-12-15)
 

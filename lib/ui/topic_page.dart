@@ -460,7 +460,7 @@ class _ItemTile extends ConsumerWidget {
       contentPadding: EdgeInsets.zero,
       leading: Checkbox(
         value: i.done != null,
-        onChanged: (v) => _setDone(context, ref, i, v ?? false, today),
+        onChanged: (v) => setItemDoneAsking(context, ref, i, v ?? false, today),
       ),
       title: Text(
         i.title,
@@ -527,7 +527,15 @@ class _ItemTile extends ConsumerWidget {
 /// Marks an item done. An article or book asks for a one-line takeaway (it
 /// can be left blank). A practice task needs its evidence link, or a short
 /// note on what was done when there is nothing to link to.
-Future<void> _setDone(BuildContext context, WidgetRef ref, StudyItem i, bool done, String today) async {
+/// Ticks [i] done (or open again). Some types first ask for a takeaway or
+/// the evidence; used by the topic page and Next up.
+Future<void> setItemDoneAsking(
+  BuildContext context,
+  WidgetRef ref,
+  StudyItem i,
+  bool done,
+  String today,
+) async {
   if (!done || !(takeawayTypes.contains(i.type) || i.type == 'practice task')) {
     await ref.mutate((s) => s.book.setItemDone(i, done, today: today));
     return;
@@ -1091,24 +1099,29 @@ class _ResumeExamState extends ConsumerState<_ResumeExam> {
   );
 }
 
-/// Items a plan sent again without: kept with what the learner did on them,
-/// not counted. Each can be put back in use.
+/// Items set aside: skipped by the learner, or ones a plan sent again
+/// without. Kept with what the learner did on them, not counted. Each can
+/// be put back in use.
 class _Retired extends ConsumerWidget {
   const _Retired(this.items);
   final List<StudyItem> items;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => SectionCard(
-    title: 'No longer in the plan',
+    title: 'Set aside',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('The plan stopped sending these. They are kept, but no longer count for the topic.'),
+        const Text(
+          'You skipped these, or the plan stopped sending them. They are kept, but no longer count for the topic.',
+        ),
         for (final i in items)
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(i.title),
-            subtitle: Text('${itemTypes[i.type] ?? i.type} · set aside ${niceDate(i.retired)}'),
+            subtitle: Text(
+              '${itemTypes[i.type] ?? i.type} · ${isSkipped(i) ? 'skipped' : 'left out of the plan'} ${niceDate(setAsideDay(i))}',
+            ),
             trailing: TextButton(
               onPressed: () => ref.mutate((s) => s.book.unretireItem(i)),
               child: const Text('Use again'),

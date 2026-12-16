@@ -361,6 +361,87 @@ void main() {
       await book.setTopicDone(lo, true, today: today);
       expect(await next(), isNull, reason: 'calm: nothing is waiting');
     });
+
+    test('Skip sets an item aside for good; a job advert is never study material', () async {
+      final advert = {
+        'type': 'article',
+        'title': 'Apply now',
+        'url': 'https://www.jobs.nhs.uk/candidate/jobadvert/C9153-26-0986',
+      };
+      final items = [
+        {'type': 'video', 'title': 'Centering talk', 'url': 'https://example.org/v', 'required': true},
+        advert,
+        {'type': 'article', 'title': 'Wheel guide', 'url': 'https://example.org/wheel'},
+      ];
+      await importPlan(plan(items: items));
+      expect(
+        (await itemsOf('Centering')).map((i) => i.title),
+        isNot(contains('Apply now')),
+        reason: 'left out of the course',
+      );
+
+      Future<NextUp?> next() async {
+        final s = await book.stats(today);
+        return nextUp(
+          programs: s.programs,
+          courses: s.courses,
+          topics: s.topics,
+          items: await (db.select(db.learnItems)..where((i) => i.deleted.not())).get(),
+          quizPercents: lastQuizPercents(s.assessments),
+        );
+      }
+
+      // One added earlier (by hand or by an older Vidya) is passed over.
+      final t = await topic('Centering');
+      await book.addItem(t.id, 'article', 'Old advert', url: advert['url']! as String, required: true);
+      var n = await next();
+      expect(n!.item!.title, 'Centering talk');
+
+      await book.skipItem(n.item!, today: today);
+      final skipped = (await itemsOf('Centering')).firstWhere((i) => i.title == 'Centering talk');
+      expect((isSkipped(skipped), setAsideDay(skipped)), (true, today));
+      n = await next();
+      expect(n!.item!.type, 'quiz');
+
+      // The plan sent again keeps it skipped; "Use again" brings it back.
+      await importPlan(
+        plan(
+          items: [
+            ...items,
+            {'type': 'article', 'title': 'New', 'url': 'https://example.org/new'},
+          ],
+        ),
+      );
+      expect(isSkipped((await itemsOf('Centering')).firstWhere((i) => i.title == 'Centering talk')), isTrue);
+      await book.unretireItem((await itemsOf('Centering')).firstWhere((i) => i.title == 'Centering talk'));
+      expect((await next())!.item!.title, 'Centering talk');
+    });
+
+    test('job advert links are told apart from study pages', () {
+      for (final u in [
+        'https://www.jobs.nhs.uk/candidate/jobadvert/C9153-26-0986',
+        'https://www.linkedin.com/jobs/view/4100000001/',
+        'https://uk.indeed.com/viewjob?jk=abc123',
+        'https://apps.trac.jobs/job-advert/12345',
+        'https://findajob.dwp.gov.uk/details/1234567',
+        'https://www.civilservicejobs.service.gov.uk/csr/index.cgi?SID=x&jcode=1912345',
+        'https://vacancies.leedsteachinghospitals.jobs/Job/JobDetail?JobId=2766',
+        'https://www.healthjobsuk.com/job/UK/London/Trust/Band_5-v1234567',
+      ]) {
+        expect(isJobAdvert(u), isTrue, reason: u);
+      }
+      for (final u in [
+        'https://www.jobs.nhs.uk/candidate/search/results?keyword=admin',
+        'https://www.linkedin.com/learning/project-management-foundations',
+        'https://www.england.nhs.uk/rtt/',
+        'https://www.healthcareers.nhs.uk/explore-roles/health-informatics',
+        'https://learninghub.nhs.uk/catalogue/data-security-awareness',
+        'https://example.org/wheel',
+        '',
+      ]) {
+        expect(isJobAdvert(u), isFalse, reason: u);
+      }
+    });
   });
 
   group('time', () {
