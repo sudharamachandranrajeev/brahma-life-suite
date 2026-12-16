@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app/app_prefs.dart';
 import '../app/apps.dart';
 import '../app/providers.dart';
+import '../app/recent_searches.dart';
 import '../app/release_notes.dart';
 import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
+import 'shortcuts_dialog.dart';
 import 'whats_new_page.dart';
 
 /// Opens a Raycast-style quick search dialog across every built-in app,
@@ -67,9 +70,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   List<_Entry> _entries(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
-    final suiteApps = ref.read(suiteProvider).apps;
+    final registeredApps = ref.read(suiteProvider).apps;
     return [
-      for (final app in suiteApps)
+      for (final app in registeredApps)
         _Entry(
           title: app.identity.name,
           subtitle: app.tagline,
@@ -147,6 +150,20 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()));
         },
       ),
+      _Entry(
+        title: 'Keyboard shortcuts',
+        subtitle: 'Quick Search, pinned-app launching, and navigation keys',
+        category: 'Suite tool',
+        icon: Icons.keyboard_outlined,
+        color: scheme.primary,
+        run: () {
+          final prefs = ref.read(appPrefsProvider).value ?? const AppPrefs();
+          final pinned = pinnedAppsForShortcuts(prefs.visibleSuiteApps(registeredApps), prefs);
+          final navContext = Navigator.of(context).context;
+          Navigator.of(context).pop();
+          showShortcutsDialog(navContext, pinnedApps: pinned);
+        },
+      ),
       for (final app in linkedApps)
         _Entry(
           title: app.name,
@@ -167,9 +184,46 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     ];
   }
 
+  void _runEntry(_Entry entry) {
+    final trimmed = _query.trim();
+    if (trimmed.isNotEmpty) {
+      ref.read(recentSearchesProvider.notifier).record(trimmed).ignore();
+    }
+    entry.run();
+  }
+
+  void _applyQuery(String value) {
+    _controller.text = value;
+    _controller.selection = TextSelection.collapsed(offset: value.length);
+    setState(() => _query = value.trim());
+  }
+
+  Future<void> _removeRecent(String q) async {
+    try {
+      await ref.read(recentSearchesProvider.notifier).remove(q);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not update recent searches.')));
+      }
+    }
+  }
+
+  Future<void> _clearRecent() async {
+    try {
+      await ref.read(recentSearchesProvider.notifier).clear();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not clear recent searches.')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = _entries(context);
+    final recent = ref.watch(recentSearchesProvider).value ?? const <String>[];
     final matches = [
       for (final e in all)
         if (e.matches(_query)) e,
@@ -205,11 +259,54 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                 ),
                 onChanged: (v) => setState(() => _query = v.trim()),
                 onSubmitted: (_) {
-                  if (matches.isNotEmpty) matches.first.run();
+                  if (matches.isNotEmpty) _runEntry(matches.first);
                 },
               ),
             ),
             const Divider(height: 1),
+            if (_query.isEmpty && recent.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Recent searches',
+                          style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: _clearRecent,
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final q in recent)
+                          InputChip(
+                            label: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 180),
+                              child: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _applyQuery(q),
+                            onDeleted: () => _removeRecent(q),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             Flexible(
               child: matches.isEmpty
                   ? Padding(
@@ -240,7 +337,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                             item.category,
                             style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                           ),
-                          onTap: item.run,
+                          onTap: () => _runEntry(item),
                         );
                       },
                     ),
