@@ -6,6 +6,7 @@ import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'storage_page.dart';
+import 'suite_profile_card.dart';
 import 'whats_new_page.dart';
 
 /// The suite's own settings. Each app keeps its own under its Settings page.
@@ -20,6 +21,7 @@ class SettingsPage extends StatelessWidget {
       AppearanceCard(),
       StorageCard(),
       BackupCard(),
+      SuiteProfileCard(),
       SyncCard(),
       AppLockCard(),
       HintsCard(),

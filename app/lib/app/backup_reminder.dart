@@ -139,6 +139,19 @@ class BackupReminderNotifier extends AsyncNotifier<BackupReminderPrefs> {
     if (!ref.mounted) return;
     state = AsyncData(next);
   });
+
+  Future<void> replaceAll(BackupReminderPrefs next) => _serialized(() async {
+    if (!ref.mounted) return;
+    await _current();
+    if (!ref.mounted) return;
+    final sanitized = BackupReminderPrefs(
+      enabled: next.enabled,
+      intervalDays: next.intervalDays.clamp(1, 365),
+    );
+    await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(sanitized.toJson()));
+    if (!ref.mounted) return;
+    state = AsyncData(sanitized);
+  });
 }
 
 final backupReminderPrefsProvider = AsyncNotifierProvider<BackupReminderNotifier, BackupReminderPrefs>(
