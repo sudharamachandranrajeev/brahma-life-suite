@@ -93,6 +93,8 @@ class _SentinelPageState extends ConsumerState<SentinelPage> {
     final digest = ref.watch(sentinelDigestProvider).value ?? const SentinelDigestPrefs();
     final history = ref.watch(sentinelHistoryProvider).value ?? const <SentinelHistoryEntry>[];
     final threatList = ref.watch(threatsProvider).value;
+    final osvAsync = ref.watch(osvReportProvider);
+    final osvReport = osvAsync.hasError ? null : osvAsync.value;
     final rulesAsync = ref.watch(sentinelRulesProvider);
     final rules = rulesAsync.hasError ? null : rulesAsync.value;
     final synced = ref.watch(syncProvider.select((s) => s.server != null));
@@ -119,6 +121,16 @@ class _SentinelPageState extends ConsumerState<SentinelPage> {
       children: [
         _PostureCard(report: r, checks: checks, rules: rules),
         for (final f in r.findings) _FindingCard(f),
+        _FeedFreshnessCard(
+          report: r,
+          checks: checks,
+          rules: rules,
+          rulesError: rulesAsync.hasError,
+          threatsOn: threatsOn,
+          threats: threatList,
+          osvOn: osvOn,
+          osv: osvReport,
+        ),
         if (threatsOn && threatList != null && threatList.threats.isNotEmpty) _GlobalThreatsCard(threatList),
         _HistoryCard(history: history),
         SectionCard(
@@ -323,7 +335,7 @@ class _PostureCard extends StatelessWidget {
                       ),
                       if (rules != null)
                         Text(
-                          'Signed rules verified (${rules!.issued.toIso8601String().substring(0, 10)})',
+                          'Signed rules verified (${isoDate(rules!.issued.toUtc())})',
                           style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                     ],
@@ -843,6 +855,165 @@ class _HistoryCard extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+    );
+  }
+}
+
+/// Formats a security feed's last-checked timestamp in plain English,
+/// handling disabled feeds, missing checks, and negative clock skew cleanly.
+String formatFreshnessLabel(DateTime? checkedAt, {DateTime? now, bool enabled = true}) {
+  if (!enabled) return 'Turned off';
+  if (checkedAt == null) return 'Not checked yet';
+  final current = (now ?? DateTime.now()).toUtc();
+  final checked = checkedAt.toUtc();
+  final diff = current.difference(checked);
+  if (diff.isNegative || diff.inMinutes < 1) return 'Checked just now';
+  if (diff.inMinutes < 60) return 'Checked ${diff.inMinutes} min ago';
+  if (diff.inHours < 24) return 'Checked ${diff.inHours} hr ago';
+  final days = diff.inDays;
+  return 'Checked ${isoDate(checked)} ($days ${days == 1 ? 'day' : 'days'} ago)';
+}
+
+/// Per-feed freshness & one-tap refresh dashboard inside Sentinel.
+class _FeedFreshnessCard extends ConsumerStatefulWidget {
+  const _FeedFreshnessCard({
+    required this.report,
+    required this.checks,
+    required this.rules,
+    required this.rulesError,
+    required this.threatsOn,
+    required this.threats,
+    required this.osvOn,
+    required this.osv,
+  });
+
+  final SentinelReport report;
+  final List<SecurityCheck> checks;
+  final SentinelRules? rules;
+  final bool rulesError;
+  final bool threatsOn;
+  final ThreatList? threats;
+  final bool osvOn;
+  final OsvReport? osv;
+
+  @override
+  ConsumerState<_FeedFreshnessCard> createState() => _FeedFreshnessCardState();
+}
+
+class _FeedFreshnessCardState extends ConsumerState<_FeedFreshnessCard> {
+  final _busyFeeds = <String>{};
+
+  Future<void> _refreshFeed(String id, Future<void> Function() action) async {
+    if (_busyFeeds.contains(id)) return;
+    setState(() => _busyFeeds.add(id));
+    try {
+      await guarded(context, action);
+    } finally {
+      if (mounted) setState(() => _busyFeeds.remove(id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clearCount = widget.checks.where((c) => widget.report.actionableFor([c.id]).isEmpty).length;
+    final rulesSubtitle = widget.rulesError
+        ? 'Could not verify rules'
+        : widget.rules == null
+        ? 'Not checked yet'
+        : '${formatFreshnessLabel(widget.rules!.fetchedAt ?? widget.rules!.issued)} · '
+              'issued ${isoDate(widget.rules!.issued.toUtc())}';
+    final threatsSubtitle = !widget.threatsOn
+        ? 'Turned off'
+        : widget.threats == null
+        ? 'Not checked yet'
+        : '${formatFreshnessLabel(widget.threats!.fetched)} · ${widget.threats!.threats.length} tracked';
+    final osvSubtitle = !widget.osvOn
+        ? 'Turned off'
+        : widget.osv == null
+        ? 'Not checked yet'
+        : '${formatFreshnessLabel(widget.osv!.fetched)} · '
+              '${widget.osv!.advisories.length} '
+              '${widget.osv!.advisories.length == 1 ? 'advisory' : 'advisories'}';
+    final checksSubtitle = widget.report.checking
+        ? 'Running ${widget.checks.length} security checks…'
+        : '$clearCount of ${widget.checks.length} checks clear';
+
+    return SectionCard(
+      title: 'Security feeds & freshness',
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        children: [
+          _FeedRow(
+            icon: Icons.verified_user_outlined,
+            title: 'Signed rules (Ed25519)',
+            subtitle: rulesSubtitle,
+            busy: _busyFeeds.contains('rules'),
+            tooltip: 'Refresh signed rules',
+            onRefresh: () => _refreshFeed('rules', () => refreshSentinelRules(ref)),
+          ),
+          _FeedRow(
+            icon: Icons.public,
+            title: 'Active threats (CISA KEV)',
+            subtitle: threatsSubtitle,
+            busy: _busyFeeds.contains('threats'),
+            tooltip: 'Refresh active threats',
+            onRefresh: widget.threatsOn ? () => _refreshFeed('threats', () => refreshThreatsFeed(ref)) : null,
+          ),
+          _FeedRow(
+            icon: Icons.bug_report_outlined,
+            title: 'Library advisories (OSV.dev)',
+            subtitle: osvSubtitle,
+            busy: _busyFeeds.contains('osv'),
+            tooltip: 'Refresh OSV advisories',
+            onRefresh: widget.osvOn ? () => _refreshFeed('osv', () => refreshOsvFeed(ref)) : null,
+          ),
+          _FeedRow(
+            icon: Icons.shield_outlined,
+            title: 'Device, lock, sync & backups',
+            subtitle: checksSubtitle,
+            busy: widget.report.checking,
+            tooltip: 'Run all security checks',
+            onRefresh: widget.report.checking ? null : () => recheck(ref),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedRow extends StatelessWidget {
+  const _FeedRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.busy,
+    required this.tooltip,
+    required this.onRefresh,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool busy;
+  final String tooltip;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      dense: true,
+      leading: Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: busy
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: tooltip,
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: onRefresh,
             ),
     );
   }

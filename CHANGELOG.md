@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.22.0 (2026-12-16)
+
+- **Sentinel per-check freshness & status dashboard**: added a **Security feeds & freshness** card to Sentinel displaying last-checked timestamps and counts for Ed25519-signed maintainer rules, CISA KEV active threats, OSV.dev bundled library advisories, and local security checks, with individual one-tap **Refresh** buttons that preserve cached offline data on failure.
+
 ## 1.21.1 (2026-12-16)
 
 - **Windows MSVC build fix**: added `webview_windows_plugin` to `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` in `app/windows/CMakeLists.txt` so Windows release builds compile cleanly on Visual Studio 2026 / MSVC 14.52+.

@@ -161,10 +161,26 @@ final osvFeedProvider = FutureProvider<OsvReport>((ref) async {
   }
 }, retry: (_, _) => null);
 
+const _osvCacheKey = 'sentinel.osv.cache';
+
+/// Forces a fresh OSV.dev advisory check, surfacing errors to the caller while
+/// preserving any cached offline copy if the refresh fails.
+Future<void> refreshOsvFeed(WidgetRef ref) async {
+  if (!await ref.read(osvWatchProvider.future)) return;
+  if (!ref.context.mounted) return;
+  final db = ref.read(coreSessionProvider).db;
+  ref.invalidate(osvFeedProvider);
+  final fresh = await ref.read(osvFeedProvider.future);
+  await db.setLocalSetting(_osvCacheKey, jsonEncode(fresh.toJson()));
+  if (!ref.context.mounted) return;
+  ref.invalidate(osvReportProvider);
+  await ref.read(osvReportProvider.future);
+}
+
 /// Cached OSV report: uses the kept copy while fresh; never poisons cache on error.
 final osvReportProvider = FutureProvider<OsvReport?>((ref) async {
   if (!await ref.watch(osvWatchProvider.future)) return null;
-  const key = 'sentinel.osv.cache';
+  const key = _osvCacheKey;
   final db = ref.watch(coreSessionProvider).db;
   OsvReport? kept;
   final saved = await db.localSetting(key);

@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.21.1';
+const latestReleaseVersion = '1.22.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.22.0',
+    date: '2026-12-16',
+    highlights: [
+      'Sentinel per-check freshness & status dashboard: Sentinel now displays a Security feeds & freshness card showing when Ed25519-signed rules, CISA active threats, OSV.dev library advisories, and local security checks were last verified — with one-tap Refresh buttons for each feed.',
+    ],
+  ),
   ReleaseNote(
     version: '1.21.1',
     date: '2026-12-16',
