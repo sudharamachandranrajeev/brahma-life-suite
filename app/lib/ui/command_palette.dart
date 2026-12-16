@@ -5,10 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
+import '../app/diagnostics.dart';
 import '../app/providers.dart';
 import '../app/recent_searches.dart';
 import '../app/release_notes.dart';
 import 'backup_page.dart';
+import 'diagnostics_card.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
@@ -60,6 +62,7 @@ class _CommandPaletteDialog extends ConsumerStatefulWidget {
 class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   final _controller = TextEditingController();
   var _query = '';
+  var _busy = false;
 
   @override
   void dispose() {
@@ -164,6 +167,14 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           showShortcutsDialog(navContext, pinnedApps: pinned);
         },
       ),
+      _Entry(
+        title: 'Diagnostics & support bundle',
+        subtitle: 'Preview, copy, or save a privacy-redacted diagnostics summary',
+        category: 'Suite tool',
+        icon: Icons.monitor_heart_outlined,
+        color: scheme.primary,
+        run: _openDiagnostics,
+      ),
       for (final app in linkedApps)
         _Entry(
           title: app.name,
@@ -184,7 +195,28 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     ];
   }
 
+  Future<void> _openDiagnostics() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final bundle = await collectDiagnosticsBundle(container);
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      nav.pop();
+      showDiagnosticsPreviewDialog(nav.context, bundle);
+    } on Object {
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Could not collect diagnostics summary.')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _runEntry(_Entry entry) {
+    if (_busy) return;
     final trimmed = _query.trim();
     if (trimmed.isNotEmpty) {
       ref.read(recentSearchesProvider.notifier).record(trimmed).ignore();

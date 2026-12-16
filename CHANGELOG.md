@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.11.0 (2026-12-16)
+
+- **In-app Diagnostics & support bundle**: open **Settings → Diagnostics & support bundle** or search **Diagnostics** in Quick Search (`Ctrl+K`) to preview, copy as Markdown, or save as JSON (`brahma-diagnostics/v1`) a privacy-redacted summary of app version, OS, database/cache sizes, backup freshness, and Sentinel posture — never includes keys, tokens, emails, file paths, or personal data.
+
 ## 1.10.0 (2026-12-16)
 
 - **Sentinel Snoozed & muted checks manager**: Sentinel Settings now lists every snoozed alert with its title and expiry date (`Hidden until YYYY-MM-DD`), letting you **Restore** individual checks or **Restore all** at once, with hardened local snooze storage.

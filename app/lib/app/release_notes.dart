@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.10.0';
+const latestReleaseVersion = '1.11.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.11.0',
+    date: '2026-12-16',
+    highlights: [
+      'In-app Diagnostics & support bundle: preview, copy, or save a privacy-redacted diagnostics summary (version, OS, DB/cache sizes, backup freshness, Sentinel posture) from Settings or Quick Search — never includes keys, tokens, emails, file paths, or personal data.',
+    ],
+  ),
   ReleaseNote(
     version: '1.10.0',
     date: '2026-12-16',
