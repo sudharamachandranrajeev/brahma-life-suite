@@ -1029,7 +1029,8 @@ class CareerEmployerNotes extends Table with SyncedRow {
   /// The employer's name in lower case letters and digits only, for lookup.
   TextColumn get employerKey => text().withDefault(const Constant(''))();
 
-  /// value | word | staff | candidate | redFlag | fact | capture
+  /// value | word | hiring | tests | interview | tip | benefit | role |
+  /// staff | candidate | redFlag | fact | capture (see NoteKind)
   TextColumn get kind => text()();
   TextColumn get body => text()();
   TextColumn get sourceUrl => text()();

@@ -18,6 +18,7 @@ import '../domain/skip_reasons.dart';
 import 'sections_ui.dart' show ApplicationSections, SectionsPage;
 import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard, markNotAppliedAndAsk;
 import 'common.dart';
+import 'company_profile_page.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
 import 'look.dart';
@@ -649,6 +650,13 @@ class ApplicationPage extends ConsumerWidget {
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => JobPage(a.jobId!))),
                       icon: const Icon(Icons.work_outline),
                       label: const Text('The job'),
+                    ),
+                  if (a.company.trim().isNotEmpty)
+                    OutlinedButton.icon(
+                      key: const ValueKey('application.company'),
+                      onPressed: () => openCompanyProfile(context, a.company.trim()),
+                      icon: const Icon(Icons.domain_outlined),
+                      label: const Text('Company profile'),
                     ),
                   OutlinedButton.icon(
                     onPressed: () => _details(context, ref, a),
