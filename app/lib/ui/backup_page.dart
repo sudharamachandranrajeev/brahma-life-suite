@@ -81,6 +81,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   Future<void> _createBackup() async {
+    if (_busy) return;
     final pass = _passCtrl.text;
     final confirm = _confirmCtrl.text;
     if (pass.length < minPasswordLength) {
@@ -156,12 +157,13 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       );
 
   Future<void> _verify(File file) async {
+    if (_busy) return;
     final pass = await _askPassphrase(
       title: 'Verify backup',
       actionLabel: 'Verify',
       note: 'Checks the passphrase and cryptographic integrity tag without changing any files.',
     );
-    if (pass == null || pass.isEmpty || !mounted) return;
+    if (pass == null || pass.isEmpty || !mounted || _busy) return;
 
     setState(() {
       _busy = true;
@@ -206,6 +208,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   Future<void> _restore(File file) async {
+    if (_busy) return;
     final pass = await _askPassphrase(
       title: 'Restore backup',
       actionLabel: 'Restore now',
@@ -214,7 +217,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           'current files, and write the restored databases. Close and reopen Brahma immediately '
           'after restore completes.',
     );
-    if (pass == null || pass.isEmpty || !mounted) return;
+    if (pass == null || pass.isEmpty || !mounted || _busy) return;
 
     setState(() {
       _busy = true;
@@ -282,6 +285,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   Future<void> _importFromFile() async {
+    if (_busy) return;
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
@@ -339,6 +343,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   Future<void> _exportCopy(File file) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       final name = pathBasename(file.path);
@@ -359,10 +364,29 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
+  Future<void> _setMaxLocalBackups(int maxCount) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(backupReminderPrefsProvider.notifier).setMaxLocalBackups(maxCount);
+    } on Object {
+      if (mounted) _showSnack('Could not update backup retention setting.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _pruneNow(int keepCount) async {
     if (_busy || keepCount <= 0) return;
-    final excess = _backups.length - keepCount;
-    if (excess <= 0) return;
+    final dir = await _dataDir();
+    final liveBackups = await listLocalBackups(dir);
+    if (!mounted || _busy) return;
+    final excess = liveBackups.length - keepCount;
+    if (excess <= 0) {
+      await _refreshList();
+      if (mounted) setState(() => _statusMessage = 'No older backups needed pruning.');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -378,16 +402,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _busy) return;
     final container = ProviderScope.containerOf(context, listen: false);
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Pruning older backups…';
+    });
     try {
-      final dir = await _dataDir();
       final result = await pruneOldBackups(dataDir: dir, keepCount: keepCount);
-      container.invalidate(localBackupCountProvider);
-      container.invalidate(backupStatusProvider);
-      if (!mounted) return;
-      await _refreshList();
       if (!mounted) return;
       setState(() {
         _statusMessage = result.deletedCount > 0
@@ -395,9 +417,17 @@ class _BackupPageState extends ConsumerState<BackupPage> {
             : 'No older backups needed pruning.';
       });
     } on Object {
-      if (mounted) _showSnack('Could not prune older backups.');
+      if (mounted) {
+        setState(() => _statusMessage = null);
+        _showSnack('Could not prune older backups.');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      container.invalidate(localBackupCountProvider);
+      container.invalidate(backupStatusProvider);
+      if (mounted) {
+        await _refreshList();
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -562,27 +592,33 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   children: [
                     const Text('Keep local backups'),
                     SegmentedButton<int>(
+                      emptySelectionAllowed: !backupRetentionOptions.contains(reminder.maxLocalBackups),
                       segments: const [
                         ButtonSegment(value: 0, label: Text('Unlimited')),
                         ButtonSegment(value: 5, label: Text('Last 5')),
                         ButtonSegment(value: 10, label: Text('Last 10')),
                       ],
-                      selected: {
-                        backupRetentionOptions.contains(reminder.maxLocalBackups)
-                            ? reminder.maxLocalBackups
-                            : 0,
-                      },
+                      selected: backupRetentionOptions.contains(reminder.maxLocalBackups)
+                          ? {reminder.maxLocalBackups}
+                          : const {},
                       onSelectionChanged: _busy
                           ? null
-                          : (s) => guarded(
-                              context,
-                              () =>
-                                  ref.read(backupReminderPrefsProvider.notifier).setMaxLocalBackups(s.first),
-                            ),
+                          : (s) {
+                              if (s.isNotEmpty) _setMaxLocalBackups(s.first);
+                            },
                     ),
                   ],
                 ),
               ),
+              if (reminder.maxLocalBackups > 0 && !backupRetentionOptions.contains(reminder.maxLocalBackups))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Custom retention: keeping last ${reminder.maxLocalBackups} '
+                    '${reminder.maxLocalBackups == 1 ? 'backup' : 'backups'}.',
+                    style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
               if (reminder.maxLocalBackups > 0 && _backups.length > reminder.maxLocalBackups) ...[
                 const SizedBox(height: 10),
                 OutlinedButton.icon(

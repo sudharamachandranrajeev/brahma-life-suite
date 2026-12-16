@@ -106,6 +106,9 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
               Text(
                 '• Backup reminder: ${profile.backupReminder.enabled ? 'every ${profile.backupReminder.intervalDays} ${profile.backupReminder.intervalDays == 1 ? 'day' : 'days'}' : 'off'}',
               ),
+              Text(
+                '• Backup retention: ${profile.backupReminder.maxLocalBackups == 0 ? 'unlimited' : 'keep last ${profile.backupReminder.maxLocalBackups} ${profile.backupReminder.maxLocalBackups == 1 ? 'backup' : 'backups'}'}',
+              ),
             ],
           ),
           actions: [
