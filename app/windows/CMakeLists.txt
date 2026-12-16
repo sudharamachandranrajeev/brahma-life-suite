@@ -57,10 +57,10 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
-# flutter_inappwebview_windows (Bhojana) and local_auth_windows build C++/WinRT
-# as C++17, which pulls in <experimental/coroutine>; Visual Studio 2026
-# (MSVC 14.51) rejects that with STL1011 unless told to allow it.
-foreach(plugin flutter_inappwebview_windows_plugin local_auth_windows_plugin)
+# flutter_inappwebview_windows (Bhojana), local_auth_windows, and webview_windows (Udyoga)
+# build C++/WinRT as C++17, which pulls in <experimental/coroutine>; Visual Studio 2026
+# (MSVC 14.51+) rejects that with STL1011 unless told to allow it.
+foreach(plugin flutter_inappwebview_windows_plugin local_auth_windows_plugin webview_windows_plugin)
   target_compile_definitions(${plugin} PRIVATE _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 endforeach()
 
