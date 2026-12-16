@@ -129,8 +129,9 @@ void main() {
     const passphrase = 'another-strong-backup-passphrase';
     final created = await createEncryptedBackup(dataDir: dataDir, passphrase: passphrase);
     final envelope = jsonDecode(await created.file.readAsString()) as Map<String, Object?>;
-    final ct = envelope['ciphertext']! as String;
-    envelope['ciphertext'] = '${ct.substring(0, ct.length - 2)}${ct.endsWith('A') ? 'B' : 'A'}=';
+    final ctBytes = base64Decode(envelope['ciphertext']! as String);
+    ctBytes[ctBytes.length - 1] ^= 0xFF;
+    envelope['ciphertext'] = base64Encode(ctBytes);
     await created.file.writeAsString(jsonEncode(envelope));
 
     await expectLater(
