@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.20.0';
+const latestReleaseVersion = '1.21.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.21.0',
+    date: '2026-12-16',
+    highlights: [
+      'In-suite App Manager polish: added one-tap "Check for updates" refresh and "Update all" in Settings → Choose & manage apps, plus refreshed in-app Help & FAQ and README guides covering in-suite companion app installs, updates, and safe uninstalls.',
+    ],
+  ),
   ReleaseNote(
     version: '1.20.0',
     date: '2026-12-16',

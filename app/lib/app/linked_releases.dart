@@ -249,6 +249,10 @@ class LinkedReleaseCache {
   };
 }
 
+/// Clears the cached companion-app release metadata so the next watch of
+/// [linkedReleaseDetailsProvider] fetches fresh releases from GitHub.
+Future<void> clearLinkedReleasesCache(SyncedDatabase db) => db.setLocalSetting('suite.linked.releases', '');
+
 /// Fetches the latest GitHub release tag + OS installer asset for each [LinkedApp],
 /// respecting Sentinel's [updateChecksProvider] toggle and caching for 12 hours
 /// in Brahma's local encrypted database.

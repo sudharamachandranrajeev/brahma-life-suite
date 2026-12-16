@@ -168,14 +168,28 @@ const brahmaHelpArticles = <HelpArticle>[
   HelpArticle(
     id: 'apps.linked',
     category: 'Apps',
-    title: 'What are "More Brahma apps" on Home?',
+    title: 'How do "More Brahma apps" install, update, and uninstall?',
     body:
-        'Apps that run on their own for now (outside Brahma\'s built-in Flutter shell) — '
-        'including Kosha (encrypted file sync), Sachiva (admin assistant), Samriddhi & Nidhi '
-        '(wealth), Paattu (music), Chithram (video/TV), Vastra, Arogya, Bhandara, and Ganana — '
-        'appear as linked cards. Apps with published GitHub releases show their newest version '
-        'pill. Tap a card to open its download page, or hide any card under Manage apps.',
-    keywords: ['kosha', 'sachiva', 'samriddhi', 'nidhi', 'paattu', 'chithram', 'vastra', 'arogya'],
+        'Companion Brahma apps — including Kosha (encrypted file sync), Sachiva (admin '
+        'assistant), Samriddhi & Nidhi (wealth), Paattu (music), Chithram (video/TV), Vastra, '
+        'Arogya, Bhandara, and Ganana — are managed directly inside Brahma. Each card shows its '
+        'latest version and lets you tap Get, Update (verified with SHA256SUMS and live '
+        'progress), or Open. Open Settings → Choose & manage apps to Check for updates, '
+        'Update all, or Uninstall any app (Brahma always asks before deleting saved data).',
+    keywords: [
+      'kosha',
+      'sachiva',
+      'samriddhi',
+      'nidhi',
+      'paattu',
+      'chithram',
+      'vastra',
+      'arogya',
+      'install',
+      'update',
+      'uninstall',
+      'get',
+    ],
   ),
   HelpArticle(
     id: 'start.settings-profile',

@@ -37,8 +37,69 @@ Future<bool> confirmUnverifiedReleaseDialog(
 
 /// Lets the user install, update, launch, uninstall, pin, reorder, and show/hide
 /// all Brahma modules and companion apps inside the suite.
-class ManageAppsPage extends ConsumerWidget {
+class ManageAppsPage extends ConsumerStatefulWidget {
   const ManageAppsPage({super.key});
+
+  @override
+  ConsumerState<ManageAppsPage> createState() => _ManageAppsPageState();
+}
+
+class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
+  var _checkingUpdates = false;
+  var _updatingAll = false;
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final db = ref.read(coreSessionProvider).db;
+      await clearLinkedReleasesCache(db);
+      if (!mounted) return;
+      ref.invalidate(linkedReleaseDetailsProvider);
+      ref.invalidate(linkedReleasesProvider);
+      final details = await ref.read(linkedReleaseDetailsProvider.future);
+      if (!mounted) return;
+      final installed = ref.read(managedAppsProvider).installed;
+      final updates = [
+        for (final app in linkedApps)
+          if (installed[app.id] case final inst?)
+            if (details[app.repo] case final rel?
+                when rel.canInstall && isNewerReleaseVersion(rel.version, inst.version))
+              app,
+      ];
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              updates.isEmpty
+                  ? 'Checked latest releases — all installed companion apps are up to date.'
+                  : '${updates.length} companion ${updates.length == 1 ? 'app update' : 'app updates'} available.',
+            ),
+          ),
+        );
+      }
+    } on Object {
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Could not check for app updates right now.')));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
+    }
+  }
+
+  Future<void> _updateAll(List<({LinkedApp app, LinkedReleaseInfo release})> outdated) async {
+    if (_updatingAll || outdated.isEmpty) return;
+    setState(() => _updatingAll = true);
+    try {
+      for (final item in outdated) {
+        if (!mounted) return;
+        await _installCompanion(context, ref, item.app, item.release);
+      }
+    } finally {
+      if (mounted) setState(() => _updatingAll = false);
+    }
+  }
 
   Future<void> _installCompanion(
     BuildContext context,
@@ -105,18 +166,32 @@ class ManageAppsPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
     final notifier = ref.read(appPrefsProvider.notifier);
     final allSuite = prefs.orderedSuiteApps(ref.watch(suiteProvider).apps);
     final linkedDetails =
         ref.watch(linkedReleaseDetailsProvider).value ?? const <String, LinkedReleaseInfo>{};
     final managed = ref.watch(managedAppsProvider);
+    final outdated = [
+      for (final app in linkedApps)
+        if (managed.installed[app.id] case final inst?)
+          if (linkedDetails[app.repo] case final rel?
+              when rel.canInstall && isNewerReleaseVersion(rel.version, inst.version))
+            (app: app, release: rel),
+    ];
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
     return PageScaffold(
       title: 'Manage apps',
       actions: [
+        IconButton(
+          tooltip: 'Check for updates',
+          icon: _checkingUpdates
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.refresh),
+          onPressed: _checkingUpdates ? null : _checkForUpdates,
+        ),
         if (prefs.isCustomized) TextButton(onPressed: notifier.resetDefaults, child: const Text('Reset')),
       ],
       children: [
@@ -232,6 +307,28 @@ class ManageAppsPage extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: Column(
               children: [
+                if (outdated.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Row(
+                      children: [
+                        Icon(Icons.system_update_alt, size: 18, color: Status.warning.color),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${outdated.length} ${outdated.length == 1 ? 'update' : 'updates'} available',
+                            style: type.labelLarge?.copyWith(color: Status.warning.color),
+                          ),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: _updatingAll || managed.jobs.isNotEmpty
+                              ? null
+                              : () => _updateAll(outdated),
+                          child: Text('Update all (${outdated.length})'),
+                        ),
+                      ],
+                    ),
+                  ),
                 for (final app in linkedApps)
                   _CompanionAppTile(
                     app: app,
