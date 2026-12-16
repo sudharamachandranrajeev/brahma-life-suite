@@ -17,6 +17,7 @@ import 'help_page.dart';
 import 'hosted_app.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
+import 'shortcuts_dialog.dart';
 import 'whats_new_page.dart';
 
 /// The life dashboard: a greeting, then one card per app with its figures
@@ -57,7 +58,31 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
-  void _openSearch() => showCommandPalette(context, onOpenApp: _open);
+  bool get _isTopRoute => ModalRoute.of(context)?.isCurrent == true;
+
+  bool get _isEditingText => FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+
+  void _openSearch() {
+    if (!_isTopRoute) return;
+    showCommandPalette(context, onOpenApp: _open);
+  }
+
+  void _openShortcuts(List<SuiteApp> pinnedApps) {
+    if (!_isTopRoute) return;
+    showShortcutsDialog(context, pinnedApps: pinnedApps);
+  }
+
+  void _openShortcutsIfNotTyping(List<SuiteApp> pinnedApps) {
+    if (!_isTopRoute || _isEditingText) return;
+    showShortcutsDialog(context, pinnedApps: pinnedApps);
+  }
+
+  void _openPinned(List<SuiteApp> pinnedApps, int index) {
+    if (!_isTopRoute) return;
+    if (index >= 0 && index < pinnedApps.length) {
+      _open(pinnedApps[index]);
+    }
+  }
 
   void _openManage() =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
@@ -99,10 +124,34 @@ class _HomePageState extends ConsumerState<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 1100 ? 3 : (width >= 700 ? 2 : 1);
     final gap = width >= 700 ? 16.0 : 12.0;
+    final pinnedShortcuts = pinnedAppsForShortcuts(apps, prefs);
+    const digitKeys = [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.digit8,
+      LogicalKeyboardKey.digit9,
+    ];
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true, includeRepeats: false): _openSearch,
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true, includeRepeats: false): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.slash, control: true, includeRepeats: false): () =>
+            _openShortcuts(pinnedShortcuts),
+        const SingleActivator(LogicalKeyboardKey.slash, meta: true, includeRepeats: false): () =>
+            _openShortcuts(pinnedShortcuts),
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true, includeRepeats: false): () =>
+            _openShortcutsIfNotTyping(pinnedShortcuts),
+        for (var i = 0; i < digitKeys.length; i++) ...{
+          SingleActivator(digitKeys[i], control: true, includeRepeats: false): () =>
+              _openPinned(pinnedShortcuts, i),
+          SingleActivator(digitKeys[i], meta: true, includeRepeats: false): () =>
+              _openPinned(pinnedShortcuts, i),
+        },
       },
       child: Focus(
         focusNode: _focusNode,

@@ -3,6 +3,12 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.9.0 (2026-12-16)
+
+- **Keyboard shortcuts cheat sheet**: press `Ctrl+/` (or `?` on Home when not typing) or pick **Keyboard shortcuts** in Quick Search (`Ctrl+K`) to see all Brahma shortcuts and your live pinned-app keys.
+- **Instant pinned-app launching**: press `Ctrl+1` through `Ctrl+9` (`Cmd+1..9` on macOS) on Home to launch pinned apps directly.
+- **Quick Search recent queries**: Quick Search (`Ctrl+K`) now remembers up to 6 recent searches locally in encrypted settings, with tappable chips, single-item removal, and a **Clear** button.
+
 ## 1.8.0 (2026-12-16)
 
 - **Settings profile export & import**: open **Settings → Settings profile** to export or import your Brahma Suite preferences (theme, pinned/hidden apps, Sentinel digest schedule, and backup reminder interval) as a clean JSON profile (`brahma-suite-profile/v1`) with a confirmation preview before applying — never includes keys, tokens, or app data.

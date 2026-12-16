@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.8.0';
+const latestReleaseVersion = '1.9.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,15 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.9.0',
+    date: '2026-12-16',
+    highlights: [
+      'Keyboard shortcuts cheat sheet: press Ctrl+/ (or ?) on Home or open "Keyboard shortcuts" in Quick Search to view all shortcuts and your pinned-app launch keys.',
+      'Instant pinned-app launching: press Ctrl+1 through Ctrl+9 (Cmd+1..9 on macOS) on Home to jump straight into your pinned apps.',
+      'Quick Search recent queries: Quick Search (Ctrl+K) now remembers your last 6 searches locally with one-tap chips and a Clear button.',
+    ],
+  ),
   ReleaseNote(
     version: '1.8.0',
     date: '2026-12-16',
