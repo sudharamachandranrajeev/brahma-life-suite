@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Updates install inside Vidya (Android, Windows and Linux), with no browser. At start, a newer version is offered: Update downloads it with progress, checks it against the release's checksums, then runs the installer (on Android, the system asks you to confirm). Settings, About has **Check for updates**. This starts with the next version: 0.6.0 must be updated by hand once.
+
 ## 0.6.0 (2026-12-15)
 
 - From your work: Vidya reads Sachiva's work log and suggests topics for gaps and frequent work, matching courses or a new "From my work" course. Add, Not now or Never; nothing changes without a tap. Work-log entries count as framework evidence. Database schema 13.

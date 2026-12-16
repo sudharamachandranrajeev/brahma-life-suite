@@ -24,8 +24,9 @@ final sessionProvider = Provider<AppSession>((ref) => throw StateError('No sessi
 
 /// What main() and the tests override: the session, under both its Vidya
 /// and its shared type, and the app's identity and hints.
-List<Override> vidyaOverrides(AppSession session) => [
+List<Override> vidyaOverrides(AppSession session, {AppUpdater? updater}) => [
   sessionProvider.overrideWithValue(session),
+  if (updater != null) updaterProvider.overrideWithValue(updater),
   coreSessionProvider.overrideWithValue(session),
   appIdentityProvider.overrideWithValue(vidyaIdentity),
   hintTextsProvider.overrideWithValue({...coreHints, ...vidyaHints}),

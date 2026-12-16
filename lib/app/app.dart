@@ -68,6 +68,17 @@ class _VidyaHomeState extends ConsumerState<VidyaHome> {
       },
     );
     unawaited(reporter.request());
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_offerUpdate()));
+  }
+
+  /// Once a run, at start: when a newer Vidya is out, offers to download,
+  /// check and install it here (no browser). Quiet when there is none or
+  /// GitHub cannot be reached; Settings, About has "Check for updates".
+  Future<void> _offerUpdate() async {
+    final updater = ref.read(updaterProvider);
+    if (updater == null) return;
+    final release = await updater.check().catchError((Object _) => null);
+    if (release != null && mounted) await showUpdate(context, updater, release);
   }
 
   @override
