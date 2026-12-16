@@ -8,10 +8,54 @@ import '../app/linked_releases.dart';
 import '../app/managed_apps.dart';
 import '../app/providers.dart';
 
+/// Asks the user for explicit confirmation when a companion app release has not
+/// published a `SHA256SUMS` file.
+Future<bool> confirmUnverifiedReleaseDialog(
+  BuildContext context, {
+  required String appName,
+  required String tag,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Install $appName $tag without checksum?'),
+      content: SizedBox(
+        width: 420,
+        child: Text(
+          '$appName $tag does not publish a SHA256SUMS file, so Brahma cannot verify its '
+          'download checksum. It will still download over HTTPS directly from GitHub.',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Install anyway')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 /// Lets the user install, update, launch, uninstall, pin, reorder, and show/hide
 /// all Brahma modules and companion apps inside the suite.
 class ManageAppsPage extends ConsumerWidget {
   const ManageAppsPage({super.key});
+
+  Future<void> _installCompanion(
+    BuildContext context,
+    WidgetRef ref,
+    LinkedApp app,
+    LinkedReleaseInfo release,
+  ) async {
+    var allowUnverified = false;
+    if (release.checksumsUrl == null) {
+      final ok = await confirmUnverifiedReleaseDialog(context, appName: app.name, tag: release.tag);
+      if (!ok || !context.mounted) return;
+      allowUnverified = true;
+    }
+    await ref
+        .read(managedAppsProvider.notifier)
+        .installOrUpdate(app, release, allowUnverified: allowUnverified);
+  }
 
   Future<void> _confirmUninstallSuite(BuildContext context, WidgetRef ref, SuiteApp app) async {
     final result = await showDialog<({bool confirmed, bool deleteData})>(
@@ -20,25 +64,29 @@ class ManageAppsPage extends ConsumerWidget {
         appName: app.identity.name,
         description:
             'Removing ${app.identity.name} hides it from Home and pauses its background checks on this device.',
-        deleteDataLabel: 'Also delete local ${app.identity.name} database on this device (cannot be undone)',
+        deleteDataLabel: 'Also delete local ${app.identity.name} database on next restart (cannot be undone)',
       ),
     );
     if (result == null || !result.confirmed || !context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await ref.read(managedAppsProvider.notifier).uninstallSuiteModule(app, deleteData: result.deleteData);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            result.deleteData
-                ? 'Removed ${app.identity.name} and deleted its local database.'
-                : 'Removed ${app.identity.name} from Home (saved data kept safely).',
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              result.deleteData
+                  ? 'Removed ${app.identity.name} from Home. Restart Brahma to finish deleting its local database.'
+                  : 'Removed ${app.identity.name} from Home (saved data kept safely).',
+            ),
           ),
-        ),
-      );
+        );
+      }
     } on Object catch (e) {
-      final msg = e is ManagedAppException ? e.message : 'Could not remove ${app.identity.name}.';
-      messenger?.showSnackBar(SnackBar(content: Text(msg)));
+      if (messenger != null && messenger.mounted) {
+        final msg = e is ManagedAppException ? e.message : 'Could not remove ${app.identity.name}.';
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
+      }
     }
   }
 
@@ -126,7 +174,9 @@ class ManageAppsPage extends ConsumerWidget {
                     Flexible(child: Text(app.identity.name, overflow: TextOverflow.ellipsis)),
                     if (version != null) ...[
                       const SizedBox(width: 8),
-                      _VersionPill(label: 'v$version', color: own.primary),
+                      Flexible(
+                        child: _VersionPill(label: 'v$version', color: own.primary),
+                      ),
                     ],
                   ],
                 ),
@@ -135,6 +185,7 @@ class ManageAppsPage extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: pinned ? 'Unpin from top' : 'Pin to top',
                       icon: Icon(
                         pinned ? Icons.push_pin : Icons.push_pin_outlined,
@@ -144,6 +195,7 @@ class ManageAppsPage extends ConsumerWidget {
                       onPressed: () => notifier.togglePinned(id),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: 'Uninstall ${app.identity.name}',
                       icon: Icon(Icons.delete_outline, color: scheme.onSurfaceVariant, size: 20),
                       onPressed: () => _confirmUninstallSuite(context, ref, app),
@@ -152,7 +204,7 @@ class ManageAppsPage extends ConsumerWidget {
                     ReorderableDragStartListener(
                       index: index,
                       child: Padding(
-                        padding: const EdgeInsets.only(left: 4),
+                        padding: const EdgeInsets.only(left: 2),
                         child: Icon(Icons.drag_handle, color: scheme.onSurfaceVariant),
                       ),
                     ),
@@ -177,15 +229,16 @@ class ManageAppsPage extends ConsumerWidget {
                     error: managed.errors[app.id],
                     shownOnHome: !prefs.isHidden(AppPrefs.linkedAppKey(app)),
                     onToggleHome: (v) => notifier.setEnabled(AppPrefs.linkedAppKey(app), v),
-                    onInstallOrUpdate: (release) =>
-                        ref.read(managedAppsProvider.notifier).installOrUpdate(app, release),
+                    onInstallOrUpdate: (release) => _installCompanion(context, ref, app, release),
                     onLaunch: () async {
                       final messenger = ScaffoldMessenger.maybeOf(context);
                       try {
                         await ref.read(managedAppsProvider.notifier).launch(app);
                       } on Object catch (e) {
-                        final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
-                        messenger?.showSnackBar(SnackBar(content: Text(msg)));
+                        if (messenger != null && messenger.mounted) {
+                          final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+                          messenger.showSnackBar(SnackBar(content: Text(msg)));
+                        }
                       }
                     },
                     onUninstall: () => _confirmUninstallCompanion(context, ref, app),

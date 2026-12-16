@@ -83,11 +83,18 @@ class LinkedReleaseInfo {
   }
 }
 
-/// True only when [url] points to an HTTPS GitHub release asset inside [repo].
-bool isAllowedReleaseAssetUrl(Uri url, String repo) =>
-    url.scheme == 'https' &&
-    url.host == 'github.com' &&
-    url.path.toLowerCase().startsWith('/${repo.toLowerCase()}/releases/');
+/// True only when [url] points to an HTTPS GitHub release asset inside [repo]
+/// with no userinfo, custom port, or `..` path traversal segments.
+bool isAllowedReleaseAssetUrl(Uri url, String repo) {
+  if (url.scheme != 'https' ||
+      url.host.toLowerCase() != 'github.com' ||
+      url.userInfo.isNotEmpty ||
+      url.hasPort) {
+    return false;
+  }
+  if (url.pathSegments.contains('..')) return false;
+  return url.normalizePath().path.toLowerCase().startsWith('/${repo.toLowerCase()}/releases/');
+}
 
 /// Normalizes a release tag like `v0.11.0` to `0.11.0`.
 String normalizeVersionTag(String tag) => tag.trim().replaceFirst(RegExp(r'^[vV]'), '');
@@ -134,7 +141,14 @@ LinkedReleaseAsset? pickCompanionAsset(List<({String name, Uri url, int size})> 
             CompanionAssetKind.portableZip,
           ) ??
           firstMatch(
-            (n) => n.endsWith('.zip') && (n.contains('win') || n.contains('x64') || !n.contains('linux')),
+            (n) =>
+                n.endsWith('.zip') &&
+                !n.contains('linux') &&
+                !n.contains('macos') &&
+                !n.contains('darwin') &&
+                !n.contains('apple') &&
+                !n.contains('android') &&
+                !n.endsWith('.sig'),
             CompanionAssetKind.portableZip,
           ) ??
           firstMatch(
@@ -145,26 +159,20 @@ LinkedReleaseAsset? pickCompanionAsset(List<({String name, Uri url, int size})> 
     case 'linux':
       return firstMatch((n) => n.endsWith('.appimage') && !n.endsWith('.sig'), CompanionAssetKind.appImage) ??
           firstMatch(
-            (n) => n.endsWith('.tar.gz') && !n.contains('.app.tar.gz') && !n.endsWith('.sig'),
+            (n) =>
+                n.endsWith('.tar.gz') &&
+                !n.contains('.app.tar.gz') &&
+                !n.contains('macos') &&
+                !n.contains('darwin') &&
+                !n.contains('apple') &&
+                !n.contains('windows') &&
+                !n.contains('android') &&
+                !n.endsWith('.sig'),
             CompanionAssetKind.tarGz,
           );
     case 'android':
-      return firstMatch(
-            (n) =>
-                n.endsWith('.apk') &&
-                !n.contains('-tv') &&
-                !n.contains('debug') &&
-                (n.contains('android.apk') ||
-                    n.contains('universal') ||
-                    n.contains('arm64') ||
-                    n.contains('aarch64')),
-            CompanionAssetKind.androidApk,
-          ) ??
-          firstMatch(
-            (n) => n.endsWith('.apk') && !n.contains('-tv') && !n.contains('debug'),
-            CompanionAssetKind.androidApk,
-          ) ??
-          firstMatch((n) => n.endsWith('.apk') && !n.contains('-tv'), CompanionAssetKind.androidApk);
+      // Android in-app APK installation requires native FileProvider + REQUEST_INSTALL_PACKAGES.
+      return null;
     default:
       return null;
   }

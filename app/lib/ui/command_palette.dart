@@ -190,8 +190,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             nav.pop();
             if (isInstalled) {
               container.read(managedAppsProvider.notifier).launch(app).catchError((Object e) {
-                final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
-                messenger?.showSnackBar(SnackBar(content: Text(msg)));
+                if (messenger != null && messenger.mounted) {
+                  final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+                  messenger.showSnackBar(SnackBar(content: Text(msg)));
+                }
               });
             } else {
               nav.push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));

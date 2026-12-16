@@ -545,19 +545,21 @@ class _AppCardState extends ConsumerState<_AppCard> {
                                 ),
                                 if (suiteAppVersions[app.identity.id] case final ver?) ...[
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(999),
-                                      color: accent.withValues(alpha: 0.14),
-                                    ),
-                                    child: Text(
-                                      'v$ver',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: type.labelSmall?.copyWith(
-                                        color: accent,
-                                        fontWeight: FontWeight.w600,
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(999),
+                                        color: accent.withValues(alpha: 0.14),
+                                      ),
+                                      child: Text(
+                                        'v$ver',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: type.labelSmall?.copyWith(
+                                          color: accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -771,9 +773,21 @@ class _LinkedCard extends ConsumerWidget {
     try {
       await ref.read(managedAppsProvider.notifier).launch(app);
     } on Object catch (e) {
-      final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
-      messenger?.showSnackBar(SnackBar(content: Text(msg)));
+      if (messenger != null && messenger.mounted) {
+        final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
+      }
     }
+  }
+
+  Future<void> _installOrUpdate(BuildContext context, WidgetRef ref, LinkedReleaseInfo rel) async {
+    var allowUnverified = false;
+    if (rel.checksumsUrl == null) {
+      final ok = await confirmUnverifiedReleaseDialog(context, appName: app.name, tag: rel.tag);
+      if (!ok || !context.mounted) return;
+      allowUnverified = true;
+    }
+    await ref.read(managedAppsProvider.notifier).installOrUpdate(app, rel, allowUnverified: allowUnverified);
   }
 
   @override
@@ -797,11 +811,11 @@ class _LinkedCard extends ConsumerWidget {
     VoidCallback? primaryTap;
     if (job == null) {
       if (hasUpdate && canInstall) {
-        primaryTap = () => ref.read(managedAppsProvider.notifier).installOrUpdate(app, release!);
+        primaryTap = () => _installOrUpdate(context, ref, release!);
       } else if (installed != null) {
         primaryTap = () => _launch(context, ref);
       } else if (canInstall) {
-        primaryTap = () => ref.read(managedAppsProvider.notifier).installOrUpdate(app, release!);
+        primaryTap = () => _installOrUpdate(context, ref, release!);
       }
     }
 
@@ -937,8 +951,7 @@ class _LinkedCard extends ConsumerWidget {
                       ),
                       if (canInstall)
                         TextButton(
-                          onPressed: () =>
-                              ref.read(managedAppsProvider.notifier).installOrUpdate(app, release!),
+                          onPressed: () => _installOrUpdate(context, ref, release!),
                           child: const Text('Retry'),
                         ),
                     ],

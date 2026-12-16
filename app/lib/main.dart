@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
 import 'app/apps.dart';
+import 'app/managed_apps.dart';
 import 'app/providers.dart';
 import 'app/session.dart';
 import 'ui/fonts.dart';
@@ -16,6 +17,12 @@ Future<void> main() async {
 
 Future<void> _start() async {
   try {
+    // Apply any queued built-in module DB deletions before SQLite handles open.
+    try {
+      await applyPendingModulePurges(await appDataDirectory());
+    } on Object {
+      // Best-effort purge; never block app startup.
+    }
     final suite = await SuiteSession.open(KeyVault(const DeviceSecretStore(), brahmaIdentity), suiteApps);
     runApp(
       ProviderScope(

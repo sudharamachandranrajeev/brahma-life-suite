@@ -122,12 +122,70 @@ void main() {
     expect(linux?.name, 'Paattu-1.1.0-linux-x86_64.AppImage');
     expect(linux?.kind, CompanionAssetKind.appImage);
 
-    final android = pickCompanionAsset(assets, 'android');
-    expect(android?.name, 'Paattu-1.1.0-android.apk');
-    expect(android?.kind, CompanionAssetKind.androidApk);
+    // Android in-app APK install is deferred until native FileProvider support lands.
+    expect(pickCompanionAsset(assets, 'android'), isNull);
+
+    // macOS archives must not be picked on Windows or Linux.
+    final macOnly = [
+      (
+        name: 'App-1.0.0-macos-arm64.zip',
+        url: Uri.parse('https://github.com/o/a/releases/download/v1.0.0/App-1.0.0-macos-arm64.zip'),
+        size: 100,
+      ),
+      (
+        name: 'App-1.0.0-darwin.tar.gz',
+        url: Uri.parse('https://github.com/o/a/releases/download/v1.0.0/App-1.0.0-darwin.tar.gz'),
+        size: 100,
+      ),
+    ];
+    expect(pickCompanionAsset(macOnly, 'windows'), isNull);
+    expect(pickCompanionAsset(macOnly, 'linux'), isNull);
 
     expect(findChecksumsAssetUrl(assets)?.path, endsWith('/SHA256SUMS.txt'));
   });
+
+  test(
+    'isAllowedReleaseAssetUrl and isAllowedDownloadRedirectHost reject traversal, ports, and untrusted hosts',
+    () {
+      expect(
+        isAllowedReleaseAssetUrl(
+          Uri.parse('https://github.com/o/app/releases/download/v1.0.0/app.zip'),
+          'o/app',
+        ),
+        isTrue,
+      );
+      expect(
+        isAllowedReleaseAssetUrl(
+          Uri.parse('https://github.com/o/app/releases/../../evil/repo/releases/download/v1/a.zip'),
+          'o/app',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedReleaseAssetUrl(
+          Uri.parse('https://github.com:8443/o/app/releases/download/v1.0.0/app.zip'),
+          'o/app',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedReleaseAssetUrl(
+          Uri.parse('https://user@github.com/o/app/releases/download/v1.0.0/app.zip'),
+          'o/app',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedDownloadRedirectHost(Uri.parse('https://objects.githubusercontent.com/file.zip')),
+        isTrue,
+      );
+      expect(
+        isAllowedDownloadRedirectHost(Uri.parse('http://objects.githubusercontent.com/file.zip')),
+        isFalse,
+      );
+      expect(isAllowedDownloadRedirectHost(Uri.parse('https://evil.example.com/file.zip')), isFalse);
+    },
+  );
 
   test('sanitizeArchiveEntryPath rejects Zip Slip, absolute paths, drives, and reserved names', () {
     expect(sanitizeArchiveEntryPath('vastra/vastra.exe'), 'vastra/vastra.exe');
@@ -269,6 +327,53 @@ void main() {
         );
         expect((await loadManagedAppsRegistry(tempDir))['vastra']?.version, '0.11.0');
 
+        // Missing checksums fails closed by default (unless allowUnverified: true).
+        await expectLater(
+          installOrUpdateCompanionApp(
+            app: app,
+            release: LinkedReleaseInfo(
+              repo: app.repo!,
+              tag: 'v0.12.0',
+              version: '0.12.0',
+              asset: LinkedReleaseAsset(
+                name: 'Vastra-0.11.0-windows-x64-portable.zip',
+                url: urlV2,
+                size: zipV2.length,
+                kind: CompanionAssetKind.portableZip,
+              ),
+            ),
+            dataDir: tempDir,
+            client: client,
+            os: 'windows',
+          ),
+          throwsA(isA<ManagedAppException>()),
+        );
+
+        // Mismatched repo is rejected.
+        await expectLater(
+          installOrUpdateCompanionApp(
+            app: app,
+            release: LinkedReleaseInfo(
+              repo: 'other/repo',
+              tag: 'v0.12.0',
+              version: '0.12.0',
+              asset: LinkedReleaseAsset(
+                name: 'Vastra-0.11.0-windows-x64-portable.zip',
+                url: Uri.parse('https://github.com/other/repo/releases/download/v0.12.0/a.zip'),
+                size: 10,
+                kind: CompanionAssetKind.portableZip,
+              ),
+              checksumsUrl: Uri.parse(
+                'https://github.com/other/repo/releases/download/v0.12.0/SHA256SUMS.txt',
+              ),
+            ),
+            dataDir: tempDir,
+            client: client,
+            os: 'windows',
+          ),
+          throwsA(isA<ManagedAppException>()),
+        );
+
         // Uninstall removes app folder and registry entry; keeps data when deleteData is false.
         final dataFolder = Directory(
           '${tempDir.path}${Platform.pathSeparator}managed_apps_data${Platform.pathSeparator}vastra',
@@ -299,6 +404,14 @@ void main() {
         uninstallSuiteModuleData(moduleId: 'brahma', dataDir: tempDir),
         throwsA(isA<ManagedAppException>()),
       );
+      expect(brahmaDb.existsSync(), isTrue);
+
+      // Pending purge queue runs cleanly before SuiteSession.open on next restart.
+      final vidyaDb = File('${tempDir.path}${Platform.pathSeparator}vidya.sqlite')..writeAsBytesSync([4]);
+      await scheduleSuiteModuleDataPurge(moduleId: 'vidya', dataDir: tempDir);
+      final purged = await applyPendingModulePurges(tempDir);
+      expect(purged, 1);
+      expect(vidyaDb.existsSync(), isFalse);
       expect(brahmaDb.existsSync(), isTrue);
     });
   });

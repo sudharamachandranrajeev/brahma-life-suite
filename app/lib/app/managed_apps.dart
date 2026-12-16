@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,18 +13,35 @@ import 'app_prefs.dart';
 import 'apps.dart';
 import 'backup.dart' show pathBasename;
 import 'linked_releases.dart';
-import 'session.dart' show brahmaIdentity;
 import 'storage.dart';
 
 /// Directory under `<dataDir>` where Brahma installs and manages companion apps.
 const managedAppsDirName = 'managed_apps';
 const _registryFileName = 'registry.json';
+const _pendingPurgeFileName = 'pending_module_purge.json';
 const maxManagedDownloadBytes = 512 * 1024 * 1024; // 512 MB cap
+const _maxChecksumsBytes = 1024 * 1024; // 1 MB cap for SHA256SUMS files
 const maxManagedArchiveEntries = 10000;
 const _maxRegistryBytes = 512 * 1024;
+const _maxRedirectHops = 5;
 
 final _validAppIdRe = RegExp(r'^[a-z0-9][a-z0-9_-]{0,39}$');
 final _windowsReservedRe = RegExp(r'^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', caseSensitive: false);
+
+Future<void> _registryQueue = Future<void>.value();
+var _tempCounter = 0;
+
+Future<T> _withRegistryLock<T>(Future<T> Function() action) {
+  final completer = Completer<T>();
+  _registryQueue = _registryQueue.catchError((_) {}).then((_) async {
+    try {
+      completer.complete(await action());
+    } on Object catch (e, st) {
+      completer.completeError(e, st);
+    }
+  });
+  return completer.future;
+}
 
 /// User-facing error from installing, updating, launching, or uninstalling an app.
 class ManagedAppException implements Exception, UserFacingError {
@@ -93,9 +110,7 @@ class InstalledAppRecord {
     final mode = ManagedInstallMode.values.where((m) => m.name == modeStr).firstOrNull;
     if (mode == null) return null;
     final exeRaw = raw['executableRelativePath'];
-    final exe = exeRaw is String && exeRaw.isNotEmpty && sanitizeArchiveEntryPath(exeRaw) != null
-        ? exeRaw
-        : null;
+    final exe = exeRaw is String && exeRaw.isNotEmpty ? sanitizeArchiveEntryPath(exeRaw) : null;
     return InstalledAppRecord(
       id: id,
       name: name,
@@ -167,7 +182,76 @@ String? sanitizeArchiveEntryPath(String raw) {
   return segments.join('/');
 }
 
+String _sanitizeDownloadFileName(String raw) {
+  var safe = pathBasename(raw).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  safe = safe.replaceAll(RegExp(r'^\.+'), '');
+  if (safe.isEmpty || _windowsReservedRe.hasMatch(safe)) {
+    safe = 'app_$safe';
+  }
+  return safe;
+}
+
 String _normPath(String p) => Platform.isWindows ? p.toLowerCase() : p;
+
+/// True only for HTTPS GitHub hosts allowed during release asset redirect chains.
+bool isAllowedDownloadRedirectHost(Uri url) {
+  if (url.scheme != 'https' || url.userInfo.isNotEmpty || url.hasPort) return false;
+  final host = url.host.toLowerCase();
+  return host == 'github.com' || host.endsWith('.githubusercontent.com');
+}
+
+/// Sends a GET request following at most [_maxRedirectHops] validated HTTPS redirects
+/// strictly to `github.com` or `*.githubusercontent.com`.
+Future<http.StreamedResponse> _sendValidatedDownload(
+  http.Client client,
+  Uri initialUrl, {
+  required String repo,
+}) async {
+  if (!isAllowedReleaseAssetUrl(initialUrl, repo)) {
+    throw ManagedAppException('Refusing to download from an untrusted URL.');
+  }
+  var current = initialUrl;
+  for (var hop = 0; hop <= _maxRedirectHops; hop++) {
+    final req = http.Request('GET', current)
+      ..headers['user-agent'] = 'Brahma'
+      ..followRedirects = false;
+    final http.StreamedResponse res;
+    try {
+      res = await client.send(req).timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw ManagedAppException('Download timed out. Check your connection and try again.');
+    } on SocketException {
+      throw ManagedAppException('No internet connection. Try again when online.');
+    } on http.ClientException {
+      throw ManagedAppException('Could not connect to GitHub. Try again.');
+    }
+
+    if (res.statusCode == 301 ||
+        res.statusCode == 302 ||
+        res.statusCode == 303 ||
+        res.statusCode == 307 ||
+        res.statusCode == 308) {
+      res.stream.listen(null).cancel().ignore();
+      final loc = res.headers['location'];
+      if (loc == null || loc.isEmpty) {
+        throw ManagedAppException('GitHub returned an invalid redirect.');
+      }
+      final next = current.resolve(loc);
+      if (!isAllowedDownloadRedirectHost(next)) {
+        throw ManagedAppException('Blocked redirect to an untrusted host.');
+      }
+      current = next;
+      continue;
+    }
+
+    if (res.statusCode != 200) {
+      res.stream.listen(null).cancel().ignore();
+      throw ManagedAppException('GitHub answered with error ${res.statusCode}.');
+    }
+    return res;
+  }
+  throw ManagedAppException('Too many redirects while downloading from GitHub.');
+}
 
 Future<Directory> _managedRootDir(Directory dataDir) async {
   if (await FileSystemEntity.isLink(dataDir.path)) {
@@ -210,14 +294,15 @@ Future<Map<String, InstalledAppRecord>> loadManagedAppsRegistry(Directory dataDi
   }
 }
 
-/// Atomically writes `<dataDir>/managed_apps/registry.json`.
+/// Atomically writes `<dataDir>/managed_apps/registry.json` using a unique temp file.
 Future<void> saveManagedAppsRegistry(Directory dataDir, Map<String, InstalledAppRecord> installed) async {
   final root = await _managedRootDir(dataDir);
   final target = File('${root.path}${Platform.pathSeparator}$_registryFileName');
   if (await FileSystemEntity.isLink(target.path)) {
     throw ManagedAppException('Refusing to overwrite symlinked registry.');
   }
-  final part = File('${target.path}.part');
+  final unique = '${DateTime.now().microsecondsSinceEpoch}.${_tempCounter++}';
+  final part = File('${target.path}.$unique.part');
   if (await FileSystemEntity.isLink(part.path)) {
     throw ManagedAppException('Refusing to overwrite symlinked temp registry.');
   }
@@ -235,12 +320,15 @@ Future<void> saveManagedAppsRegistry(Directory dataDir, Map<String, InstalledApp
 }
 
 /// Safely extracts a `.zip` or `.tar.gz` archive into [destination], defending against
-/// Zip Slip / Tar Slip, symlinks, excessive entry counts, and archive bombs.
+/// Zip Slip / Tar Slip, symlinks, excessive entry counts, and decompression bombs.
 Future<void> extractArchiveSafely({
   required List<int> bytes,
   required CompanionAssetKind kind,
   required Directory destination,
 }) async {
+  if (await FileSystemEntity.isLink(destination.path)) {
+    throw ManagedAppException('Target extraction folder cannot be a symbolic link.');
+  }
   await destination.create(recursive: true);
   final canonicalDest = _normPath(await destination.resolveSymbolicLinks());
   final destPrefix = canonicalDest.endsWith(Platform.pathSeparator)
@@ -252,7 +340,7 @@ Future<void> extractArchiveSafely({
     if (kind == CompanionAssetKind.portableZip) {
       archive = ZipDecoder().decodeBytes(bytes);
     } else if (kind == CompanionAssetKind.tarGz) {
-      final tarBytes = GZipDecoder().decodeBytes(bytes);
+      final tarBytes = GZipDecoder().decodeBytes(bytes, maxOutputSize: maxManagedDownloadBytes);
       if (tarBytes.length > maxManagedDownloadBytes) {
         throw ManagedAppException('Archive exceeds maximum allowed size.');
       }
@@ -282,6 +370,11 @@ Future<void> extractArchiveSafely({
     final osRel = safeRel.replaceAll('/', Platform.pathSeparator);
     final outPath = '${destination.path}${Platform.pathSeparator}$osRel';
     if (entry.isFile) {
+      if (entry.size < 0 ||
+          entry.size > maxManagedDownloadBytes ||
+          totalWritten + entry.size > maxManagedDownloadBytes) {
+        throw ManagedAppException('Extracted files exceed maximum allowed size.');
+      }
       final content = entry.content as List<int>;
       totalWritten += content.length;
       if (totalWritten > maxManagedDownloadBytes) {
@@ -298,7 +391,15 @@ Future<void> extractArchiveSafely({
       }
       await outFile.writeAsBytes(content, flush: true);
     } else {
-      await Directory(outPath).create(recursive: true);
+      final outDir = Directory(outPath);
+      if (await FileSystemEntity.isLink(outDir.path)) {
+        throw ManagedAppException('Refusing to extract into symlinked directory.');
+      }
+      await outDir.create(recursive: true);
+      final canonicalDir = _normPath(await outDir.resolveSymbolicLinks());
+      if (canonicalDir != canonicalDest && !canonicalDir.startsWith(destPrefix)) {
+        throw ManagedAppException('Archive directory escaped the target folder.');
+      }
     }
   }
 }
@@ -357,20 +458,24 @@ Future<String?> findLaunchableExecutable(
   return candidates.first.rel;
 }
 
-/// Downloads, checksum-verifies (when published), and installs/updates a companion app
-/// inside `<dataDir>/managed_apps/<app.id>/` (or launches OS setup fallback when needed).
+/// Downloads, checksum-verifies (fail-closed unless [allowUnverified] is explicitly true),
+/// and installs/updates a companion app inside `<dataDir>/managed_apps/<app.id>/`.
 Future<InstalledAppRecord> installOrUpdateCompanionApp({
   required LinkedApp app,
   required LinkedReleaseInfo release,
   required Directory dataDir,
   required http.Client client,
   String? os,
+  bool allowUnverified = false,
   void Function(ManagedAppJob job)? onProgress,
   Future<void> Function(File installerFile, CompanionAssetKind kind)? launchInstallerOverride,
 }) async {
   final platform = os ?? Platform.operatingSystem;
   if (!isValidManagedAppId(app.id)) {
     throw ManagedAppException('Invalid app identifier.');
+  }
+  if (app.repo == null || release.repo.toLowerCase() != app.repo!.toLowerCase()) {
+    throw ManagedAppException('Release repository does not match ${app.name}.');
   }
   final asset = release.asset;
   if (asset == null) {
@@ -379,16 +484,27 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
   if (!isAllowedReleaseAssetUrl(asset.url, release.repo)) {
     throw ManagedAppException('Refusing to download from an untrusted URL.');
   }
+  if (release.checksumsUrl == null && !allowUnverified) {
+    throw ManagedAppException(
+      '${app.name} ${release.tag} publishes no SHA256SUMS checksums, so it was not installed.',
+    );
+  }
 
   final root = await _managedRootDir(dataDir);
   final downloadsDir = Directory('${root.path}${Platform.pathSeparator}.downloads');
+  if (await FileSystemEntity.isLink(downloadsDir.path)) {
+    throw ManagedAppException('Downloads folder cannot be a symbolic link.');
+  }
   await downloadsDir.create(recursive: true);
 
-  final safeAssetName = pathBasename(asset.name).replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  final partFile = File('${downloadsDir.path}${Platform.pathSeparator}$safeAssetName.part');
-  if (await partFile.exists()) await partFile.delete();
+  final safeAssetName = _sanitizeDownloadFileName(asset.name);
+  final unique = '${DateTime.now().microsecondsSinceEpoch}.${_tempCounter++}';
+  final partFile = File('${downloadsDir.path}${Platform.pathSeparator}$safeAssetName.$unique.part');
+  if (await FileSystemEntity.isLink(partFile.path)) {
+    throw ManagedAppException('Refusing to overwrite symlinked temp download.');
+  }
 
-  // 1. Stream download with size limit and live progress.
+  // 1. Stream download with validated HTTPS redirects, size limit, and live progress.
   onProgress?.call(
     ManagedAppJob(
       phase: ManagedAppPhase.downloading,
@@ -396,21 +512,7 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
       progress: 0,
     ),
   );
-  final http.StreamedResponse response;
-  try {
-    final req = http.Request('GET', asset.url)..headers['user-agent'] = 'Brahma';
-    response = await client.send(req).timeout(const Duration(seconds: 30));
-  } on TimeoutException {
-    throw ManagedAppException('Download timed out. Check your connection and try again.');
-  } on SocketException {
-    throw ManagedAppException('No internet connection. Try again when online.');
-  } on http.ClientException {
-    throw ManagedAppException('Could not connect to GitHub. Try again.');
-  }
-  if (response.statusCode != 200) {
-    response.stream.listen(null).cancel().ignore();
-    throw ManagedAppException('GitHub answered with error ${response.statusCode}.');
-  }
+  final response = await _sendValidatedDownload(client, asset.url, repo: release.repo);
 
   final totalBytes = response.contentLength ?? asset.size;
   var received = 0;
@@ -440,17 +542,21 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
     throw ManagedAppException('Download interrupted. Please try again.');
   }
 
-  // 2. Verify SHA-256 against SHA256SUMS(.txt) whenever published by the release.
-  if (release.checksumsUrl != null && isAllowedReleaseAssetUrl(release.checksumsUrl!, release.repo)) {
-    onProgress?.call(ManagedAppJob(phase: ManagedAppPhase.verifying, message: 'Verifying SHA-256 checksum…'));
+  // 2. Verify SHA-256 against SHA256SUMS(.txt) with 1 MB size cap.
+  if (release.checksumsUrl != null) {
+    onProgress?.call(
+      const ManagedAppJob(phase: ManagedAppPhase.verifying, message: 'Verifying SHA-256 checksum…'),
+    );
     try {
-      final sumsRes = await client
-          .get(release.checksumsUrl!, headers: const {'user-agent': 'Brahma'})
-          .timeout(const Duration(seconds: 30));
-      if (sumsRes.statusCode != 200) {
-        throw ManagedAppException('Could not download checksums (HTTP ${sumsRes.statusCode}).');
+      final sumsRes = await _sendValidatedDownload(client, release.checksumsUrl!, repo: release.repo);
+      final sumBuf = BytesBuilder(copy: false);
+      await for (final chunk in sumsRes.stream.timeout(const Duration(seconds: 30))) {
+        if (sumBuf.length + chunk.length > _maxChecksumsBytes) {
+          throw ManagedAppException('Checksums file exceeds maximum allowed size.');
+        }
+        sumBuf.add(chunk);
       }
-      final sums = parseChecksums(utf8.decode(sumsRes.bodyBytes));
+      final sums = parseChecksums(utf8.decode(sumBuf.takeBytes()));
       final expected = sums[asset.name];
       if (expected == null) {
         throw ManagedAppException('${asset.name} is missing from SHA256SUMS, so it was not installed.');
@@ -471,7 +577,7 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
     ManagedAppJob(phase: ManagedAppPhase.installing, message: 'Installing ${app.name} ${release.tag}…'),
   );
   final nowUtc = DateTime.now().toUtc().toIso8601String();
-  final ts = DateTime.now().millisecondsSinceEpoch;
+  final ts = '${DateTime.now().microsecondsSinceEpoch}.${_tempCounter++}';
 
   if (asset.kind == CompanionAssetKind.portableZip ||
       asset.kind == CompanionAssetKind.tarGz ||
@@ -481,6 +587,9 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
     final backupDir = Directory('${root.path}${Platform.pathSeparator}.backup-${app.id}-$ts');
     var swapped = false;
     try {
+      if (await FileSystemEntity.isLink(targetDir.path)) {
+        throw ManagedAppException('Target app folder cannot be a symbolic link.');
+      }
       await stagingDir.create(recursive: true);
       if (asset.kind == CompanionAssetKind.appImage) {
         final outFile = File('${stagingDir.path}${Platform.pathSeparator}$safeAssetName');
@@ -495,11 +604,14 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
       }
 
       final exeRel = await findLaunchableExecutable(stagingDir, os: platform, appId: app.id);
-      if (platform == 'linux' && exeRel != null) {
+      if (exeRel == null) {
+        throw ManagedAppException('Could not find a launchable ${app.name} program in this archive.');
+      }
+      if (platform == 'linux') {
         final exeFile = File(
           '${stagingDir.path}${Platform.pathSeparator}${exeRel.replaceAll('/', Platform.pathSeparator)}',
         );
-        if (await exeFile.exists()) {
+        if (await exeFile.exists() && !await FileSystemEntity.isLink(exeFile.path)) {
           await Process.run('chmod', ['+x', exeFile.path]);
         }
       }
@@ -519,9 +631,11 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
         installedAtUtc: nowUtc,
         executableRelativePath: exeRel,
       );
-      final current = await loadManagedAppsRegistry(dataDir);
-      final updated = Map<String, InstalledAppRecord>.from(current)..[app.id] = record;
-      await saveManagedAppsRegistry(dataDir, updated);
+      await _withRegistryLock(() async {
+        final current = await loadManagedAppsRegistry(dataDir);
+        final updated = Map<String, InstalledAppRecord>.from(current)..[app.id] = record;
+        await saveManagedAppsRegistry(dataDir, updated);
+      });
 
       if (await backupDir.exists()) {
         await backupDir.delete(recursive: true).catchError((_) => backupDir);
@@ -543,10 +657,16 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
       rethrow;
     }
   } else {
-    // Fallback for releases that only publish a Windows setup .exe or Android .apk.
+    // Fallback for releases that only publish a Windows setup .exe.
     final installersDir = Directory('${root.path}${Platform.pathSeparator}.installers');
+    if (await FileSystemEntity.isLink(installersDir.path)) {
+      throw ManagedAppException('Installers folder cannot be a symbolic link.');
+    }
     await installersDir.create(recursive: true);
     final installerFile = File('${installersDir.path}${Platform.pathSeparator}$safeAssetName');
+    if (await FileSystemEntity.isLink(installerFile.path)) {
+      throw ManagedAppException('Refusing to overwrite symlinked installer.');
+    }
     if (await installerFile.exists()) await installerFile.delete();
     await partFile.rename(installerFile.path);
 
@@ -557,9 +677,6 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
         '/CURRENTUSER',
         '/NORESTART',
       ], mode: ProcessStartMode.detached);
-    } else if (asset.kind == CompanionAssetKind.androidApk && platform == 'android') {
-      await MethodChannel(brahmaIdentity.updateChannel)
-          .invokeMethod<bool>('installApk', {'path': installerFile.path});
     } else {
       throw ManagedAppException('Cannot launch ${asset.name} on $platform.');
     }
@@ -572,9 +689,11 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
       installMode: ManagedInstallMode.systemInstaller,
       installedAtUtc: nowUtc,
     );
-    final current = await loadManagedAppsRegistry(dataDir);
-    final updated = Map<String, InstalledAppRecord>.from(current)..[app.id] = record;
-    await saveManagedAppsRegistry(dataDir, updated);
+    await _withRegistryLock(() async {
+      final current = await loadManagedAppsRegistry(dataDir);
+      final updated = Map<String, InstalledAppRecord>.from(current)..[app.id] = record;
+      await saveManagedAppsRegistry(dataDir, updated);
+    });
     return record;
   }
 }
@@ -629,7 +748,7 @@ Future<void> launchManagedApp(
 }
 
 /// Uninstalls a managed companion app from `<dataDir>/managed_apps/<appId>/`
-/// and updates `registry.json`. Optionally removes `<dataDir>/managed_apps_data/<appId>/`.
+/// and updates `registry.json` under the registry lock.
 Future<void> uninstallManagedApp({
   required String appId,
   required Directory dataDir,
@@ -660,11 +779,87 @@ Future<void> uninstallManagedApp({
       }
     }
   }
-  final current = await loadManagedAppsRegistry(dataDir);
-  if (current.containsKey(appId)) {
-    final updated = Map<String, InstalledAppRecord>.from(current)..remove(appId);
-    await saveManagedAppsRegistry(dataDir, updated);
+  await _withRegistryLock(() async {
+    final current = await loadManagedAppsRegistry(dataDir);
+    if (current.containsKey(appId)) {
+      final updated = Map<String, InstalledAppRecord>.from(current)..remove(appId);
+      await saveManagedAppsRegistry(dataDir, updated);
+    }
+  });
+}
+
+/// Queues a built-in module's local database for safe deletion on the next startup
+/// BEFORE `SuiteSession.open` opens any SQLite handles (avoiding Windows OS Error 32
+/// file locks and live POSIX inode leaks).
+Future<void> scheduleSuiteModuleDataPurge({
+  required String moduleId,
+  required Directory dataDir,
+  Iterable<String>? allowedIds,
+}) async {
+  final allowlist = (allowedIds ?? suiteApps.map((a) => a.identity.id)).toSet()..remove('brahma');
+  if (!allowlist.contains(moduleId) || !isValidManagedAppId(moduleId)) {
+    throw ManagedAppException('Cannot delete data for unknown or protected module.');
   }
+  if (await FileSystemEntity.isLink(dataDir.path)) {
+    throw ManagedAppException('Refusing to operate on symlinked data directory.');
+  }
+  await _withRegistryLock(() async {
+    final file = File('${dataDir.path}${Platform.pathSeparator}$_pendingPurgeFileName');
+    if (await FileSystemEntity.isLink(file.path)) {
+      throw ManagedAppException('Refusing to overwrite symlinked purge queue.');
+    }
+    final existing = <String>{};
+    if (await file.exists()) {
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is String && allowlist.contains(item)) existing.add(item);
+          }
+        }
+      } on Object {
+        // Reset corrupt queue file cleanly.
+      }
+    }
+    existing.add(moduleId);
+    final unique = '${DateTime.now().microsecondsSinceEpoch}.${_tempCounter++}';
+    final part = File('${file.path}.$unique.part');
+    await part.writeAsString(jsonEncode(existing.toList()..sort()), flush: true);
+    await part.rename(file.path);
+  });
+}
+
+/// Executes any queued built-in module database deletions before `SuiteSession.open`.
+Future<int> applyPendingModulePurges(Directory dataDir, {Iterable<String>? allowedIds}) async {
+  if (await FileSystemEntity.isLink(dataDir.path)) return 0;
+  final file = File('${dataDir.path}${Platform.pathSeparator}$_pendingPurgeFileName');
+  if (!await file.exists() || await FileSystemEntity.isLink(file.path)) return 0;
+  var totalDeleted = 0;
+  try {
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is List) {
+      for (final item in decoded) {
+        if (item is String && isValidManagedAppId(item) && item != 'brahma') {
+          try {
+            totalDeleted += await uninstallSuiteModuleData(
+              moduleId: item,
+              dataDir: dataDir,
+              allowedIds: allowedIds,
+            );
+          } on Object {
+            // Skip unknown or locked files without blocking startup.
+          }
+        }
+      }
+    }
+  } on Object {
+    // Ignore malformed queue file.
+  } finally {
+    if (await file.exists() && !await FileSystemEntity.isLink(file.path)) {
+      await file.delete().catchError((_) => file);
+    }
+  }
+  return totalDeleted;
 }
 
 /// Safely deletes the local SQLite database (and WAL/SHM/journal sidecars) for one
@@ -696,6 +891,8 @@ Future<int> uninstallSuiteModuleData({
 
 /// Riverpod controller managing in-suite companion app installs, updates, launches, and uninstalls.
 class ManagedAppsNotifier extends Notifier<ManagedAppsState> {
+  final _launching = <String>{};
+
   @override
   ManagedAppsState build() {
     Future.microtask(_load);
@@ -720,7 +917,11 @@ class ManagedAppsNotifier extends Notifier<ManagedAppsState> {
     state = state.copyWith(errors: next);
   }
 
-  Future<void> installOrUpdate(LinkedApp app, LinkedReleaseInfo release) async {
+  Future<void> installOrUpdate(
+    LinkedApp app,
+    LinkedReleaseInfo release, {
+    bool allowUnverified = false,
+  }) async {
     if (state.jobs.containsKey(app.id)) return;
     _setJob(
       app.id,
@@ -735,6 +936,7 @@ class ManagedAppsNotifier extends Notifier<ManagedAppsState> {
         release: release,
         dataDir: dir,
         client: client,
+        allowUnverified: allowUnverified,
         onProgress: (job) {
           if (ref.mounted) _setJob(app.id, job);
         },
@@ -754,12 +956,17 @@ class ManagedAppsNotifier extends Notifier<ManagedAppsState> {
   }
 
   Future<void> launch(LinkedApp app) async {
-    final record = state.installed[app.id];
-    if (record == null) {
-      throw ManagedAppException('${app.name} is not installed yet.');
+    if (!_launching.add(app.id)) return;
+    try {
+      final record = state.installed[app.id];
+      if (record == null) {
+        throw ManagedAppException('${app.name} is not installed yet.');
+      }
+      final dir = await appDataDirectory();
+      await launchManagedApp(record, dir);
+    } finally {
+      _launching.remove(app.id);
     }
-    final dir = await appDataDirectory();
-    await launchManagedApp(record, dir);
   }
 
   Future<void> uninstallCompanion(LinkedApp app, {required bool deleteData}) async {
@@ -785,12 +992,11 @@ class ManagedAppsNotifier extends Notifier<ManagedAppsState> {
 
   Future<void> uninstallSuiteModule(SuiteApp app, {required bool deleteData}) async {
     final id = app.identity.id;
-    await ref.read(appPrefsProvider.notifier).setEnabled(id, false);
     if (deleteData) {
       final dir = await appDataDirectory();
-      await uninstallSuiteModuleData(moduleId: id, dataDir: dir);
-      ref.invalidate(storageSummaryProvider);
+      await scheduleSuiteModuleDataPurge(moduleId: id, dataDir: dir);
     }
+    await ref.read(appPrefsProvider.notifier).setEnabled(id, false);
   }
 
   void _setJob(String appId, ManagedAppJob job) {
