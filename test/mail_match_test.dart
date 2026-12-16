@@ -131,7 +131,7 @@ void main() {
       expect(m.because.first, 'it quotes your reference REF-4471');
     });
 
-    test('by job title with the employer (a suggestion) or the site it was applied on (sure)', () {
+    test('by job title with the employer or the site it was applied on: a suggestion either way', () {
       final byEmployer = matchConfirmation(
         item(
           from: 'recruit@mail.example.net',
@@ -148,7 +148,7 @@ void main() {
         'it names the job, Ward Clerk',
         'it came from example.org, the site you applied on',
       ]);
-      expect(bySite.sure, isTrue);
+      expect(bySite.sure, isFalse, reason: 'a sender address can be forged');
     });
 
     test("the employer's own site counts", () {
@@ -163,8 +163,16 @@ void main() {
           'a1': {'example-health.org'},
         },
       );
-      expect(m!.sure, isTrue);
+      expect(m!.sure, isFalse);
       expect(m.because, contains("it came from example-health.org, the employer's own site"));
+    });
+
+    test('bare public suffixes and shared application systems are nobody\'s site', () {
+      expect(siteOf('noreply@nhs.uk'), '');
+      expect(siteOf('co.uk'), '');
+      expect(siteOf('jobs@trust-a.jobtrain.co.uk'), 'jobtrain.co.uk');
+      expect(isSharedPortal('noreply@trust-a.jobtrain.co.uk'), isTrue);
+      expect(isSharedPortal('alerts@example.myworkdayjobs.com'), isTrue);
     });
 
     test('a forged sender name and body never move it: a suggestion at most', () {
@@ -268,20 +276,20 @@ void main() {
     tearDown(() => book.db.close());
 
     test('logs why, links the confirmation page, moves to Applied, and undo puts it back', () async {
-      await keep(book, app('a1'));
+      await keep(book, app('a1', reference: 'REF-4471'));
       final page = await book.addStep(
         ActivityKind.submitSeen,
         'Thank you',
         applicationId: 'a1',
         at: DateTime(2026, 12, 9, 15),
       );
-      final mail = item(subject: 'Application received: Ward Clerk');
+      final mail = item(subject: 'Application received: Ward Clerk', body: 'Your reference is REF-4471.');
       final lines = await book.matchConfirmationMails([mail]);
       expect(lines.single, contains('Ward Clerk at Example Health Trust and it moved to Applied'));
       final step = (await book.activity(kind: ActivityKind.mailMatched)).single;
       expect(step.applicationId, 'a1');
       expect(step.linkedId, page);
-      expect(step.detail, contains('Matched because it names the job, Ward Clerk;'));
+      expect(step.detail, contains('Matched because it quotes your reference REF-4471;'));
       expect(step.detail, contains('From: example.org'));
       expect(step.detail, isNot(contains('noreply@')));
       expect(step.detail, isNot(contains('Subject')));
@@ -301,10 +309,12 @@ void main() {
     });
 
     test('an application further on keeps its stage; closed ones are not matched', () async {
-      await keep(book, app('a1', stage: 'interview'));
+      await keep(book, app('a1', stage: 'interview', reference: 'REF-4471'));
       await keep(book, app('a2', title: 'Porter', stage: 'rejected'));
       expect(
-        await book.matchConfirmationMails([item(subject: 'Application received: Ward Clerk')]),
+        await book.matchConfirmationMails([
+          item(subject: 'Application received: Ward Clerk', body: 'Reference REF-4471'),
+        ]),
         hasLength(1),
       );
       final a = await book.application('a1');
@@ -318,8 +328,10 @@ void main() {
     });
 
     test('undo keeps the Applied event once the application has moved on', () async {
-      await keep(book, app('a1'));
-      await book.matchConfirmationMails([item(subject: 'Application received: Ward Clerk')]);
+      await keep(book, app('a1', reference: 'REF-4471'));
+      await book.matchConfirmationMails([
+        item(subject: 'Application received: Ward Clerk', body: 'Reference REF-4471'),
+      ]);
       final step = (await book.activity(kind: ActivityKind.mailMatched)).single;
       await book.moveTo('a1', Stage.interview, date: '2026-12-14');
       expect(await book.undoMailMatch(step.id), isFalse);
