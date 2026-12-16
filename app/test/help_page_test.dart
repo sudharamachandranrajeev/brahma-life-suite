@@ -23,6 +23,27 @@ void main() {
     expect(securityOnly.every((a) => a.category == 'Security'), isTrue);
 
     expect(filterHelpArticles(brahmaHelpArticles, query: 'no-such-topic-xyz'), isEmpty);
+
+    // Every article has a unique ID, valid category, and non-empty fields.
+    final ids = <String>{};
+    for (final article in brahmaHelpArticles) {
+      expect(ids.add(article.id), isTrue, reason: 'Duplicate article ID ${article.id}');
+      expect(
+        helpCategories.contains(article.category),
+        isTrue,
+        reason: 'Unknown category ${article.category}',
+      );
+      expect(article.title.trim(), isNotEmpty);
+      expect(article.body.trim(), isNotEmpty);
+      expect(article.keywords, isNotEmpty);
+    }
+
+    // Verify new v1.0–v1.12 help topics are discoverable.
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'portable'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'diagnostics'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'snoozed'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'settings profile'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'ctrl+1'), isNotEmpty);
   });
 
   testWidgets('HelpPage searches, filters by category, and expands answers', (tester) async {
