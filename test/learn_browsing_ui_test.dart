@@ -96,8 +96,9 @@ void main() {
             "VALUES ('j2', 'Ward Clerk', 'Other Trust', '2026-12-01', 'new')",
           );
           await b.db.customStatement(
-            "INSERT INTO job_applications (id, title, company, updated, stage) "
-            "VALUES ('a1', 'Implementation Specialist', 'Example Health Systems', '2026-12-02', 'interview')",
+            "INSERT INTO job_applications (id, title, company, updated, stage, url) "
+            "VALUES ('a1', 'Implementation Specialist', 'Example Health Systems', '2026-12-02', 'interview', "
+            "'https://careers.example-health.example/roles/implementation-specialist/')",
           );
           await b.db.customStatement(
             "INSERT INTO job_applications (id, title, company, updated, stage) "
@@ -138,7 +139,7 @@ void main() {
       await tester.runAsync(() async => after = await h.book.employerNotes(employer: employer));
       expect(after.length, before.length - 1);
 
-      // Watch this employer: with the careers site it was learned from.
+      // Watch this employer: with the careers site it was learned from, the site its application is on.
       await h.tap(find.byKey(const ValueKey('company.watch')));
       late List<WatchedEmployer> watched;
       await tester.runAsync(() async => watched = await h.book.watchedEmployers());

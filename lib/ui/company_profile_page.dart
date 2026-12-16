@@ -126,7 +126,12 @@ class CompanyProfilePage extends ConsumerWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              _WatchButton(employer: employer, watched: watched, notes: notes),
+              _WatchButton(
+                employer: employer,
+                watched: watched,
+                notes: notes,
+                linkedUrls: [for (final j in jobs) j.url, for (final a in apps) a.url],
+              ),
             ],
           ),
         ),
@@ -297,17 +302,25 @@ class _Remove extends ConsumerWidget {
 /// "Watch this employer": adds it to the employers whose new jobs Udyoga
 /// checks, with the careers site its notes came from.
 class _WatchButton extends ConsumerWidget {
-  const _WatchButton({required this.employer, required this.watched, required this.notes});
+  const _WatchButton({
+    required this.employer,
+    required this.watched,
+    required this.notes,
+    required this.linkedUrls,
+  });
   final String employer;
   final WatchedEmployer? watched;
   final List<EmployerNote> notes;
+
+  /// The addresses of the employer's saved jobs and applications.
+  final List<String> linkedUrls;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (watched != null) {
       return StatusLabel(Status.good, 'You watch ${watched!.name}: its new jobs show on Today.');
     }
-    final site = careersAddressOf(notes);
+    final site = careersAddressOf(notes, linkedUrls: linkedUrls);
     return FilledButton.tonalIcon(
       key: const ValueKey('company.watch'),
       onPressed: () async {

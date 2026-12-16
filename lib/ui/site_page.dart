@@ -457,13 +457,14 @@ class _SitePageState extends ConsumerState<SitePage> {
     t.learnHash = hash;
     final app = apps.where((a) => a.id == t.applicationId).firstOrNull;
     final job = jobs.where((j) => j.id == jobId).firstOrNull;
+    final known = [
+      for (final a in apps) (url: a.url, company: a.company),
+      for (final j in jobs) (url: j.url, company: j.company),
+    ];
     final company = [
       app?.company ?? '',
       job?.company ?? '',
-      companyOnSameSite(url, [
-        for (final a in apps) (url: a.url, company: a.company),
-        for (final j in jobs) (url: j.url, company: j.company),
-      ]),
+      companyOnSameSite(url, known),
     ].firstWhere((c) => c.trim().isNotEmpty, orElse: () => '');
     final lines = page.text.split('\n').where((l) => l.trim().isNotEmpty).take(40).toList();
     final employer = learnEmployerName(
@@ -473,7 +474,11 @@ class _SitePageState extends ConsumerState<SitePage> {
       guessed: guessEmployer(ScreenText(url: url, title: page.title, lines: lines), _knownEmployers()),
       labelled: employerLabelIn(page.text),
       siteName: page.siteName,
+      linked: why == LearnWhy.linked,
+      known: known,
+      existing: [..._knownEmployers(), ...await session.book.notedEmployers()],
     );
+    if (!await still()) return;
     if (employer.isEmpty) return show(LearnProgress(stage: LearnStage.unclear, url: url));
     final found = <NoteDraft>[];
     var p = LearnProgress(stage: LearnStage.reading, url: url, employer: employer);

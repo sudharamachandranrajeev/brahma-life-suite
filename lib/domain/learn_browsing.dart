@@ -151,6 +151,15 @@ bool siteNamesEmployer(String url) {
 /// known employer named on the page ([guessed], see guessEmployer), an
 /// "Employer:" line on the page ([labelled]), then, on the employer's own
 /// site only, the site's name ([siteName]) or its address. '' when unclear.
+///
+/// What a page says about itself is only trusted to name an employer the
+/// person already has ([existing]: applications, saved jobs, notes, watched
+/// employers) when the page is [linked] to an application or saved job, is
+/// on a shared recruitment system where the posting names the employer, or
+/// is on the same site as one of that employer's saved jobs or applications
+/// ([known]). Otherwise any careers site could claim to be an employer the
+/// person applied to and slip its words into that employer's profile: such
+/// a page's notes are filed under a name from its own address instead.
 String learnEmployerName({
   required String url,
   String company = '',
@@ -158,19 +167,56 @@ String learnEmployerName({
   String guessed = '',
   String labelled = '',
   String siteName = '',
+  bool linked = false,
+  Iterable<({String url, String company})> known = const [],
+  Iterable<String> existing = const [],
 }) {
-  for (final n in [company, markup, guessed, labelled]) {
-    if (n.trim().isNotEmpty) return capText(n.trim(), maxLabel);
+  if (company.trim().isNotEmpty) return capText(company.trim(), maxLabel);
+  final trusted = linked || !siteNamesEmployer(url);
+  final have = {
+    for (final n in [...existing, for (final k in known) k.company])
+      if (employerKeyOf(n) case final k when k.isNotEmpty) k,
+  };
+  final site = siteOf(_bareHost(url));
+  // Whether the page may use [name]: a new employer, or one of the person's
+  // whose own saved jobs or applications are on this site.
+  bool mayUse(String name) {
+    if (trusted) return true;
+    final key = employerKeyOf(name);
+    if (!have.contains(key)) return true;
+    return known.any(
+      (k) => employerKeyOf(k.company) == key && siteNamesEmployer(k.url) && siteOf(_bareHost(k.url)) == site,
+    );
   }
+
+  String? claimed;
+  for (final n in [markup, guessed, labelled]) {
+    if (n.trim().isNotEmpty) {
+      claimed = capText(n.trim(), maxLabel);
+      break;
+    }
+  }
+  if (claimed != null && mayUse(claimed)) return claimed;
   if (!siteNamesEmployer(url)) return '';
-  final site = siteName
-      .replaceAll(RegExp(r'\s*[-|–:]?\s*(careers?|jobs|vacancies|recruitment)\s*$', caseSensitive: false), '')
-      .trim();
-  if (site.length > 1) return capText(site, maxLabel);
-  final host = siteOf(_bareHost(url));
-  final word = host.split('.').first.replaceAll(RegExp(r'[-_]+'), ' ').trim();
+  if (claimed == null) {
+    final own = siteName
+        .trim()
+        .replaceAll(
+          RegExp(r'\s{0,3}[-|–:]?\s{0,3}(careers?|jobs|vacancies|recruitment)$', caseSensitive: false),
+          '',
+        )
+        .trim();
+    if (own.length > 1 && mayUse(own)) return capText(own, maxLabel);
+  }
+  final word = site.split('.').first.replaceAll(RegExp(r'[-_]+'), ' ').trim();
   if (word.length < 2) return '';
-  return word.split(' ').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
+  final named = word
+      .split(' ')
+      .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
+  // An address that reads as one of the person's employers ("tpp.example"
+  // for TPP) is kept under the whole address, never merged.
+  return mayUse(named) ? named : site;
 }
 
 /// The company of a saved job or application ([known]) on the same site as
@@ -469,15 +515,22 @@ final _personSigns = [
   // "Jane Example says".
   RegExp('$_nameRun,?\\s+(?:says|said|explains|explained|adds|added)\\b'),
   // A quote and who said it: "…" – Jane Example.
-  RegExp('["“”].{3,}["“”]\\s*[-–—,]?\\s*$_nameRun'),
+  RegExp('["“”][^"“”]{3,300}["“”]\\s{0,3}[-–—,]?\\s{0,3}$_nameRun'),
 ];
+
+/// The longest line [namesAPerson] checks.
+const maxPersonCheck = 500;
 
 final _title = RegExp(r'^\s*(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof)\.?\s+[A-Z][a-z]');
 
 /// Whether [line] names a person: a title (Dr, Mrs), a name with a job
 /// title, or a quote or words given to a named person. Such lines are
 /// never kept (UK GDPR: staff are not what the profile is about).
+///
+/// A line over [maxPersonCheck] characters is not checked (the rules would
+/// take too long on it) and counts as naming one, so it is never kept.
 bool namesAPerson(String line) {
+  if (line.length > maxPersonCheck) return true;
   if (_title.hasMatch(line)) return true;
   bool notName(String w) => _notNames.contains(w.toLowerCase().replaceAll(RegExp(r"[’']s$"), ''));
   for (final re in _personSigns) {
@@ -589,9 +642,10 @@ List<NoteDraft> hiringItems(String text) {
   var titleAge = 0;
   var i = 0;
   void block(List<String> steps) {
+    // Cut first: the person rules then only ever see a short line.
     final kept = [
       for (final s in steps)
-        if (!namesAPerson(s)) _cut(s, 200),
+        if (_cut(s, 200) case final c when !namesAPerson(c)) c,
     ];
     if (kept.length < 2) return;
     inBlocks.addAll(steps);
@@ -613,12 +667,12 @@ List<NoteDraft> hiringItems(String text) {
     }
     final step = _stepOf(l);
     if (step != null && step.n == 1) {
-      final steps = [step.text];
+      final steps = [_cut(step.text, 200)];
       var j = i + 1;
       while (j < lines.length && steps.length < 12) {
         final next = _stepOf(lines[j]);
         if (next == null || next.n != steps.length + 1) break;
-        steps.add(next.text);
+        steps.add(_cut(next.text, 200));
         j++;
       }
       if (steps.length >= 2 && steps.any((s) => _stagesIn(s).isNotEmpty)) block(steps);
@@ -716,7 +770,8 @@ List<NoteDraft> testItems(String text) {
   }
   final samples = <String>[];
   for (var i = 0; i < lines.length && samples.length < 6; i++) {
-    if (_sampleHeading.hasMatch(lines[i]) && lines[i].length <= 160) {
+    if (lines[i].length > 160) continue;
+    if (_sampleHeading.hasMatch(lines[i])) {
       // The questions under it: each asks something or names its type; a
       // plain short line ("Tips") is the next heading.
       for (final l in lines.skip(i + 1).take(6)) {
@@ -724,7 +779,7 @@ List<NoteDraft> testItems(String text) {
         if (!l.contains('?') && !l.contains(':') && !_sampleKinds.hasMatch(l)) break;
         if (!samples.contains(l)) samples.add(l);
       }
-    } else if (_sampleKinds.hasMatch(lines[i]) && lines[i].length <= 160 && !samples.contains(lines[i])) {
+    } else if (_sampleKinds.hasMatch(lines[i]) && !samples.contains(lines[i])) {
       samples.add(lines[i]);
     }
   }
@@ -1068,6 +1123,18 @@ extension LearnBook on CareerBook {
             ..orderBy([(n) => OrderingTerm.asc(n.seen)]))
           .get();
 
+  /// The names of every employer with notes, each spelling once.
+  Future<List<String>> notedEmployers() async {
+    final t = db.careerEmployerNotes;
+    final q = db.selectOnly(t, distinct: true)
+      ..addColumns([t.employer])
+      ..where(t.deleted.not());
+    return [
+      for (final r in await q.get())
+        if (r.read(t.employer) case final e? when e.trim().isNotEmpty) e,
+    ];
+  }
+
   /// What Udyoga knows about [employer].
   Future<Coverage> employerCoverage(String employer) async =>
       coverageOf((await employerNotes(employer: employer)).map((n) => n.kind));
@@ -1096,12 +1163,21 @@ extension LearnBook on CareerBook {
 
 /// The employer's own careers address among [notes]' sources: the site its
 /// notes came from most often, not a shared recruitment system, job board,
-/// social or review site. '' when there is none. For "Watch this employer".
-String careersAddressOf(Iterable<EmployerNote> notes) {
+/// social or review site. Only hosts on the same site as one of the
+/// employer's own saved jobs or applications ([linkedUrls]) count, so a
+/// page that merely claimed to be the employer is never watched. '' when
+/// there is none. For "Watch this employer".
+String careersAddressOf(Iterable<EmployerNote> notes, {required Iterable<String> linkedUrls}) {
+  final sites = {
+    for (final u in linkedUrls)
+      if (safeWebUrl(u) case final s when s.isNotEmpty && siteNamesEmployer(s)) siteOf(_bareHost(s)),
+  }..remove('');
+  if (sites.isEmpty) return '';
   final counts = <String, int>{};
   for (final n in notes) {
     final url = safeWebUrl(n.sourceUrl);
     if (url.isEmpty || isSocialSite(url) || isReviewSite(url) || !siteNamesEmployer(url)) continue;
+    if (!sites.contains(siteOf(_bareHost(url)))) continue;
     final host = Uri.parse(url).host.toLowerCase();
     counts[host] = (counts[host] ?? 0) + 1;
   }
