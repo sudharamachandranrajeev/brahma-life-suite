@@ -716,3 +716,229 @@ Future<({int deletedCount, int bytesFreed})> pruneOldBackups({
   }
   return (deletedCount: deletedCount, bytesFreed: bytesFreed);
 }
+
+/// Strength rating for a local backup encryption passphrase.
+enum PassphraseStrength { tooShort, weak, fair, strong, veryStrong }
+
+/// Plain-English assessment of a backup passphrase, evaluated 100% locally.
+class PassphraseAssessment {
+  const PassphraseAssessment({
+    required this.level,
+    required this.label,
+    required this.score,
+    required this.hint,
+  });
+
+  final PassphraseStrength level;
+  final String label;
+  final double score;
+  final String hint;
+}
+
+/// Evaluates [passphrase] locally without storing, logging, or transmitting it.
+PassphraseAssessment assessBackupPassphrase(String passphrase) {
+  final codeUnitLen = passphrase.length;
+  if (codeUnitLen < minPasswordLength) {
+    final progress = minPasswordLength <= 0 ? 0.0 : (codeUnitLen / minPasswordLength).clamp(0.0, 0.2);
+    return PassphraseAssessment(
+      level: PassphraseStrength.tooShort,
+      label: 'Too short',
+      score: progress,
+      hint: 'Use at least $minPasswordLength characters.',
+    );
+  }
+
+  final runes = passphrase.runes.toList(growable: false);
+  final length = runes.length;
+  final distinct = runes.toSet().length;
+
+  var hasLower = false;
+  var hasUpper = false;
+  var hasDigit = false;
+  var hasSymbolOrSpace = false;
+  for (final r in runes) {
+    if (r >= 0x61 && r <= 0x7A) {
+      hasLower = true;
+    } else if (r >= 0x41 && r <= 0x5A) {
+      hasUpper = true;
+    } else if (r >= 0x30 && r <= 0x39) {
+      hasDigit = true;
+    } else {
+      hasSymbolOrSpace = true;
+    }
+  }
+  final classes = [hasLower, hasUpper, hasDigit, hasSymbolOrSpace].where((b) => b).length;
+  final wordCount = passphrase.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+
+  // Strongly penalize trivially repeated characters (e.g. "aaaaaaaaaaaa").
+  if (distinct <= 3 || (classes == 1 && length < 14 && wordCount < 3)) {
+    return const PassphraseAssessment(
+      level: PassphraseStrength.weak,
+      label: 'Weak',
+      score: 0.35,
+      hint: 'Use 4+ random words or mix uppercase, numbers, and symbols.',
+    );
+  }
+
+  var points = 0;
+  if (length >= 12) points++;
+  if (length >= 16) points++;
+  if (length >= 20) points++;
+  if (classes >= 2) points++;
+  if (classes >= 3) points++;
+  if (classes == 4) points++;
+  if (wordCount >= 3 && length >= 15) points++;
+  if (distinct >= 10) points++;
+
+  if (points >= 6) {
+    return const PassphraseAssessment(
+      level: PassphraseStrength.veryStrong,
+      label: 'Very strong',
+      score: 1.0,
+      hint: 'Great length and variety — store a copy somewhere safe.',
+    );
+  }
+  if (points >= 4) {
+    return const PassphraseAssessment(
+      level: PassphraseStrength.strong,
+      label: 'Strong',
+      score: 0.80,
+      hint: 'Good protection for encrypted backups.',
+    );
+  }
+  if (points >= 2) {
+    return const PassphraseAssessment(
+      level: PassphraseStrength.fair,
+      label: 'Fair',
+      score: 0.58,
+      hint: 'Longer passphrases (16+ characters or 4 words) are much harder to guess.',
+    );
+  }
+  return const PassphraseAssessment(
+    level: PassphraseStrength.weak,
+    label: 'Weak',
+    score: 0.35,
+    hint: 'Use 4+ random words or mix uppercase, numbers, and symbols.',
+  );
+}
+
+/// Health check result for one local `.brahma-backup` archive.
+class BackupEnvelopeCheck {
+  const BackupEnvelopeCheck({
+    required this.fileName,
+    required this.sizeBytes,
+    required this.ok,
+    required this.detail,
+    this.verifiedWithPassphrase = false,
+  });
+
+  final String fileName;
+  final int sizeBytes;
+  final bool ok;
+  final String detail;
+  final bool verifiedWithPassphrase;
+}
+
+/// Aggregate result of checking all local `.brahma-backup` archives.
+class BackupHealthReport {
+  const BackupHealthReport({required this.checks, required this.verifiedWithPassphrase});
+
+  final List<BackupEnvelopeCheck> checks;
+  final bool verifiedWithPassphrase;
+
+  int get healthyCount => checks.where((c) => c.ok).length;
+  int get issueCount => checks.where((c) => !c.ok).length;
+  bool get allHealthy => issueCount == 0;
+}
+
+/// Runs a read-only health check over every local `.brahma-backup` file in `<dataDir>/backups/`.
+///
+/// - When [passphrase] is null or empty, validates file safety, size cap, and outer encrypted
+///   envelope structure (schema, 32-byte salt, ciphertext length).
+/// - When [passphrase] is provided, also verifies the Argon2id + XChaCha20-Poly1305 authentication
+///   tag and inner manifest for each archive.
+Future<BackupHealthReport> checkAllLocalBackups({
+  required Directory dataDir,
+  String? passphrase,
+  void Function(int done, int total, String fileName)? onProgress,
+}) async {
+  final files = await listLocalBackups(dataDir);
+  final usePassphrase = passphrase != null && passphrase.isNotEmpty;
+  final results = <BackupEnvelopeCheck>[];
+
+  for (var i = 0; i < files.length; i++) {
+    final file = files[i];
+    final name = pathBasename(file.path);
+    onProgress?.call(i, files.length, name);
+
+    var sizeBytes = 0;
+    try {
+      sizeBytes = (await file.stat()).size;
+    } on FileSystemException {
+      sizeBytes = 0;
+    }
+
+    try {
+      await readValidatedBackupBytes(file);
+      if (usePassphrase) {
+        final manifest = await verifyEncryptedBackup(backupFile: file, passphrase: passphrase);
+        final mode = manifest.includesDatabaseKey ? 'portable' : 'same-device';
+        results.add(
+          BackupEnvelopeCheck(
+            fileName: name,
+            sizeBytes: sizeBytes,
+            ok: true,
+            verifiedWithPassphrase: true,
+            detail:
+                'Verified (${manifest.fileNames.length} '
+                '${manifest.fileNames.length == 1 ? 'file' : 'files'}, $mode)',
+          ),
+        );
+      } else {
+        results.add(
+          BackupEnvelopeCheck(
+            fileName: name,
+            sizeBytes: sizeBytes,
+            ok: true,
+            detail: 'Valid encrypted envelope',
+          ),
+        );
+      }
+    } on CryptoException {
+      results.add(
+        BackupEnvelopeCheck(
+          fileName: name,
+          sizeBytes: sizeBytes,
+          ok: false,
+          verifiedWithPassphrase: usePassphrase,
+          detail: usePassphrase
+              ? 'Passphrase did not match or archive is corrupted'
+              : 'Corrupted or invalid backup archive',
+        ),
+      );
+    } on FileSystemException {
+      results.add(
+        BackupEnvelopeCheck(
+          fileName: name,
+          sizeBytes: sizeBytes,
+          ok: false,
+          verifiedWithPassphrase: usePassphrase,
+          detail: 'File could not be read safely',
+        ),
+      );
+    } on Object {
+      results.add(
+        BackupEnvelopeCheck(
+          fileName: name,
+          sizeBytes: sizeBytes,
+          ok: false,
+          verifiedWithPassphrase: usePassphrase,
+          detail: 'Could not verify backup file',
+        ),
+      );
+    }
+  }
+
+  onProgress?.call(files.length, files.length, '');
+  return BackupHealthReport(checks: results, verifiedWithPassphrase: usePassphrase);
+}
