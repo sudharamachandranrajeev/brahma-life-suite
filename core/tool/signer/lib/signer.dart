@@ -50,6 +50,11 @@ List<int>? decodeFixedBase64(String text, int length) {
 }
 
 /// The lines signing adds to the top of SHA256SUMS.txt.
+///
+/// brahma_core's lib/src/app/update_signing.dart has its own copy of this and
+/// of [readSignedHeader] (this package depends on cryptography alone); change
+/// both together. The group 'signer and updater agree on the signed lines'
+/// in core/test/update_signer_test.dart fails when they drift.
 String signedHeader(String app, String version) => '# app: $app\n# version: $version\n';
 
 /// The `# app:` and `# version:` values of [sums], each null unless it

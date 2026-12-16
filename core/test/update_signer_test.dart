@@ -179,6 +179,75 @@ const updateKeys = <String>['$publicKey'];
     expect(r.err, contains('--generate'));
   });
 
+  // The signer (tool/signer/lib/signer.dart) and core (update_signing.dart)
+  // each write and read the signed `# app:` / `# version:` lines, because the
+  // signer is built with cryptography alone. This group keeps the two from
+  // drifting: both must write the same bytes and agree on every input below.
+  group('signer and updater agree on the signed lines', () {
+    test('both write the same lines, and the signer writes them before signing', () async {
+      for (final (app, version) in [('app', '1.2.0'), ('vidya', '0.4.0-beta.1'), ('udyoga', '10.0.0+3')]) {
+        expect(signer_tool.signedHeader(app, version), signedChecksumsHeader(app, version));
+      }
+      final seed = (await newUpdateKeyPair()).seed;
+      final sums = File(path('SHA256SUMS.txt'))..writeAsStringSync(lines);
+      expect((await run(['--sign', sums.path, '--app', 'app', '--version', '1.2.0'], {key: seed})).code, 0);
+      expect(sums.readAsStringSync(), '${signedChecksumsHeader('app', '1.2.0')}$lines');
+    });
+
+    test('every variant is accepted or refused by both alike', () async {
+      final pair = await newUpdateKeyPair();
+      final header = signedChecksumsHeader('app', '1.2.0');
+      final samples = <String, (String, bool)>{
+        'as the signer writes it': ('$header$lines', true),
+        'CRLF line endings': ('$header$lines'.replaceAll('\n', '\r\n'), true),
+        'signed lines after the checksums': ('$lines$header', true),
+        'no signed lines': (lines, false),
+        'no version line': ('# app: app\n$lines', false),
+        'no app line': ('# version: 1.2.0\n$lines', false),
+        'version twice': ('$header# version: 1.2.0\n$lines', false),
+        'app twice, once other': ('$header# app: other\n$lines', false),
+        'another version': ('${signedChecksumsHeader('app', '1.1.0')}$lines', false),
+        'a longer version': ('${signedChecksumsHeader('app', '1.2.00')}$lines', false),
+        'another app': ('${signedChecksumsHeader('other', '1.2.0')}$lines', false),
+        'trailing space': ('# app: app \n# version: 1.2.0 \n$lines', false),
+        'extra word': ('# app: app\n# version: 1.2.0 extra\n$lines', false),
+        'no space after #': ('#app: app\n#version: 1.2.0\n$lines', false),
+        'indented': (' # app: app\n # version: 1.2.0\n$lines', false),
+        'a tab, not a space': ('# app:\tapp\n# version:\t1.2.0\n$lines', false),
+        'capitalised': ('# App: app\n# Version: 1.2.0\n$lines', false),
+        'empty value': ('# app: \n# version: \n$lines', false),
+      };
+      for (final MapEntry(key: name, value: (text, ok)) in samples.entries) {
+        final bytes = utf8.encode(text);
+        final sig = await signChecksums(bytes, base64.decode(pair.seed));
+        expect(signer_tool.readSignedHeader(text), readSignedChecksumsHeader(text), reason: name);
+        final problem = await signedReleaseProblem(
+          sums: bytes,
+          signature: sig,
+          keys: [pair.publicKey],
+          appId: 'app',
+          appName: 'App',
+          version: '1.2.0',
+          assetName: apk,
+        );
+        expect(problem == null, ok, reason: 'core: $name');
+        final file = File(path('SHA256SUMS.txt'))..writeAsBytesSync(bytes);
+        File('${file.path}.sig').writeAsStringSync(sig);
+        final verify = await run([
+          '--verify',
+          file.path,
+          '--app',
+          'app',
+          '--version',
+          '1.2.0',
+          '--key',
+          pair.publicKey,
+        ]);
+        expect(verify.code == 0, ok, reason: 'signer: $name ${verify.err}');
+      }
+    });
+  });
+
   group('keys file', () {
     test('the exact form is read: one or more single-quoted keys', () {
       expect(signer_tool.keysFromDart("const updateKeys = <String>['k1//still+the/key='];"), [

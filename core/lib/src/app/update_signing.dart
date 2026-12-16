@@ -66,6 +66,11 @@ Future<bool> checksumsSignedBy(List<int> checksums, String signature, List<Strin
 }
 
 /// The lines the signer adds to the top of SHA256SUMS.txt.
+///
+/// The release signer (tool/signer/lib/signer.dart) has its own copy of this
+/// and of [readSignedChecksumsHeader]; change both together. The group
+/// 'signer and updater agree on the signed lines' in
+/// test/update_signer_test.dart fails when they drift.
 String signedChecksumsHeader(String appId, String version) => '# app: $appId\n# version: $version\n';
 
 /// The `# app:` and `# version:` values of SHA256SUMS.txt's text, each null
