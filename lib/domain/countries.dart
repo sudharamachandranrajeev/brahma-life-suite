@@ -33,15 +33,25 @@ class Country {
 /// A job site search. In [url], {q} and {l} are the search terms and place
 /// (URL-encoded); {qs} and {ls} are the same as hyphenated slugs.
 class Portal {
-  const Portal(this.name, this.url, {this.note = ''});
+  const Portal(this.name, this.url, {this.note = '', this.radii = const []});
   final String name, url;
   final String note;
 
-  Uri link(String query, String place) {
+  /// The distances (miles) the site's `{r}` accepts, smallest first.
+  final List<int> radii;
+
+  /// The search link; [miles] goes in as the site's nearest distance that
+  /// still covers it (its largest when none does). Without [miles], or on
+  /// a site without `{r}`, the site's own default distance applies.
+  Uri link(String query, String place, {int? miles}) {
     String slug(String s) =>
         s.toLowerCase().trim().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+    final r = miles == null || radii.isEmpty
+        ? null
+        : radii.firstWhere((x) => x >= miles, orElse: () => radii.last);
+    final withR = r == null ? url.replaceAll(RegExp(r'&[A-Za-z_]+=\{r\}'), '') : url.replaceAll('{r}', '$r');
     return Uri.parse(
-      url
+      withR
           .replaceAll('{q}', Uri.encodeQueryComponent(query))
           .replaceAll('{l}', Uri.encodeQueryComponent(place))
           .replaceAll('{qs}', slug(query))
@@ -54,8 +64,9 @@ class Portal {
 const globalPortals = [
   Portal(
     'LinkedIn Jobs',
-    'https://www.linkedin.com/jobs/search/?keywords={q}&location={l}&f_TPR=r604800',
+    'https://www.linkedin.com/jobs/search/?keywords={q}&location={l}&distance={r}&f_TPR=r604800',
     note: 'Posted in the last week',
+    radii: [5, 10, 25, 50, 100],
   ),
   Portal('Google Jobs', 'https://www.google.com/search?q={q}+jobs+{l}&ibp=htl;jobs'),
   Portal('Glassdoor', 'https://www.glassdoor.com/Job/jobs.htm?sc.keyword={q}&locKeyword={l}'),
@@ -222,7 +233,8 @@ final byCode = {for (final c in countries) c.code: c};
 List<Portal> portalsFor(String country) {
   final c = Country.of(country);
   return [
-    if (c?.indeed != null) Portal('Indeed', '${c!.indeed}/jobs?q={q}&l={l}'),
+    if (c?.indeed != null)
+      Portal('Indeed', '${c!.indeed}/jobs?q={q}&l={l}&radius={r}', radii: const [5, 10, 15, 25, 35, 50, 100]),
     ...?c?.portals,
     ...globalPortals,
   ];

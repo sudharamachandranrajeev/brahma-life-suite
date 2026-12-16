@@ -14,6 +14,7 @@ import '../domain/feeds.dart';
 import '../domain/gemini.dart';
 import '../domain/n8n.dart';
 import '../domain/recipes.dart';
+import '../domain/search_plans.dart';
 import '../domain/subscription.dart';
 import '../domain/update.dart';
 import '../ui/research_ui.dart';
@@ -692,6 +693,10 @@ class _CareerFileCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(_careerFileProvider).value;
     final unknown = ref.watch(_careerFileUnknownProvider).value ?? const <String>[];
+    final filePlans = [
+      for (final p in ref.watch(searchPlansProvider).value ?? const <SearchPlan>[])
+        if (p.origin == PlanOrigin.file) p,
+    ];
     if (s == null) return const SizedBox.shrink();
     final updated = DateTime.tryParse(s.updated ?? '')?.toLocal();
     final when = updated == null ? '' : DateFormat('d MMM y, HH:mm').format(updated);
@@ -711,6 +716,14 @@ class _CareerFileCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(line),
+          if (s.origin != CareerFileOrigin.none)
+            Text(
+              filePlans.isEmpty
+                  ? 'Search plans from it: none (write them under "targets", "plans").'
+                  : 'Search plans from it: ${filePlans.map((p) => p.places.isEmpty ? p.name : '${p.name} (${p.places.map((a) => a.place).join(', ')})').join('; ')}.',
+              key: const ValueKey('careerfile.plans'),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
           if (unknown.isNotEmpty && s.origin != CareerFileOrigin.none) ...[
             const SizedBox(height: 4),
             Text(

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Use several search plans at once.** On **Jobs**, tap one or more plans: the list shows jobs from any of them, and the pick is kept. **Search this plan now** (or **Search 2 plans now**) searches just those. With no plan picked, every plan shows as before.
+- **Search job sites follows your plans.** It used only your profile's first place, so a plan for another area (such as one written in your career file) was ignored. It now gives links for each place in the picked plans (every live plan when none is picked), using the plan's roles. LinkedIn and Indeed also get the plan's radius. The job-site search on **Jobs** looks in the same places.
+- **Settings shows the search plans your career file gave.** Under **Career file**, each plan is listed with its places, so a plan the file did not give is easy to spot.
+
 ## 0.12.3 (2026-12-16)
 
 - **The mouse wheel scrolls job sites inside Udyoga (Windows).** 0.12.2's wheel fix did not reach the page: the web view drops wheel input. Udyoga now scrolls the page itself: the list or panel under the pointer when it can scroll that way, else the whole page. Touchpad scrolling works the same way.

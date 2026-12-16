@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -34,6 +35,7 @@ import '../domain/expiry.dart';
 import '../domain/feeds.dart';
 import '../domain/gemini.dart';
 import '../domain/insights.dart';
+import '../domain/json.dart' show decodeList;
 import '../domain/linkedin_messages.dart';
 import '../domain/mail.dart';
 import '../domain/mail_sync.dart';
@@ -662,9 +664,14 @@ class RefreshController extends Notifier<RefreshState> {
   @override
   RefreshState build() => const RefreshState();
 
-  /// [plan] runs just that search plan now ("Search now"); [watch] runs
+  /// [plans] runs just those search plans now ("Search now"); [watch] runs
   /// the employer and site watches now (the case study's checks).
-  Future<RefreshReport?> run({bool force = false, bool ai = false, String? plan, bool watch = false}) async {
+  Future<RefreshReport?> run({
+    bool force = false,
+    bool ai = false,
+    Set<String>? plans,
+    bool watch = false,
+  }) async {
     if (state.running) return null;
     state = RefreshState(running: true, status: 'Starting…', last: state.last);
     // The background refresh may be running in another process.
@@ -697,7 +704,7 @@ class RefreshController extends Notifier<RefreshState> {
             force: force,
             watchNow: watch,
             ai: ai,
-            onlyPlan: plan,
+            onlyPlans: plans,
             onProgress: (m) {
               lock?.renew().ignore();
               state = RefreshState(running: true, status: m, last: state.last);
@@ -729,6 +736,35 @@ final refreshProvider = NotifierProvider<RefreshController, RefreshState>(Refres
 final jobAlertProvider = Provider<Notify?>(
   (ref) => Platform.environment.containsKey('FLUTTER_TEST') ? null : platformNotify(),
 );
+
+/// The ids of the search plans picked on the Jobs page, kept on this
+/// device. Empty means none is picked: the list shows every plan's jobs.
+class PickedPlans extends Notifier<Set<String>> {
+  var _changed = false;
+
+  @override
+  Set<String> build() {
+    unawaited(_load());
+    return const {};
+  }
+
+  Future<void> _load() async {
+    final raw = await ref.read(sessionProvider).book.db.localSetting(LocalKeys.pickedPlans);
+    if (_changed || raw == null) return;
+    state = decodeList(raw).whereType<String>().toSet();
+  }
+
+  Future<void> set(Set<String> ids) async {
+    _changed = true;
+    state = Set.unmodifiable(ids);
+    await ref.read(sessionProvider).book.db.setLocalSetting(LocalKeys.pickedPlans, jsonEncode([...ids]));
+  }
+
+  /// Picks plan [id], or unpicks it when picked.
+  Future<void> toggle(String id) => set(state.contains(id) ? ({...state}..remove(id)) : {...state, id});
+}
+
+final pickedPlansProvider = NotifierProvider<PickedPlans, Set<String>>(PickedPlans.new);
 
 /// The search plans in force (lib/domain/search_plans.dart).
 final searchPlansProvider = FutureProvider<List<SearchPlan>>((ref) {

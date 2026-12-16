@@ -8,6 +8,8 @@ import 'package:brahma_core/brahma_core.dart' show AppShell;
 import 'package:udyoga/app/modules.dart';
 import 'package:udyoga/app/navigation.dart';
 import 'package:udyoga/app/settings_page.dart';
+import 'package:udyoga/domain/profile.dart' show HomeArea;
+import 'package:udyoga/domain/search_plans.dart';
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/background.dart';
 import 'package:udyoga/domain/book.dart' show LocalKeys;
@@ -276,11 +278,21 @@ void main() {
         );
         await book.db.setLocalSetting(careerFileOriginKey, 'sync');
         await book.db.setLocalSetting(LocalKeys.careerFileUnknown, '["priorities","targets.objective"]');
+        await book.savePlan(
+          const SearchPlan(
+            id: 'letchworth',
+            name: 'Around Letchworth',
+            places: [HomeArea(place: 'Letchworth Garden City')],
+            origin: PlanOrigin.file,
+          ),
+        );
       },
     );
     await app.run();
     await app.go('Settings');
     expect(find.textContaining('Career file: from sync (last updated 20 Nov 2026'), findsOneWidget);
+    // The plans the file gave are listed, so a plan that was not read shows.
+    expect(find.text('Search plans from it: Around Letchworth (Letchworth Garden City).'), findsOneWidget);
     expect(find.textContaining('from device example-laptop'), findsOneWidget);
     // Keys in the file Udyoga does not use are named, not dropped in silence.
     expect(

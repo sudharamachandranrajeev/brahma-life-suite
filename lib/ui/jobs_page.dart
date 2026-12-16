@@ -41,8 +41,6 @@ class _JobsPageState extends ConsumerState<JobsPage> {
   /// Only jobs that fit the new-entrant track (domain/new_entrant.dart).
   var newEntrant = false;
 
-  /// The search plan whose jobs are shown, or null for all.
-  String? plan;
   final search = TextEditingController();
 
   /// The search box asks the job sites for a role, rather than filtering
@@ -138,7 +136,7 @@ class _JobsPageState extends ConsumerState<JobsPage> {
             onSelectionChanged: (s) => setState(() => siteSearch = s.first),
           ),
         ),
-        if (!siteSearch) SearchPlansSection(selected: plan, onSelect: (id) => setState(() => plan = id)),
+        const SearchPlansSection(),
         SavedSearchesRow(onOpen: _openSearch),
         const SizedBox(height: 12),
         // Kept while hidden, so switching back and forth keeps the search.
@@ -219,9 +217,10 @@ class _JobsPageState extends ConsumerState<JobsPage> {
               // The user's exclusions are a hard rule: those jobs never show.
               final all = onPlan(
                 notExcluded(everything, ref.watch(profileProvider).value),
-                (ref.watch(searchPlansProvider).value ?? const <SearchPlan>[])
-                    .where((p) => p.id == plan)
-                    .firstOrNull,
+                pickedOf(
+                  ref.watch(searchPlansProvider).value ?? const <SearchPlan>[],
+                  ref.watch(pickedPlansProvider),
+                ),
                 ref.watch(sponsorRegisterProvider).value?.lookup,
               );
               final hidden =
@@ -483,16 +482,18 @@ class JobTile extends StatelessWidget {
   }
 }
 
-/// The jobs on search plan [plan] (all of [jobs] when null). A plan that
-/// needs sponsorship keeps only UK jobs at employers [sponsor] finds on the
-/// register; jobs elsewhere are kept, as the register is the UK's.
-List<Job> onPlan(List<Job> jobs, SearchPlan? plan, Object? Function(String employer)? sponsor) {
-  if (plan == null) return jobs;
+/// The jobs on any of the search plans [plans] (all of [jobs] when none is
+/// picked). A plan that needs sponsorship keeps only UK jobs at employers
+/// [sponsor] finds on the register; jobs elsewhere are kept, as the
+/// register is the UK's.
+List<Job> onPlan(List<Job> jobs, List<SearchPlan> plans, Object? Function(String employer)? sponsor) {
+  if (plans.isEmpty) return jobs;
+  bool on(Job j, SearchPlan plan) =>
+      planIdsOf(j.plans).contains(plan.id) &&
+      (!plan.needsSponsorship || j.country != 'GB' || sponsor == null || sponsor(j.company) != null);
   return [
     for (final j in jobs)
-      if (planIdsOf(j.plans).contains(plan.id) &&
-          (!plan.needsSponsorship || j.country != 'GB' || sponsor == null || sponsor(j.company) != null))
-        j,
+      if (plans.any((p) => on(j, p))) j,
   ];
 }
 
@@ -642,58 +643,94 @@ String sourceName(String source) => switch (source) {
   _ => 'you',
 };
 
-/// Searches for the profile's roles on every job site for each target
-/// country, opened in the browser.
+/// Searches every job site for the search plans picked on the Jobs page
+/// (every plan that is not paused when none is picked): one group of links
+/// per place in those plans, within the plan's radius where the site takes
+/// one, for the plans' roles (else the profile's). Opened inside Udyoga.
 Future<void> showPortals(BuildContext context, WidgetRef ref) async {
   final p = await ref.read(profileProvider.future);
+  final plans = await ref.read(searchPlansProvider.future);
   if (!context.mounted) return;
-  final terms = p.searchTerms;
+  final using = plansToSearch(plans, pickedOf(plans, ref.read(pickedPlansProvider)));
+  final terms = <String>{for (final pl in using) ...(pl.roles.isNotEmpty ? pl.roles : p.searchTerms)}
+      .toList();
+  if (terms.isEmpty) terms.addAll(p.searchTerms);
   if (terms.isEmpty) {
     return showMessage(context, 'Add your current role or target roles to your profile first.');
   }
+  final areas = areasOfPlans(using, p);
   var term = terms.first;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            Text('Search job sites', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in terms)
-                  ChoiceChip(
-                    label: Text(t),
-                    selected: t == term,
-                    onSelected: (_) => setState(() => term = t),
-                  ),
-              ],
-            ),
-            for (final c in p.searchCountries.isEmpty ? [''] : p.searchCountries) ...[
-              Subhead(c.isEmpty ? 'Anywhere' : Country.nameOf(c)),
-              for (final portal in portalsFor(c))
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.open_in_new, size: 18),
-                  title: Text(portal.name),
-                  subtitle: portal.note.isEmpty ? null : Text(portal.note),
-                  onTap: () =>
-                      openSite(context, url: '${portal.link(term, _place(p, c))}', title: portal.name),
+      builder: (context, setState) {
+        // A site that does not search by place is listed once.
+        final shown = <String>{};
+        Widget tile(Portal portal, String place, int? miles) => ListTile(
+          key: ValueKey('portal.${portal.name}.$place'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.open_in_new, size: 18),
+          title: Text(portal.name),
+          subtitle: portal.note.isEmpty ? null : Text(portal.note),
+          onTap: () => openSite(
+            context,
+            url: '${portal.link(term, place, miles: miles)}',
+            title: portal.name,
+          ),
+        );
+        bool once(Portal portal) => portal.url.contains('{l') || shown.add(portal.url);
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.7,
+          builder: (context, scroll) => ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              Text('Search job sites', style: Theme.of(context).textTheme.titleLarge),
+              if (using.isNotEmpty)
+                Text(
+                  '${using.length == 1 ? 'Plan' : 'Plans'}: ${using.map((pl) => pl.name).join(', ')}. '
+                  'Pick plans on the Jobs page to change this.',
+                  key: const Key('portals-plans'),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in terms)
+                    ChoiceChip(
+                      label: Text(t),
+                      selected: t == term,
+                      onSelected: (_) => setState(() => term = t),
+                    ),
+                ],
+              ),
+              if (areas.isNotEmpty)
+                for (final a in areas) ...[
+                  Subhead(
+                    [
+                      a.place,
+                      if (a.radiusMiles != null) 'within ${a.radiusMiles} miles',
+                      if (a.country.isNotEmpty && a.country != p.country) Country.nameOf(a.country),
+                    ].join(' · '),
+                  ),
+                  for (final portal in portalsFor(a.country.isEmpty ? p.country : a.country))
+                    if (once(portal)) tile(portal, a.place, a.radiusMiles),
+                ]
+              else
+                for (final c in p.searchCountries.isEmpty ? [''] : p.searchCountries) ...[
+                  Subhead(c.isEmpty ? 'Anywhere' : Country.nameOf(c)),
+                  for (final portal in portalsFor(c)) tile(portal, _place(p, c), null),
+                ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
 }

@@ -600,3 +600,29 @@ List<String> livePlansOf(Job j, Iterable<SearchPlan> plans) {
       if (known.contains(id)) id,
   ];
 }
+
+/// The plans picked by [ids], in [plans]' order; ids of plans that are
+/// gone are left out. Empty means none is picked.
+List<SearchPlan> pickedOf(List<SearchPlan> plans, Set<String> ids) => [
+  for (final p in plans)
+    if (ids.contains(p.id)) p,
+];
+
+/// The plans a search on the job sites uses: the [picked] ones, else every
+/// plan that is not paused (all of them when every plan is paused).
+List<SearchPlan> plansToSearch(List<SearchPlan> plans, List<SearchPlan> picked) {
+  if (picked.isNotEmpty) return picked;
+  final live = plans.where((p) => !p.paused).toList();
+  return live.isEmpty ? plans : live;
+}
+
+/// The areas of [plans] together, for the profile [p]: each place once
+/// (the first plan's radius and country win).
+List<HomeArea> areasOfPlans(Iterable<SearchPlan> plans, CandidateProfile p) {
+  final seen = <String>{};
+  return [
+    for (final pl in plans)
+      for (final a in pl.areasFor(p))
+        if (seen.add('${a.place.trim().toLowerCase()}|${a.country}')) a,
+  ];
+}

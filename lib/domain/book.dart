@@ -83,6 +83,9 @@ abstract final class PrefKeys {
 abstract final class LocalKeys {
   static const feedsChecked = 'udyoga.feeds.checked';
 
+  /// The search plans picked on the Jobs page (a JSON list of plan ids).
+  static const pickedPlans = 'udyoga.jobs.pickedPlans';
+
   /// When the employer and site watches and the recipes last answered.
   static const extrasChecked = 'udyoga.extras.checked';
   static const aiChecked = 'udyoga.ai.checked';
