@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.16.0';
+const latestReleaseVersion = '1.17.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.17.0',
+    date: '2026-12-16',
+    highlights: [
+      'Backup passphrase strength meter & verify-all health check: Backup & restore now rates your backup passphrase locally as you type and lets you verify all saved .brahma-backup archives in one tap (fast structural check or full passphrase verification).',
+    ],
+  ),
   ReleaseNote(
     version: '1.16.0',
     date: '2026-12-16',

@@ -151,11 +151,121 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
-  Future<String?> _askPassphrase({required String title, required String actionLabel, String? note}) =>
-      showDialog<String>(
-        context: context,
-        builder: (_) => _PassphraseDialog(title: title, actionLabel: actionLabel, note: note),
+  Future<String?> _askPassphrase({
+    required String title,
+    required String actionLabel,
+    String? note,
+    String labelText = 'Backup passphrase',
+  }) => showDialog<String>(
+    context: context,
+    builder: (_) =>
+        _PassphraseDialog(title: title, actionLabel: actionLabel, note: note, labelText: labelText),
+  );
+
+  Future<void> _verifyAll() async {
+    if (_busy || _backups.isEmpty) return;
+    final pass = await _askPassphrase(
+      title: 'Verify all local backups',
+      actionLabel: 'Verify all',
+      labelText: 'Backup passphrase (optional)',
+      note:
+          'Checks every saved .brahma-backup archive without changing any files. '
+          'Leave blank for a fast structural check, or enter your backup passphrase to verify '
+          'each archive\'s encryption tag.',
+    );
+    if (pass == null || !mounted || _busy) return;
+
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Checking local backups…';
+    });
+    try {
+      final dir = await _dataDir();
+      final report = await checkAllLocalBackups(
+        dataDir: dir,
+        passphrase: pass.isEmpty ? null : pass,
+        onProgress: (done, total, fileName) {
+          if (!mounted || fileName.isEmpty) return;
+          setState(() => _statusMessage = 'Checking ${done + 1} of $total: $fileName…');
+        },
       );
+      if (!mounted) return;
+      setState(() => _statusMessage = null);
+      final total = report.checks.length;
+      final title = total == 0
+          ? 'No local backups found'
+          : report.allHealthy
+          ? 'All $total ${total == 1 ? 'backup looks' : 'backups look'} healthy'
+          : '${report.healthyCount} of $total backups healthy — ${report.issueCount} '
+                '${report.issueCount == 1 ? 'issue' : 'issues'} found';
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 460,
+            child: report.checks.isEmpty
+                ? const Text('No .brahma-backup files were found in your backups folder.')
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          report.verifiedWithPassphrase
+                              ? 'Verified with Argon2id + XChaCha20-Poly1305 authentication tags.'
+                              : 'Checked regular-file safety, size limits, and encrypted archive headers.',
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        for (final c in report.checks)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  c.ok ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+                                  size: 20,
+                                  color: c.ok ? Status.good.color : Status.warning.color,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${c.fileName} (${formatBytes(c.sizeBytes)})',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(ctx).textTheme.titleSmall,
+                                      ),
+                                      Text(
+                                        c.detail,
+                                        style: Theme.of(ctx).textTheme.bodySmall
+                                            ?.copyWith(color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
+        ),
+      );
+    } on Object {
+      if (mounted) {
+        setState(() => _statusMessage = null);
+        _showSnack('Could not complete backup health check.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _verify(File file) async {
     if (_busy) return;
@@ -508,6 +618,16 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   ),
                 ),
               ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _passCtrl,
+                builder: (context, value, _) {
+                  if (value.text.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _PassphraseStrengthMeter(assessment: assessBackupPassphrase(value.text)),
+                  );
+                },
+              ),
               const SizedBox(height: 10),
               TextField(
                 controller: _confirmCtrl,
@@ -650,6 +770,12 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     icon: const Icon(Icons.file_open_outlined, size: 18),
                     label: const Text('Import from file…'),
                   ),
+                  if (_backups.isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _verifyAll,
+                      icon: const Icon(Icons.verified_outlined, size: 18),
+                      label: const Text('Verify all'),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -757,12 +883,57 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 }
 
+class _PassphraseStrengthMeter extends StatelessWidget {
+  const _PassphraseStrengthMeter({required this.assessment});
+
+  final PassphraseAssessment assessment;
+
+  Color _color(ColorScheme scheme) => switch (assessment.level) {
+    PassphraseStrength.tooShort || PassphraseStrength.weak => Status.serious.color,
+    PassphraseStrength.fair => Status.warning.color,
+    PassphraseStrength.strong || PassphraseStrength.veryStrong => Status.good.color,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final color = _color(scheme);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: assessment.score,
+            minHeight: 6,
+            backgroundColor: scheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Strength: ${assessment.label}',
+          style: type.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+        Text(assessment.hint, style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
 class _PassphraseDialog extends StatefulWidget {
-  const _PassphraseDialog({required this.title, required this.actionLabel, this.note});
+  const _PassphraseDialog({
+    required this.title,
+    required this.actionLabel,
+    this.note,
+    this.labelText = 'Backup passphrase',
+  });
 
   final String title;
   final String actionLabel;
   final String? note;
+  final String labelText;
 
   @override
   State<_PassphraseDialog> createState() => _PassphraseDialogState();
@@ -798,7 +969,7 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
             enableSuggestions: false,
             autofocus: true,
             decoration: InputDecoration(
-              labelText: 'Backup passphrase',
+              labelText: widget.labelText,
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
                 tooltip: _obscure ? 'Show passphrase' : 'Hide passphrase',

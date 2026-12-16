@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.17.0 (2026-12-16)
+
+- **Backup passphrase strength meter & verify-all health check**: **Settings → Backup & restore** now displays a 100% local real-time passphrase strength meter while creating encrypted backups, plus a one-tap **Verify all** health check that inspects every local `.brahma-backup` archive (either fast structural/envelope validation without a passphrase or full Argon2id + XChaCha20-Poly1305 verification with your passphrase).
+
 ## 1.16.0 (2026-12-16)
 
 - **Sentinel advisory rule-freshness alert**: Sentinel now raises a warning (`rules.stale`) if this device has not verified Ed25519-signed maintainer advisories in 30 or more days, with a one-tap **Refresh rules** quick fix that preserves anti-rollback verification, keeps offline fallback intact, and surfaces network or signature errors cleanly.
