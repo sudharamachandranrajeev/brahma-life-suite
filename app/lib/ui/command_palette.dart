@@ -62,6 +62,7 @@ class _CommandPaletteDialog extends ConsumerStatefulWidget {
 class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   final _controller = TextEditingController();
   var _query = '';
+  var _busy = false;
 
   @override
   void dispose() {
@@ -172,14 +173,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         category: 'Suite tool',
         icon: Icons.monitor_heart_outlined,
         color: scheme.primary,
-        run: () {
-          final container = ProviderScope.containerOf(context, listen: false);
-          final nav = Navigator.of(context);
-          nav.pop();
-          collectDiagnosticsBundle(container).then((bundle) {
-            if (nav.mounted) showDiagnosticsPreviewDialog(nav.context, bundle);
-          });
-        },
+        run: _openDiagnostics,
       ),
       for (final app in linkedApps)
         _Entry(
@@ -201,7 +195,28 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     ];
   }
 
+  Future<void> _openDiagnostics() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final bundle = await collectDiagnosticsBundle(container);
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      nav.pop();
+      showDiagnosticsPreviewDialog(nav.context, bundle);
+    } on Object {
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Could not collect diagnostics summary.')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _runEntry(_Entry entry) {
+    if (_busy) return;
     final trimmed = _query.trim();
     if (trimmed.isNotEmpty) {
       ref.read(recentSearchesProvider.notifier).record(trimmed).ignore();

@@ -44,6 +44,7 @@ class DiagnosticsBundle {
     required this.sentinelDigestCadence,
     required this.appLockEnabled,
     required this.syncConfigured,
+    this.sentinelChecking = false,
   });
 
   final String generatedAtUtc;
@@ -66,14 +67,15 @@ class DiagnosticsBundle {
   final int sentinelSnoozedCount;
   final bool sentinelDigestEnabled;
   final SentinelDigestCadence sentinelDigestCadence;
+  final bool sentinelChecking;
   final bool appLockEnabled;
   final bool syncConfigured;
 
   Map<String, Object?> toJson() => {
     'schema': diagnosticsBundleSchema,
-    'generatedAtUtc': generatedAtUtc,
-    'appVersion': appVersion,
-    'platform': platform,
+    'generatedAtUtc': redactReportText(generatedAtUtc),
+    'appVersion': redactReportText(appVersion),
+    'platform': redactReportText(platform),
     'themeMode': themeMode.name,
     'apps': {'active': activeAppCount, 'pinned': pinnedAppCount, 'hidden': hiddenAppCount},
     'storage': {
@@ -90,6 +92,7 @@ class DiagnosticsBundle {
     },
     'sentinel': {
       'status': sentinelStatus.name,
+      'checking': sentinelChecking,
       'activeFindings': sentinelFindingCount,
       'snoozedCount': sentinelSnoozedCount,
       'digestEnabled': sentinelDigestEnabled,
@@ -111,6 +114,8 @@ class DiagnosticsBundle {
         : (backupDaysSinceLatest == 0
               ? 'today'
               : '$backupDaysSinceLatest ${backupDaysSinceLatest == 1 ? 'day' : 'days'} ago');
+    final dbLabel = databaseCount == 1 ? 'database' : 'databases';
+    final sentinelLabel = sentinelChecking ? '${sentinelStatus.name}, checking…' : sentinelStatus.name;
     final buf = StringBuffer()
       ..writeln('# Brahma Suite Diagnostics Summary')
       ..writeln()
@@ -121,7 +126,7 @@ class DiagnosticsBundle {
       ..writeln('- **Theme:** ${themeMode.name}')
       ..writeln('- **Apps:** $activeAppCount active, $pinnedAppCount pinned, $hiddenAppCount hidden')
       ..writeln(
-        '- **Storage:** $databaseCount databases (${formatBytes(totalDatabaseBytes)}), '
+        '- **Storage:** $databaseCount $dbLabel (${formatBytes(totalDatabaseBytes)}), '
         'cache ${formatBytes(cacheBytes)}',
       )
       ..writeln(
@@ -130,7 +135,7 @@ class DiagnosticsBundle {
         '${backupOverdue ? ', overdue' : ''})',
       )
       ..writeln(
-        '- **Sentinel:** ${sentinelStatus.name} ($sentinelFindingCount active, '
+        '- **Sentinel:** $sentinelLabel ($sentinelFindingCount active, '
         '$sentinelSnoozedCount snoozed; '
         'digest ${sentinelDigestEnabled ? sentinelDigestCadence.name : 'off'})',
       )
@@ -165,15 +170,19 @@ Future<DiagnosticsBundle> collectDiagnosticsBundle(
     () => container.read(sentinelDigestProvider.future),
     const SentinelDigestPrefs(),
   );
+  final reminderPrefs = await safeRead(
+    () => container.read(backupReminderPrefsProvider.future),
+    const BackupReminderPrefs(),
+  );
   final backupStatus = await safeRead(
     () => container.read(backupStatusProvider.future),
-    const BackupStatus(
+    BackupStatus(
       count: 0,
       latestBackupUtc: null,
       daysSinceLatest: null,
       isOverdue: false,
-      intervalDays: 14,
-      reminderEnabled: true,
+      intervalDays: reminderPrefs.intervalDays,
+      reminderEnabled: reminderPrefs.enabled,
     ),
   );
   final storage = await safeRead(
@@ -184,6 +193,8 @@ Future<DiagnosticsBundle> collectDiagnosticsBundle(
     () => container.read(appLockProvider.future),
     const AppLockState(enabled: false, locked: false),
   );
+  // Ensure snoozes are loaded before reading sentinelProvider.
+  await safeRead(() => container.read(snoozesProvider.future), const <String, String>{});
 
   int activeApps = 0;
   try {
@@ -224,6 +235,7 @@ Future<DiagnosticsBundle> collectDiagnosticsBundle(
     backupReminderEnabled: backupStatus.reminderEnabled,
     backupReminderIntervalDays: backupStatus.intervalDays,
     sentinelStatus: sentinelReport.status,
+    sentinelChecking: sentinelReport.checking,
     sentinelFindingCount: sentinelReport.toFix.length,
     sentinelSnoozedCount: sentinelReport.snoozed,
     sentinelDigestEnabled: digest.enabled,
