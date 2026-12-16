@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.15.0 (2026-12-16)
+
+- **Storage Cleaner backup breakdown**: **Settings → Storage cleaner** now measures and displays local `.brahma-backup` archive storage alongside encrypted databases and temporary cache, with a direct **Manage & prune** shortcut to **Backup & restore** that refreshes sizes on return.
+
 ## 1.14.0 (2026-12-16)
 
 - **Backup auto-retention & safe pruning**: choose **Unlimited** (default), **Last 5**, or **Last 10** under **Settings → Backup & restore → Backup reminder & retention** to automatically prune older `.brahma-backup` files after each new backup (or prune on demand with confirmation), while strictly protecting live databases, symlinks, and `pre-restore-*` snapshots.

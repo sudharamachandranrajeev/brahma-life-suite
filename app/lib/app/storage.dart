@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'backup.dart';
 import 'providers.dart';
 
 /// Disk usage for one encrypted Brahma database (including WAL/SHM sidecars).
@@ -15,14 +16,22 @@ class AppStorageEntry {
 
 /// Snapshot of Brahma's local storage usage on this device.
 class StorageSummary {
-  const StorageSummary({required this.databases, required this.cacheBytes, required this.cacheFileCount});
+  const StorageSummary({
+    required this.databases,
+    required this.cacheBytes,
+    required this.cacheFileCount,
+    this.backupBytes = 0,
+    this.backupFileCount = 0,
+  });
 
   final List<AppStorageEntry> databases;
   final int cacheBytes;
   final int cacheFileCount;
+  final int backupBytes;
+  final int backupFileCount;
 
   int get totalDatabaseBytes => databases.fold(0, (sum, e) => sum + e.bytes);
-  int get totalBytes => totalDatabaseBytes + cacheBytes;
+  int get totalBytes => totalDatabaseBytes + backupBytes + cacheBytes;
 }
 
 /// Formats [bytes] in plain, human-readable units.
@@ -79,7 +88,7 @@ Future<StorageSummary> inspectStorage({
   required Map<String, String> appNames,
 }) async {
   final dbSizes = <String, int>{};
-  if (await dataDir.exists()) {
+  if (await dataDir.exists() && !await FileSystemEntity.isLink(dataDir.path)) {
     try {
       await for (final entity in dataDir.list(followLinks: false)) {
         if (entity is! File) continue;
@@ -127,7 +136,24 @@ Future<StorageSummary> inspectStorage({
     }
   }
 
-  return StorageSummary(databases: databases, cacheBytes: cacheBytes, cacheFileCount: cacheFileCount);
+  var backupBytes = 0;
+  var backupFileCount = 0;
+  for (final backup in await listLocalBackups(dataDir)) {
+    try {
+      backupBytes += await backup.length();
+      backupFileCount++;
+    } on FileSystemException {
+      // Ignore transient file access races.
+    }
+  }
+
+  return StorageSummary(
+    databases: databases,
+    cacheBytes: cacheBytes,
+    cacheFileCount: cacheFileCount,
+    backupBytes: backupBytes,
+    backupFileCount: backupFileCount,
+  );
 }
 
 /// Deletes disposable temporary files inside [cacheDir], never following

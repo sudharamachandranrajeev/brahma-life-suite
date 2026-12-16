@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/linked_releases.dart';
 import '../app/storage.dart';
+import 'backup_page.dart';
 
 /// Shows per-app encrypted database sizes and lets the user safely clean
 /// temporary cache files and cached security feeds.
@@ -18,6 +19,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   var _busy = false;
 
   Future<void> _cleanCache() async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       final dataDir = await appDataDirectory();
@@ -39,6 +41,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
   }
 
   Future<void> _refreshFeeds() async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await clearCachedFeeds(ref.read(coreSessionProvider).db);
@@ -101,8 +104,9 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                           children: [
                             Text(formatBytes(s.totalBytes), style: type.headlineSmall),
                             Text(
-                              '${formatBytes(s.totalDatabaseBytes)} encrypted data · '
-                              '${formatBytes(s.cacheBytes)} temporary cache',
+                              '${formatBytes(s.totalDatabaseBytes)} data · '
+                              '${formatBytes(s.backupBytes)} backups · '
+                              '${formatBytes(s.cacheBytes)} cache',
                               style: type.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                             ),
                           ],
@@ -143,6 +147,31 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                       ),
                     ),
                   ],
+                ),
+              ),
+              SectionCard(
+                title: 'Local encrypted backups',
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(Icons.backup_outlined),
+                  title: const Text('Saved .brahma-backup archives'),
+                  subtitle: Text(
+                    s.backupFileCount == 0
+                        ? 'No local encrypted backups saved yet.'
+                        : '${formatBytes(s.backupBytes)} across ${s.backupFileCount} '
+                              '${s.backupFileCount == 1 ? 'backup' : 'backups'}. '
+                              'Set retention limits or prune older copies in Backup & restore.',
+                  ),
+                  trailing: OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
+                            if (mounted) ref.invalidate(storageSummaryProvider);
+                          },
+                    child: const Text('Manage & prune'),
+                  ),
                 ),
               ),
               SectionCard(
@@ -197,6 +226,10 @@ class StorageCard extends ConsumerWidget {
     final summary = ref.watch(storageSummaryProvider).value;
     final subtitle = summary == null
         ? 'Check database sizes and clean temporary cache'
+        : summary.backupFileCount > 0
+        ? '${formatBytes(summary.totalDatabaseBytes)} data · '
+              '${formatBytes(summary.backupBytes)} backups · '
+              '${formatBytes(summary.cacheBytes)} cache'
         : '${formatBytes(summary.totalDatabaseBytes)} data · ${formatBytes(summary.cacheBytes)} cache';
     return SectionCard(
       title: 'Storage',
