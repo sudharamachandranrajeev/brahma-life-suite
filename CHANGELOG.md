@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.16.0 (2026-12-16)
+
+- **Sentinel advisory rule-freshness alert**: Sentinel now raises a warning (`rules.stale`) if the cached Ed25519-signed maintainer rules bundle is 30 or more days old, with a one-tap **Refresh rules** quick fix that clears only the fetch timestamp while preserving anti-rollback verification and offline fallback.
+
 ## 1.15.0 (2026-12-16)
 
 - **Storage Cleaner backup breakdown**: **Settings → Storage cleaner** now measures and displays local `.brahma-backup` archive storage alongside encrypted databases and temporary cache, with a direct **Manage & prune** shortcut to **Backup & restore** that refreshes sizes on return.

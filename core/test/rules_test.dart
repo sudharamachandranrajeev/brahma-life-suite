@@ -81,4 +81,50 @@ void main() {
     final sig = File('../sentinel/rules.json.sig').readAsStringSync();
     expect((await verifyRules(text, sig, now: now)).issued, isNotNull);
   });
+
+  test('staleRulesFinding stays quiet below 30 days and warns with Refresh rules fix at 30+ days', () {
+    final fresh = SentinelRules(DateTime.utc(2026, 12, 1), null, const []);
+    expect(staleRulesFinding(fresh, now: DateTime.utc(2026, 12, 1)), isNull);
+    expect(staleRulesFinding(fresh, now: DateTime.utc(2026, 12, 30)), isNull);
+
+    final atThreshold = staleRulesFinding(fresh, now: DateTime.utc(2026, 12, 31));
+    expect(atThreshold, isNotNull);
+    expect(atThreshold!.id, 'rules.stale');
+    expect(atThreshold.status, Status.warning);
+    expect(atThreshold.title, 'Security rules are 30 days old');
+    expect(atThreshold.why, contains('2026-12-01'));
+    expect(atThreshold.fix?.label, 'Refresh rules');
+  });
+
+  test('clearRulesCacheTimestamp clears only at while preserving text and sig', () async {
+    final db = _MemRulesDb();
+    db.settings['sentinel.rules'] = jsonEncode({
+      'text': '{"issued":"2026-12-01T00:00:00Z"}',
+      'sig': 'abc123',
+      'at': '2026-12-16T00:00:00Z',
+    });
+
+    await clearRulesCacheTimestamp(db);
+    final updated = jsonDecode(db.settings['sentinel.rules']!) as Map<String, Object?>;
+    expect(updated['text'], '{"issued":"2026-12-01T00:00:00Z"}');
+    expect(updated['sig'], 'abc123');
+    expect(updated.containsKey('at'), isFalse);
+
+    // Corrupted JSON is ignored safely without throwing.
+    db.settings['sentinel.rules'] = '{not-json';
+    await clearRulesCacheTimestamp(db);
+  });
+}
+
+class _MemRulesDb implements SyncedDatabase {
+  final Map<String, String> settings = {};
+
+  @override
+  Future<String?> localSetting(String key) async => settings[key];
+
+  @override
+  Future<void> setLocalSetting(String key, String value) async => settings[key] = value;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

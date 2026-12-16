@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/providers.dart';
+import '../db/synced_database.dart';
 import '../ui/widgets.dart' show Status;
 import 'core_checks.dart' show releasesClientProvider;
 import 'releases.dart' show CheckFailed, isNewerVersion;
@@ -25,6 +26,12 @@ const rulesUrl =
 
 /// How long a fetched rules file counts as fresh.
 const rulesFresh = Duration(hours: 12);
+
+/// Days since `rules.issued` before Sentinel warns that signed rules are stale.
+const staleRulesDays = 30;
+
+const _rulesCacheKey = 'sentinel.rules';
+const _maxRulesCacheBytes = 512 * 1024;
 
 /// One maintainer advisory.
 class Advisory {
@@ -137,14 +144,69 @@ final sentinelRulesFeedProvider = FutureProvider<({String text, String sig})>((r
   return (text: both[0], sig: both[1]);
 }, retry: (_, _) => null);
 
+/// Clears only the cached fetch timestamp (`at`) on `sentinel.rules` while
+/// preserving the previously verified `text` and `sig` so anti-rollback
+/// (`notBefore: old.issued`) and offline fallback remain intact.
+Future<void> clearRulesCacheTimestamp(SyncedDatabase db) async {
+  final raw = await db.localSetting(_rulesCacheKey);
+  if (raw == null || raw.isEmpty || raw.length > _maxRulesCacheBytes) return;
+  Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } on FormatException {
+    return;
+  }
+  if (decoded is! Map || decoded['text'] is! String || decoded['sig'] is! String) return;
+  await db.setLocalSetting(_rulesCacheKey, jsonEncode({'text': decoded['text'], 'sig': decoded['sig']}));
+}
+
+/// Forces a fresh fetch of the Ed25519-signed Sentinel rules file while
+/// preserving anti-rollback verification against the previously trusted copy.
+Future<void> refreshSentinelRules(WidgetRef ref) async {
+  await clearRulesCacheTimestamp(ref.read(coreSessionProvider).db);
+  ref.invalidate(sentinelRulesFeedProvider);
+  ref.invalidate(sentinelRulesProvider);
+  await ref.read(sentinelRulesProvider.future);
+}
+
+/// Returns a warning [Finding] when [rules] is [staleRulesDays] or older, or
+/// `null` when the signed rules file is still fresh.
+Finding? staleRulesFinding(SentinelRules rules, {DateTime? now}) {
+  final current = (now ?? DateTime.now()).toUtc();
+  final issuedUtc = rules.issued.toUtc();
+  final ageDays = current.difference(issuedUtc).inDays;
+  if (ageDays < staleRulesDays) return null;
+  final issuedDate = issuedUtc.toIso8601String().substring(0, 10);
+  return Finding(
+    id: 'rules.stale',
+    status: Status.warning,
+    title: 'Security rules are $ageDays days old',
+    why:
+        'Brahma\'s Ed25519-signed maintainer advisories (issued $issuedDate) have not been '
+        'refreshed for $ageDays days. New app advisories may be missed while offline or if '
+        'fetches are blocked.',
+    steps:
+        'Tap Refresh rules while connected to the internet, or check that your sync server '
+        'relays rules.json.',
+    fix: QuickFix('Refresh rules', (_, ref) => refreshSentinelRules(ref)),
+  );
+}
+
 /// The verified rules: the kept copy while fresh, else a new one; offline,
 /// the kept copy however old (until it expires). A new file must not be
 /// older than the newest one this device has seen.
 final sentinelRulesProvider = FutureProvider<SentinelRules>((ref) async {
-  const key = 'sentinel.rules';
   final db = ref.watch(coreSessionProvider).db;
   final now = DateTime.now();
-  final kept = jsonDecode(await db.localSetting(key) ?? 'null');
+  final rawSaved = await db.localSetting(_rulesCacheKey);
+  Object? kept;
+  if (rawSaved != null && rawSaved.isNotEmpty && rawSaved.length <= _maxRulesCacheBytes) {
+    try {
+      kept = jsonDecode(rawSaved);
+    } on FormatException {
+      kept = null;
+    }
+  }
   SentinelRules? old;
   if (kept is Map && kept['text'] is String && kept['sig'] is String) {
     try {
@@ -158,7 +220,10 @@ final sentinelRulesProvider = FutureProvider<SentinelRules>((ref) async {
   try {
     final f = await ref.read(sentinelRulesFeedProvider.future);
     final fresh = await verifyRules(f.text, f.sig, now: now, notBefore: old?.issued);
-    await db.setLocalSetting(key, jsonEncode({'text': f.text, 'sig': f.sig, 'at': now.toIso8601String()}));
+    await db.setLocalSetting(
+      _rulesCacheKey,
+      jsonEncode({'text': f.text, 'sig': f.sig, 'at': now.toIso8601String()}),
+    );
     return fresh;
   } on Object {
     if (old != null) return old;
@@ -175,6 +240,7 @@ final advisoryCheck = SecurityCheck(
     final app = ref.watch(appIdentityProvider).id;
     final version = (await PackageInfo.fromPlatform()).version;
     return [
+      ?staleRulesFinding(rules),
       for (final a in rules.advisories)
         if (a.concerns(app, version))
           Finding(id: 'rule.${a.id}', status: a.status, title: a.title, why: a.why, steps: a.steps),

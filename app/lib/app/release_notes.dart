@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.15.0';
+const latestReleaseVersion = '1.16.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.16.0',
+    date: '2026-12-16',
+    highlights: [
+      'Sentinel advisory rule-freshness alert: Sentinel now warns if the cached Ed25519-signed rules bundle is 30+ days old, with a one-tap "Refresh rules" quick fix that forces a fresh fetch while preserving anti-rollback verification.',
+    ],
+  ),
   ReleaseNote(
     version: '1.15.0',
     date: '2026-12-16',
