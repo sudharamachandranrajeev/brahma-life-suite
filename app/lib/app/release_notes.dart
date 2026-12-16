@@ -20,7 +20,7 @@ const brahmaReleaseNotes = <ReleaseNote>[
     version: '1.16.0',
     date: '2026-12-16',
     highlights: [
-      'Sentinel advisory rule-freshness alert: Sentinel now warns if the cached Ed25519-signed rules bundle is 30+ days old, with a one-tap "Refresh rules" quick fix that forces a fresh fetch while preserving anti-rollback verification.',
+      'Sentinel advisory rule-freshness alert: Sentinel now warns if this device has not verified Ed25519-signed maintainer advisories in 30+ days, with a one-tap "Refresh rules" quick fix that preserves anti-rollback verification and reports network or signature errors clearly.',
     ],
   ),
   ReleaseNote(

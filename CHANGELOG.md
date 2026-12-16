@@ -5,7 +5,7 @@ changelog in `apps/<name>`.
 
 ## 1.16.0 (2026-12-16)
 
-- **Sentinel advisory rule-freshness alert**: Sentinel now raises a warning (`rules.stale`) if the cached Ed25519-signed maintainer rules bundle is 30 or more days old, with a one-tap **Refresh rules** quick fix that clears only the fetch timestamp while preserving anti-rollback verification and offline fallback.
+- **Sentinel advisory rule-freshness alert**: Sentinel now raises a warning (`rules.stale`) if this device has not verified Ed25519-signed maintainer advisories in 30 or more days, with a one-tap **Refresh rules** quick fix that preserves anti-rollback verification, keeps offline fallback intact, and surfaces network or signature errors cleanly.
 
 ## 1.15.0 (2026-12-16)
 

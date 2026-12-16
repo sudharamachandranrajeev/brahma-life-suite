@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/providers.dart';
+import '../dates.dart' show isoDate;
 import '../db/synced_database.dart';
 import '../ui/widgets.dart' show Status;
 import 'core_checks.dart' show releasesClientProvider;
@@ -27,7 +32,7 @@ const rulesUrl =
 /// How long a fetched rules file counts as fresh.
 const rulesFresh = Duration(hours: 12);
 
-/// Days since `rules.issued` before Sentinel warns that signed rules are stale.
+/// Days since this device last verified signed rules before Sentinel warns.
 const staleRulesDays = 30;
 
 const _rulesCacheKey = 'sentinel.rules';
@@ -77,11 +82,19 @@ class Advisory {
 
 /// A rules file that verified.
 class SentinelRules {
-  const SentinelRules(this.issued, this.expires, this.advisories);
+  const SentinelRules(this.issued, this.expires, this.advisories, {this.fetchedAt});
   final DateTime issued;
   final DateTime? expires;
   final List<Advisory> advisories;
+
+  /// When this device last fetched and verified the signed rules file, if known.
+  final DateTime? fetchedAt;
 }
+
+/// Public Ed25519 key used to verify Sentinel rules. Tests may override this
+/// with a test keypair; production always uses [rulesPublicKey].
+@visibleForTesting
+final rulesPublicKeyProvider = Provider<String>((_) => rulesPublicKey);
 
 /// Checks [sig] (base64 Ed25519 over the exact bytes of [text]) and reads
 /// the file. Throws [CheckFailed] when it is not the maintainers' own, has
@@ -133,9 +146,18 @@ final sentinelRulesFeedProvider = FutureProvider<({String text, String sig})>((r
       // The server is away or too old: GitHub's copy is just as good.
     }
   }
-  final http = ref.read(releasesClientProvider);
+  final client = ref.read(releasesClientProvider);
   Future<String> get(String url) async {
-    final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+    final http.Response r;
+    try {
+      r = await client.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw CheckFailed('GitHub did not answer in time.');
+    } on SocketException {
+      throw CheckFailed('No connection to GitHub.');
+    } on http.ClientException catch (e) {
+      throw CheckFailed('No connection to GitHub: ${e.message}');
+    }
     if (r.statusCode != 200) throw CheckFailed('GitHub answered ${r.statusCode}');
     return r.body;
   }
@@ -143,6 +165,41 @@ final sentinelRulesFeedProvider = FutureProvider<({String text, String sig})>((r
   final both = await Future.wait([get(rulesUrl), get('$rulesUrl.sig')]);
   return (text: both[0], sig: both[1]);
 }, retry: (_, _) => null);
+
+Future<({SentinelRules? rules, DateTime? at})> _readCachedRules(
+  SyncedDatabase db, {
+  required DateTime now,
+  required String publicKey,
+}) async {
+  final rawSaved = await db.localSetting(_rulesCacheKey);
+  if (rawSaved == null || rawSaved.isEmpty || rawSaved.length > _maxRulesCacheBytes) {
+    return (rules: null, at: null);
+  }
+  Object? kept;
+  try {
+    kept = jsonDecode(rawSaved);
+  } on FormatException {
+    return (rules: null, at: null);
+  }
+  if (kept is! Map || kept['text'] is! String || kept['sig'] is! String) {
+    return (rules: null, at: null);
+  }
+  final at = DateTime.tryParse('${kept['at']}');
+  try {
+    final verified = await verifyRules(
+      kept['text'] as String,
+      kept['sig'] as String,
+      now: now,
+      publicKey: publicKey,
+    );
+    return (
+      rules: SentinelRules(verified.issued, verified.expires, verified.advisories, fetchedAt: at),
+      at: at,
+    );
+  } on CheckFailed {
+    return (rules: null, at: null);
+  }
+}
 
 /// Clears only the cached fetch timestamp (`at`) on `sentinel.rules` while
 /// preserving the previously verified `text` and `sig` so anti-rollback
@@ -160,31 +217,52 @@ Future<void> clearRulesCacheTimestamp(SyncedDatabase db) async {
   await db.setLocalSetting(_rulesCacheKey, jsonEncode({'text': decoded['text'], 'sig': decoded['sig']}));
 }
 
-/// Forces a fresh fetch of the Ed25519-signed Sentinel rules file while
-/// preserving anti-rollback verification against the previously trusted copy.
+var _rulesRefreshInFlight = false;
+
+/// Forces a fresh fetch and Ed25519 verification of Sentinel rules while
+/// preserving anti-rollback (`notBefore: old.issued`) and surfacing network or
+/// signature errors to the caller instead of silently falling back.
 Future<void> refreshSentinelRules(WidgetRef ref) async {
-  await clearRulesCacheTimestamp(ref.read(coreSessionProvider).db);
-  ref.invalidate(sentinelRulesFeedProvider);
-  ref.invalidate(sentinelRulesProvider);
-  await ref.read(sentinelRulesProvider.future);
+  if (_rulesRefreshInFlight) return;
+  _rulesRefreshInFlight = true;
+  try {
+    final db = ref.read(coreSessionProvider).db;
+    final publicKey = ref.read(rulesPublicKeyProvider);
+    final now = DateTime.now();
+    final cached = await _readCachedRules(db, now: now, publicKey: publicKey);
+    if (!ref.context.mounted) return;
+    ref.invalidate(sentinelRulesFeedProvider);
+    final f = await ref.read(sentinelRulesFeedProvider.future);
+    await verifyRules(f.text, f.sig, now: now, notBefore: cached.rules?.issued, publicKey: publicKey);
+    await db.setLocalSetting(
+      _rulesCacheKey,
+      jsonEncode({'text': f.text, 'sig': f.sig, 'at': now.toIso8601String()}),
+    );
+    if (!ref.context.mounted) return;
+    ref.invalidate(sentinelRulesProvider);
+    await ref.read(sentinelRulesProvider.future);
+  } finally {
+    _rulesRefreshInFlight = false;
+  }
 }
 
-/// Returns a warning [Finding] when [rules] is [staleRulesDays] or older, or
-/// `null` when the signed rules file is still fresh.
+/// Returns a warning [Finding] when this device has not verified signed rules
+/// for [staleRulesDays] or more, or `null` when the rules check is still fresh.
 Finding? staleRulesFinding(SentinelRules rules, {DateTime? now}) {
   final current = (now ?? DateTime.now()).toUtc();
-  final issuedUtc = rules.issued.toUtc();
-  final ageDays = current.difference(issuedUtc).inDays;
+  final checkedAt = (rules.fetchedAt ?? rules.issued).toUtc();
+  final ageDays = current.difference(checkedAt).inDays;
   if (ageDays < staleRulesDays) return null;
-  final issuedDate = issuedUtc.toIso8601String().substring(0, 10);
+  final checkedDate = isoDate(checkedAt);
+  final issuedDate = isoDate(rules.issued.toUtc());
   return Finding(
     id: 'rules.stale',
     status: Status.warning,
-    title: 'Security rules are $ageDays days old',
+    title: 'Security rules haven\'t been checked in $ageDays days',
     why:
-        'Brahma\'s Ed25519-signed maintainer advisories (issued $issuedDate) have not been '
-        'refreshed for $ageDays days. New app advisories may be missed while offline or if '
-        'fetches are blocked.',
+        'This device last verified Brahma\'s Ed25519-signed maintainer advisories on '
+        '$checkedDate (rules issued $issuedDate). New app advisories may be missed '
+        'while offline or if fetches are blocked.',
     steps:
         'Tap Refresh rules while connected to the internet, or check that your sync server '
         'relays rules.json.',
@@ -197,34 +275,23 @@ Finding? staleRulesFinding(SentinelRules rules, {DateTime? now}) {
 /// older than the newest one this device has seen.
 final sentinelRulesProvider = FutureProvider<SentinelRules>((ref) async {
   final db = ref.watch(coreSessionProvider).db;
+  final publicKey = ref.watch(rulesPublicKeyProvider);
   final now = DateTime.now();
-  final rawSaved = await db.localSetting(_rulesCacheKey);
-  Object? kept;
-  if (rawSaved != null && rawSaved.isNotEmpty && rawSaved.length <= _maxRulesCacheBytes) {
-    try {
-      kept = jsonDecode(rawSaved);
-    } on FormatException {
-      kept = null;
-    }
-  }
-  SentinelRules? old;
-  if (kept is Map && kept['text'] is String && kept['sig'] is String) {
-    try {
-      old = await verifyRules(kept['text'] as String, kept['sig'] as String, now: now);
-    } on CheckFailed {
-      old = null;
-    }
-    final at = DateTime.tryParse('${kept['at']}');
-    if (old != null && at != null && now.difference(at) < rulesFresh) return old;
-  }
+  final cached = await _readCachedRules(db, now: now, publicKey: publicKey);
+  final old = cached.rules;
+  final at = cached.at;
+  if (old != null && at != null && now.difference(at) < rulesFresh) return old;
   try {
     final f = await ref.read(sentinelRulesFeedProvider.future);
-    final fresh = await verifyRules(f.text, f.sig, now: now, notBefore: old?.issued);
-    await db.setLocalSetting(
-      _rulesCacheKey,
-      jsonEncode({'text': f.text, 'sig': f.sig, 'at': now.toIso8601String()}),
-    );
-    return fresh;
+    final fresh = await verifyRules(f.text, f.sig, now: now, notBefore: old?.issued, publicKey: publicKey);
+    final verified = SentinelRules(fresh.issued, fresh.expires, fresh.advisories, fetchedAt: now);
+    if (ref.mounted) {
+      await db.setLocalSetting(
+        _rulesCacheKey,
+        jsonEncode({'text': f.text, 'sig': f.sig, 'at': now.toIso8601String()}),
+      );
+    }
+    return verified;
   } on Object {
     if (old != null) return old;
     rethrow;
