@@ -9,12 +9,16 @@ import 'book.dart';
 import 'conversations.dart';
 import 'linkedin_messages.dart' show closeInTime, similarText;
 import 'mail.dart';
+import 'mail_match.dart';
 import 'mail_transport.dart';
 
 // E-mail that syncs: INBOX and Sent are read from the user's account, and
 // only mail to or from a saved contact, or a reply in a thread Udyoga
 // already holds, is kept. Everything else is read as headers only, never
-// stored, and forgotten. Accounts and their sync state live on this device;
+// stored, and forgotten, except that a mail in INBOX whose subject reads
+// like an application confirmation is read in full to match it to an open
+// application (domain/mail_match.dart): only the match is kept, never the
+// mail. Accounts and their sync state live on this device;
 // the passwords live in the system keychain.
 
 /// Where the accounts are kept (local settings, never synced).
@@ -23,8 +27,12 @@ const mailAccountsKey = 'udyoga.mail.accounts';
 /// A new message from someone who matters, for a phone alert.
 typedef MailAlert = ({String conversationId, String name, String preview});
 
-/// What a sync brought in, and the accounts that could not be read.
-typedef MailSyncReport = ({int added, List<MailAlert> alerts, List<String> failed});
+/// What a sync brought in, the confirmation e-mails it matched to
+/// applications (one line each), and the accounts that could not be read.
+typedef MailSyncReport = ({int added, List<MailAlert> alerts, List<String> failed, List<String> matched});
+
+/// The most confirmation-like mails read in full in one sync.
+const maxConfirmationReads = 30;
 
 /// Gmail's Sent folder, and the usual names elsewhere, for servers without
 /// SPECIAL-USE.
@@ -107,6 +115,7 @@ class MailService {
     var added = 0;
     final alerts = <MailAlert>[];
     final failed = <String>[];
+    final matched = <String>[];
     for (final a in await accounts()) {
       final last = DateTime.tryParse(a.lastSync ?? '');
       if (!force && last != null && clock().toUtc().difference(last) < every) continue;
@@ -114,6 +123,7 @@ class MailService {
         final r = await sync(a);
         added += r.added;
         alerts.addAll(r.alerts);
+        matched.addAll(r.matched);
       } catch (e) {
         // One account failing does not stop the others.
         failed.add('${a.address}: ${describeError(e)}');
@@ -132,7 +142,7 @@ class MailService {
         );
       }
     }
-    return (added: added, alerts: alerts, failed: failed);
+    return (added: added, alerts: alerts, failed: failed, matched: matched);
   }
 
   /// Reads new mail in INBOX and Sent: the last [days] days the first time,
@@ -141,7 +151,10 @@ class MailService {
     final me = a.address.toLowerCase();
     final session = await transport.imap(a, await _password(a));
     final kept = <({MailItem item, String? thread})>[];
+    final confirmations = <MailItem>[];
     final state = {...a.folders};
+    // Confirmations are looked for only while an application is open.
+    final applying = (await book.openApplications()).isNotEmpty;
     try {
       final folders = await session.folders();
       final inbox = folders.where((f) => f.inbox).firstOrNull?.path ?? 'INBOX';
@@ -157,12 +170,16 @@ class MailService {
             : await session.uidsSince(clock().subtract(Duration(days: days)));
         if (uids.isEmpty) continue;
         final wanted = <int>[];
+        final confirming = <int>[];
         for (var i = 0; i < uids.length; i += 100) {
           for (final f in await session.fetch(
             uids.sublist(i, (i + 100).clamp(0, uids.length)),
             headers: true,
           )) {
             final head = parseMail(f.raw);
+            if (applying && path == inbox && head.from != me && mightConfirm(head.subject)) {
+              confirming.add(f.uid);
+            }
             if (!_wanted(head, f.gmailThreadId, me, known)) continue;
             wanted.add(f.uid);
             // Later replies to this one belong too, even in the same sync.
@@ -179,6 +196,16 @@ class MailService {
             if (_wanted(item, f.gmailThreadId, me, known)) kept.add((item: item, thread: f.gmailThreadId));
           }
         }
+        // The newest few that may be confirmations, read in full to match
+        // them; nothing of them is stored here.
+        final recent = confirming.length > maxConfirmationReads
+            ? confirming.sublist(confirming.length - maxConfirmationReads)
+            : confirming;
+        if (recent.isNotEmpty) {
+          for (final f in await session.fetch(recent)) {
+            confirmations.add(parseMail(f.raw));
+          }
+        }
         state[path] = (validity: validity, uid: uids.reduce((x, y) => x > y ? x : y));
       }
     } finally {
@@ -193,8 +220,9 @@ class MailService {
       added++;
       if (r.alert != null && a.notify) alerts.add(r.alert!);
     }
+    final matched = await book.matchConfirmationMails(confirmations);
     await saveAccount(a.copyWith(folders: state, lastSync: clock().toUtc().toIso8601String()));
-    return (added: added, alerts: alerts, failed: const <String>[]);
+    return (added: added, alerts: alerts, failed: const <String>[], matched: matched);
   }
 
   /// The addresses of saved contacts, and the message and thread ids

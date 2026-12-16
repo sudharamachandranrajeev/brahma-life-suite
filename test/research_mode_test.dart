@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
@@ -109,5 +110,60 @@ void main() {
   test('the warning says what is at risk and whose account it is', () {
     expect(researchModeWarning, contains('user agreement'));
     expect(researchModeWarning, contains('your'));
+  });
+
+  group('text in pictures', () {
+    const screen = ScreenText(
+      url: 'https://www.linkedin.com/feed/',
+      title: 'Feed',
+      lines: ['Sample Trust is hiring', 'Apply by Friday'],
+      alts: ['Team photo'],
+    );
+
+    test('the script counts large pictures in view, capped', () {
+      expect(visibleTextScript, contains('pics'));
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 3}))!.pics, 3);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 1e9}))!.pics, 100);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 'x'}))!.pics, 0);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/'}))!.pics, 0);
+    });
+
+    test('only new lines with real words are kept from what the text reader read', () {
+      const ocr =
+          'SAMPLE TRUST is hiring\n|| ~~ ||\nWe are hiring 12 Ward Clerks\n\nwe are  hiring 12 ward clerks\n'
+          'ab\nOpen day on 3 March';
+      expect(pictureLines(ocr, screen), ['We are hiring 12 Ward Clerks', 'Open day on 3 March']);
+      expect(
+        pictureLines(
+          List.filled(100, 'Line of text').indexed.map((e) => '${e.$2} ${e.$1}').join('\n'),
+          screen,
+          most: 5,
+        ),
+        hasLength(5),
+      );
+    });
+
+    test('a picture of one colour is blank: the device could not draw the page', () {
+      expect(looksBlank(Uint8List(400)), isTrue);
+      expect(looksBlank(Uint8List.fromList(List.filled(400, 255))), isTrue);
+      final mixed = Uint8List(400)..[201] = 9;
+      expect(looksBlank(mixed), isFalse);
+      expect(looksBlank(Uint8List(0)), isTrue);
+    });
+
+    test('a capture keeps the picture text as text, once', () {
+      final c = ResearchCapturer(minNew: 10);
+      final first = c.offer(screen, pictures: ['Open day on 3 March']);
+      expect(first, contains('Text in a picture: Open day on 3 March'));
+      expect(c.offer(screen, pictures: ['Open day on 3 March']), isNull);
+    });
+
+    test('reading pictures is on unless turned off, and stays on this device', () async {
+      final store = await Store.open(memoryDatabase());
+      addTearDown(store.db.close);
+      expect(await store.db.localSetting(researchOcrKey), isNull);
+      await store.db.setLocalSetting(researchOcrKey, 'off');
+      expect((await store.db.customSelect('SELECT COUNT(*) AS n FROM outbox').getSingle()).read<int>('n'), 0);
+    });
   });
 }

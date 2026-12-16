@@ -1,10 +1,43 @@
+import 'dart:convert';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/db/database.dart';
+import 'package:udyoga/domain/advisor.dart';
+import 'package:udyoga/domain/ai.dart';
 import 'package:udyoga/domain/book.dart';
+import 'package:udyoga/domain/employer_notes.dart';
+import 'package:udyoga/domain/json.dart';
 import 'package:udyoga/domain/pipeline.dart';
 import 'package:udyoga/domain/question_inventory.dart';
 
 import 'support.dart';
+
+/// Keeps what was asked and answers with [answer].
+class _Recorder implements Ai {
+  _Recorder(this.answer);
+  final Json answer;
+  String sent = '';
+
+  @override
+  String get model => 'test';
+
+  @override
+  Future<AiResult> ask({
+    required String system,
+    required List<Json> content,
+    required Json schema,
+    bool web = false,
+    int searches = 8,
+    String effort = 'high',
+    int maxTokens = 32000,
+    void Function(String status)? onProgress,
+  }) async {
+    sent = jsonEncode(content);
+    return AiResult(answer);
+  }
+}
 
 void main() {
   late CareerBook book;
@@ -142,5 +175,155 @@ void main() {
     expect(g.draft, contains('Ward Clerk'));
     expect(guideFor('Describe a time you solved a problem').draft, contains('Situation'));
     expect(guideFor('Something unusual').asks, contains('Something unusual'));
+  });
+
+  group('questions that may be the same', () {
+    const a = 'Describe your experience of customer service at a busy hospital reception office';
+    const b = 'Tell us about your customer service experience';
+    const far = 'Do you hold a full driving licence?';
+
+    test('alike but not grouped: offered, then grouped or kept apart only when the person says', () async {
+      expect(
+        questionSimilarity(normaliseQuestion(a), normaliseQuestion(b)),
+        allOf(greaterThanOrEqualTo(maybeSameAt), lessThan(sameQuestionAt)),
+      );
+      final q1 = await book.noteQuestion(question: a, at: DateTime(2026, 12, 1));
+      final q2 = await book.noteQuestion(question: b, at: DateTime(2026, 12, 2));
+      await book.noteQuestion(question: far, at: DateTime(2026, 12, 3));
+      expect(q2.groupId, isNot(q1.groupId), reason: 'not grouped on its own');
+      var groups = await book.questionGroups();
+      var hints = maybeSameGroups(groups);
+      expect(hints.single.key, sameQuestionKey(q1.groupId, q2.groupId));
+      expect(hints.single.byAi, isFalse);
+      expect(hints.single.because, contains('of their words are the same'));
+
+      // Not the same: never offered again, on any device.
+      await book.notSameQuestion(q1.groupId, q2.groupId);
+      expect(maybeSameGroups(groups, dismissed: await book.notSameQuestions()), isEmpty);
+      final queued = await book.db.select(book.db.outbox).get();
+      expect(queued.map((o) => o.entity), contains('prefs'));
+
+      // Same: the questions and answers join one group; one master per length.
+      final m1 = await book.saveFormAnswer(groupId: q1.groupId, length: 'short', body: 'One.');
+      await book.approveFormAnswer(m1);
+      final m2 = await book.saveFormAnswer(groupId: q2.groupId, length: 'short', body: 'Two.');
+      await book.approveFormAnswer(m2);
+      final f2 = await book.saveFormAnswer(groupId: q2.groupId, length: 'full', body: 'Two, in full.');
+      await book.approveFormAnswer(f2);
+      await book.mergeQuestionGroups(q2.groupId, q1.groupId);
+      groups = await book.questionGroups();
+      expect(groups, hasLength(2));
+      final g = groups.firstWhere((g) => g.id == q1.groupId);
+      expect(g.questions.map((q) => q.id), [q1.id, q2.id]);
+      expect(g.master('short')!.id, m1, reason: 'the group kept keeps its master');
+      expect(g.master('full')!.id, f2, reason: 'a length it had none of keeps the moved master');
+      expect(g.answers.where((x) => x.master && x.length == 'short'), hasLength(1));
+    });
+
+    test('a question taken out of its group is not offered back', () async {
+      final q1 = await book.noteQuestion(question: 'Why do you want to work for us?');
+      final q2 = await book.noteQuestion(question: 'Why are you applying to work for our organisation?');
+      expect(q2.groupId, q1.groupId);
+      await book.regroupQuestion(q2.id, null);
+      final groups = await book.questionGroups();
+      expect(maybeSameGroups(groups), hasLength(1));
+      expect(maybeSameGroups(groups, dismissed: await book.notSameQuestions()), isEmpty);
+    });
+
+    test('the AI only suggests pairs: questions only, contact details out, bad numbers dropped', () async {
+      final ai = _Recorder({
+        'pairs': [
+          {'a': 0, 'b': 1},
+          {'a': 1, 'b': 1},
+          {'a': 0, 'b': 9},
+        ],
+      });
+      final pairs = await Advisor(ai, today: '2026-12-16').sameQuestions([
+        'Why this role? Email alex@example.org with questions',
+        'What draws you to this job?',
+      ], profile: sampleProfile);
+      expect(pairs, [(0, 1)]);
+      expect(ai.sent, isNot(contains('alex@example.org')));
+      expect(ai.sent, isNot(contains('Staff nurse moving')), reason: 'nothing from the profile');
+      expect(await book.questionGroups(), isEmpty, reason: 'nothing is grouped by the AI');
+    });
+  });
+
+  test('wordings show the master, then the best shortlist rate, then the newest', () {
+    FormAnswer w(String id, {bool master = false, String changed = '2026-12-01'}) => FormAnswer(
+      id: id,
+      hlc: '',
+      deleted: false,
+      groupId: 'g',
+      length: 'short',
+      body: id,
+      status: 'approved',
+      master: master,
+      origin: 'you',
+      created: changed,
+      changed: changed,
+    );
+    final g = QuestionGroup(
+      id: 'g',
+      questions: const [],
+      answers: [
+        w('old'),
+        w('good'),
+        w('new', changed: '2026-12-09'),
+        w('newer', changed: '2026-12-10'),
+        w('m', master: true),
+      ],
+    );
+    final order = wordingsInOrder(g, 'short', const {
+      'good': WordingRecord(used: 3, shortlisted: 2, notShortlisted: 1),
+      'old': WordingRecord(used: 2, notShortlisted: 2),
+    });
+    // Not shortlisted yet beats not used yet, as when Fill from my answers picks.
+    expect(order.map((a) => a.id), ['m', 'good', 'old', 'newer', 'new']);
+  });
+
+  test('an AI draft is tailored to the job, its advert and the employer\'s tone, without contacts', () async {
+    await book.save(
+      book.db.jobListings,
+      JobListingsCompanion.insert(
+        id: 'j1',
+        title: 'Ward Clerk',
+        company: const Value('Sample Trust'),
+        description: const Value(
+          'Keep ward records tidy. Questions to recruit@sample.example or 01632 960123.',
+        ),
+        found: '2026-12-01',
+      ),
+      'j1',
+    );
+    await book.keepEmployerNotes(
+      employer: 'Sample Trust',
+      items: const [NoteDraft(NoteKind.value, 'Compassion'), NoteDraft(NoteKind.word, 'kindness')],
+      url: 'https://sample.example/values',
+    );
+    final q = await book.noteQuestion(
+      question: 'Why do you want this role?',
+      jobId: 'j1',
+      employer: 'Sample Trust',
+    );
+    final c = await book.answerContext((await book.questionGroups()).firstWhere((g) => g.id == q.groupId));
+    expect((c.role, c.employer), ('Ward Clerk', 'Sample Trust'));
+    expect(c.advert, contains('Keep ward records tidy'));
+    expect(c.tone, allOf(contains('Compassion'), contains('kindness')));
+
+    final ai = _Recorder({'short': 's', 'medium': 'm', 'full': 'f'});
+    await Advisor(ai, today: '2026-12-16').formAnswer(
+      sampleProfile,
+      question: 'Why do you want this role?',
+      role: c.role,
+      employer: c.employer,
+      advert: c.advert,
+      tone: c.tone,
+    );
+    expect(ai.sent, contains('Keep ward records tidy'));
+    expect(ai.sent, contains('Compassion'));
+    expect(ai.sent, contains('Ward Clerk at Sample Trust'));
+    expect(ai.sent, isNot(contains('recruit@sample.example')));
+    expect(ai.sent, isNot(contains('960123')));
   });
 }

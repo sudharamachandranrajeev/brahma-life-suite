@@ -17,6 +17,12 @@ final questionGroupsProvider = FutureProvider<List<QuestionGroup>>((ref) {
   return ref.watch(sessionProvider).book.questionGroups();
 });
 
+/// The pairs of groups said not to be the same question.
+final notSameQuestionsProvider = FutureProvider<Set<String>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.notSameQuestions();
+});
+
 /// How each answer wording has done, by answer id.
 final wordingRecordsProvider = FutureProvider<Map<String, WordingRecord>>((ref) {
   ref.watch(revisionProvider);
@@ -52,13 +58,126 @@ class AnswersPage extends ConsumerWidget {
               ),
             ),
           ],
-          AsyncData(:final value) => [for (final g in value) _GroupCard(g, records: records, all: value)],
+          AsyncData(:final value) => [
+            if (value.length > 1) _SameQuestionsCard(value),
+            for (final g in value) _GroupCard(g, records: records, all: value),
+          ],
           AsyncError(:final error) => [
             SectionCard(title: 'Could not read your answers', child: Text('$error')),
           ],
           _ => [const SkeletonCards(count: 2)],
         },
       ],
+    );
+  }
+}
+
+/// "May be the same question": groups whose words are alike, and any the
+/// AI suggested, for the person to group or keep apart. Nothing is grouped
+/// without their say.
+class _SameQuestionsCard extends ConsumerStatefulWidget {
+  const _SameQuestionsCard(this.groups);
+  final List<QuestionGroup> groups;
+
+  @override
+  ConsumerState<_SameQuestionsCard> createState() => _SameQuestionsCardState();
+}
+
+class _SameQuestionsCardState extends ConsumerState<_SameQuestionsCard> {
+  /// The AI's suggestions, as pairs of group ids, until the page closes.
+  var _ai = <(String, String)>[];
+  var _asking = false;
+
+  Future<void> _askAi() async {
+    setState(() => _asking = true);
+    try {
+      final advisor = await requireAdvisor(ref);
+      final p = await ref.read(profileProvider.future);
+      final groups = widget.groups.take(60).toList();
+      final pairs = await advisor.sameQuestions([for (final g in groups) g.first.question], profile: p);
+      if (!mounted) return;
+      setState(() => _ai = [for (final (a, b) in pairs) (groups[a].id, groups[b].id)]);
+      showMessage(
+        context,
+        pairs.isEmpty ? 'The AI found no more questions that look the same.' : 'Check each suggestion below.',
+      );
+    } on Object catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _asking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dismissed = ref.watch(notSameQuestionsProvider).value ?? const <String>{};
+    final byId = {for (final g in widget.groups) g.id: g};
+    final hints = maybeSameGroups(widget.groups, dismissed: dismissed);
+    final seen = {for (final h in hints) h.key};
+    for (final (a, b) in _ai) {
+      final ga = byId[a], gb = byId[b];
+      final key = sameQuestionKey(a, b);
+      if (ga == null || gb == null || dismissed.contains(key) || !seen.add(key)) continue;
+      hints.add(SameQuestionHint(ga, gb, byAi: true));
+    }
+    final hasAi = ref.watch(advisorProvider).value != null;
+    if (hints.isEmpty && !hasAi) return const SizedBox.shrink();
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return SectionCard(
+      key: const ValueKey('inventory.same'),
+      title: 'May be the same question',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            hints.isEmpty
+                ? 'No questions look alike. The AI can look for ones worded differently; only the questions '
+                      'are sent, with contact details taken out.'
+                : 'Grouped questions share one master answer. Check each pair: nothing is grouped until you say.',
+            style: muted,
+          ),
+          for (final h in hints)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('“${h.a.first.question}”'),
+                  Text('“${h.b.first.question}”'),
+                  Text(h.because, style: muted),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.tonal(
+                        key: ValueKey('inventory.same.yes.${h.key}'),
+                        onPressed: () => ref.mutate((s) => s.book.mergeQuestionGroups(h.a.id, h.b.id)),
+                        child: const Text('Same question – group them'),
+                      ),
+                      TextButton(
+                        key: ValueKey('inventory.same.no.${h.key}'),
+                        onPressed: () => ref.mutate((s) => s.book.notSameQuestion(h.a.id, h.b.id)),
+                        child: const Text('Not the same'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          if (hasAi)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('inventory.same.ai'),
+                  onPressed: _asking ? null : _askAi,
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('Ask the AI which are the same'),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -144,8 +263,7 @@ class _GroupCard extends ConsumerWidget {
   }
 
   List<Widget> _wordings(BuildContext context, WidgetRef ref, String length) {
-    final list = g.answers.where((a) => a.length == length).toList()
-      ..sort((a, b) => (b.master ? 1 : 0).compareTo(a.master ? 1 : 0));
+    final list = wordingsInOrder(g, length, records);
     if (list.isEmpty) return const [];
     return [
       Padding(
@@ -278,12 +396,17 @@ class _DraftAnswerPageState extends ConsumerState<DraftAnswerPage> {
       final advisor = await requireAdvisor(ref);
       final p = await ref.read(profileProvider.future);
       final limit = widget.group.tightest;
+      // Tailored to the job it was last asked for and the employer's tone.
+      final c = await ref.read(sessionProvider).book.answerContext(widget.group);
       final j = await advisor.formAnswer(
         p,
         question: widget.group.first.question,
         words: limit.words,
         chars: limit.chars,
-        employer: widget.group.first.employer,
+        role: c.role,
+        employer: c.employer,
+        advert: c.advert,
+        tone: c.tone,
       );
       final drafts = {for (final l in answerLengths) l: str(j[l]).trim()};
       // All three are kept as Suggested, so none is lost; this page shows
@@ -418,6 +541,15 @@ class _DraftAnswerPageState extends ConsumerState<DraftAnswerPage> {
                   ),
                 ],
               ),
+              if (hasAi)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'The AI gets the question, your profile, and the advert and the employer\'s values for the job '
+                    'it was asked for, with contact details taken out of the advert.',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
             ],
           ),
         ),

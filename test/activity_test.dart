@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/activity.dart';
@@ -190,6 +192,31 @@ void main() {
       expect((await book.problemReports()).length, 2);
       final queued = await book.db.select(book.db.outbox).get();
       expect(queued.where((o) => o.entity == 'career_problem_reports').length, 2, reason: 'synced');
+    });
+
+    test('the queue is written to the chosen folder, kept up to date and cleared when fixed', () async {
+      final dir = await Directory.systemTemp.createTemp('udyoga-reports-');
+      addTearDown(() => dir.delete(recursive: true));
+      expect(await book.writeProblemReports(), isNull, reason: 'no folder chosen');
+      await book.db.setLocalSetting(reportsFolderKey, dir.path);
+      await book.reportProblem(
+        'browser',
+        'A form was not understood: no boxes found',
+        'Timed out on https://jobs.example/apply?who=alex@example.org',
+        version: '0.12.0',
+        platform: 'windows',
+        now: DateTime.utc(2026, 12, 16, 8),
+      );
+      final file = File('${dir.path}${Platform.pathSeparator}$reportsFileName');
+      final text = await file.readAsString();
+      expect(text, contains('## A form was not understood: no boxes found'));
+      expect(text, contains('- Error: Timed out on https://jobs.example'));
+      expect(text, contains('- Version: 0.12.0'));
+      expect(text, isNot(contains('alex@example.org')));
+      expect(text, isNot(contains('who=')));
+      expect(await book.clearProblemReports(), 1);
+      expect(await book.problemReports(), isEmpty);
+      expect(await file.readAsString(), contains('No open reports.'));
     });
   });
 }

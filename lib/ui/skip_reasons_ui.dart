@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/pipeline.dart';
 import '../domain/skip_reasons.dart';
 import 'common.dart';
 import 'job_page.dart';
@@ -239,6 +240,45 @@ Future<SkipChoice?> showSkipSheet(
   );
 }
 
+/// "Never looked at", "Never applied" or "Didn't apply – pick reasons" from
+/// an application's "Log what happened" ([kind], one of [notAppliedKinds]).
+/// An application already sent, or further on, changes only after a
+/// confirm that says what changes. "Didn't apply – pick reasons" then opens
+/// the reason sheet ("Will apply later" is not offered: the application is
+/// closed). Returns whether it was marked.
+Future<bool> markNotAppliedAndAsk(BuildContext context, WidgetRef ref, JobApplication a, String kind) async {
+  final stage = Stage.of(a.stage);
+  if (stage.index >= Stage.applied.index && stage != Stage.withdrawn) {
+    final ok = await confirm(
+      context,
+      title: 'Mark it as never applied?',
+      message:
+          'This application is at ${stage.label}'
+          '${a.applied == null ? '' : ', sent on ${niceDate(a.applied!)}'}. '
+          'Marking it "${eventKinds[kind]!.$1.split(' – ').first}" closes it as Withdrawn, clears the sent date '
+          'and its follow-up reminder, takes the job off your lists and records it as Didn\'t apply. '
+          'Its timeline and notes stay.',
+      action: 'Mark it',
+    );
+    if (!ok || !context.mounted) return false;
+  }
+  final navigator = Navigator.of(context);
+  final marked = await ref.mutate((s) => s.book.markNotApplied(a.id, kind));
+  if (kind != didntApplyKind || !navigator.mounted) return true;
+  final choice = await showSkipSheet(navigator.context, kind: SkipKind.didntApply, laterAllowed: false);
+  if (choice == null) return true;
+  await ref.mutate(
+    (s) => s.book.editSkip(
+      marked.id,
+      reasons: choice.reasons,
+      note: choice.note,
+      stepId: marked.stepId,
+      today: today(),
+    ),
+  );
+  return true;
+}
+
 /// The reasons of "Gave up on the form" (the "Can't apply" group) as chips,
 /// for the "Log what happened" form.
 class GaveUpChips extends StatelessWidget {
@@ -271,24 +311,31 @@ class GaveUpChips extends StatelessWidget {
 
 /// "Why you didn't apply" on the job page: each marking of the job with its
 /// reasons and note, with Edit and Remove. [SkipReasonsCard.gaveUp] is the
-/// same for the "Gave up on the form" entries of one application.
+/// same for one application: its "Gave up on the form" entries, and the
+/// "Didn't apply" of its job ([jobId]) or of the application itself.
 class SkipReasonsCard extends ConsumerWidget {
-  const SkipReasonsCard(Job this.job, {super.key}) : applicationId = null;
-  const SkipReasonsCard.gaveUp(String this.applicationId, {super.key}) : job = null;
+  const SkipReasonsCard(Job this.job, {super.key}) : applicationId = null, jobId = null;
+  const SkipReasonsCard.gaveUp(String this.applicationId, {super.key, this.jobId}) : job = null;
   final Job? job;
-  final String? applicationId;
+  final String? applicationId, jobId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = (ref.watch(skipsProvider).value ?? const <SkipRow>[])
-        .where((s) => applicationId != null ? s.applicationId == applicationId : s.jobId == job!.id)
+        .where(
+          (s) => applicationId != null
+              ? s.applicationId == applicationId ||
+                    (jobId != null && s.jobId == jobId && s.kind == SkipKind.didntApply.code)
+              : s.jobId == job!.id,
+        )
         .toList();
     if (rows.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final gaveUpOnly = rows.every((r) => r.kind == SkipKind.gaveUp.code);
     return SectionCard(
       key: Key(applicationId != null ? 'application-gave-up' : 'job-skip-reasons'),
-      title: applicationId != null ? 'Why you gave up on the form' : "Why you didn't apply",
+      title: applicationId != null && gaveUpOnly ? 'Why you gave up on the form' : "Why you didn't apply",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

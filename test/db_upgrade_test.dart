@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 26;
+const latest = 27;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -109,6 +109,9 @@ const latest = 26;
         db.jobListings.viewed.name,
         db.jobListings.restored.name,
       ],
+    },
+    27: {
+      db.careerActivity.actualTableName: [db.careerActivity.linkedId.name],
     },
   },
 );
@@ -405,6 +408,24 @@ void main() {
         )
         .get();
     expect(indexes, hasLength(1));
+    await db.close();
+  });
+
+  test('a database from version 26 keeps its journal and gains step links', () async {
+    final file = File('${dir.path}/links.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('ALTER TABLE career_activity DROP COLUMN linked_id');
+    await db.customStatement(
+      "INSERT INTO career_activity (id, at, kind, title) VALUES ('s1', '2026-12-01T09:00:00', 'submitSeen', 'Thank you')",
+    );
+    await db.customStatement('PRAGMA user_version = 26');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    final step = await db.select(db.careerActivity).getSingle();
+    expect((step.title, step.kind, step.linkedId), ('Thank you', 'submitSeen', null));
+    expect(db.syncedTables, contains('career_activity'));
     await db.close();
   });
 

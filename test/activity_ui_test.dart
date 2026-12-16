@@ -6,7 +6,9 @@ import 'package:udyoga/domain/activity.dart';
 import 'package:udyoga/domain/book.dart';
 import 'package:udyoga/domain/todos.dart';
 import 'package:udyoga/ui/activity_ui.dart';
+import 'package:udyoga/ui/answers_page.dart';
 import 'package:udyoga/ui/applications_page.dart';
+import 'package:udyoga/domain/question_inventory.dart';
 
 import 'app_harness.dart';
 
@@ -152,6 +154,69 @@ void main() {
     expect(find.text('Your journal is empty'), findsOneWidget);
     expect(find.textContaining('Start by logging a call'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await app.close();
+  });
+
+  testWidgets('Settings: problem reports are listed and cleared once fixed', (tester) async {
+    final app = AppHarness(tester)..desktop();
+    await app.open(
+      seed: (b) =>
+          b.reportProblem('mail', 'Mail check failed', 'Timed out', now: DateTime.utc(2026, 12, 16, 8)),
+    );
+    await app.run(
+      home: const Scaffold(body: SingleChildScrollView(child: ProblemReportsCard())),
+    );
+    expect(find.text('1 open report'), findsOneWidget);
+    expect(find.textContaining('Off. Choose a folder'), findsOneWidget);
+    await app.tap(find.byKey(const ValueKey('reports.clear')));
+    expect(find.text('Clear the problem reports?'), findsOneWidget);
+    await app.tap(find.widgetWithText(FilledButton, 'Clear'));
+    late List<ProblemReport> left;
+    await tester.runAsync(() async => left = await app.book.problemReports());
+    expect(left, isEmpty);
+    expect(find.text('No open reports'), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('Answers: alike questions are offered; grouped or kept apart only when the person says', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    late FormQuestion q1, q2, q3, q4;
+    await app.open(
+      seed: (b) async {
+        q1 = await b.noteQuestion(
+          question: 'Describe your experience of customer service at a busy hospital reception office',
+          at: DateTime(2026, 12, 1),
+        );
+        q2 = await b.noteQuestion(
+          question: 'Tell us about your customer service experience',
+          at: DateTime(2026, 12, 2),
+        );
+        q3 = await b.noteQuestion(
+          question: 'Describe your experience of rota planning at a busy hospital ward desk',
+          at: DateTime(2026, 12, 3),
+        );
+        q4 = await b.noteQuestion(
+          question: 'Tell us about your rota planning experience',
+          at: DateTime(2026, 12, 4),
+        );
+      },
+    );
+    await app.run(home: const AnswersPage());
+    final one = sameQuestionKey(q1.groupId, q2.groupId), two = sameQuestionKey(q3.groupId, q4.groupId);
+    expect(find.byKey(const ValueKey('inventory.same')), findsOneWidget);
+    expect(find.byKey(ValueKey('inventory.same.yes.$one')), findsOneWidget);
+    expect(find.byKey(ValueKey('inventory.same.yes.$two')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inventory.same.ai')), findsNothing, reason: 'no AI set up');
+
+    await app.tap(find.byKey(ValueKey('inventory.same.yes.$one')));
+    await app.tap(find.byKey(ValueKey('inventory.same.no.$two')));
+    late List<QuestionGroup> groups;
+    await tester.runAsync(() async => groups = await app.book.questionGroups());
+    expect(groups, hasLength(3));
+    expect(groups.firstWhere((g) => g.id == q1.groupId).questions.map((q) => q.id), [q1.id, q2.id]);
+    expect(find.byKey(const ValueKey('inventory.same')), findsNothing);
     await app.close();
   });
 }

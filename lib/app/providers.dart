@@ -487,6 +487,7 @@ class MailSyncController extends Notifier<MailSyncState> {
         added: mail.added + dms.added,
         alerts: [...mail.alerts, ...dms.alerts],
         failed: [...mail.failed, ?bskyProblem],
+        matched: mail.matched,
       );
       state = MailSyncState(
         status: [
@@ -494,6 +495,7 @@ class MailSyncController extends Notifier<MailSyncState> {
             'No new messages from your contacts.'
           else
             '${report.added} new message${report.added == 1 ? '' : 's'}.',
+          ...report.matched,
           ...report.failed,
         ].join('\n'),
       );

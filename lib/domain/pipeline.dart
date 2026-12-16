@@ -70,15 +70,24 @@ const eventKinds = {
   'shortlisted_self': ('Shortlisted for myself', null),
   'form_started': ('Started the form', null),
   'form_abandoned': ('Gave up on the form', null),
+  // Jobs never acted on: each closes the application (as Withdrawn) and
+  // records "Didn't apply" with the job's reasons (domain/skip_reasons.dart).
+  neverLookedKind: ('Never looked at', null),
+  neverAppliedKind: ('Never applied', null),
+  didntApplyKind: ("Didn't apply – pick reasons", null),
   'note': ('Note', null),
 };
+
+/// The "Log what happened" kinds for a job never acted on.
+const neverLookedKind = 'never_looked', neverAppliedKind = 'never_applied', didntApplyKind = 'didnt_apply';
+const notAppliedKinds = {neverLookedKind, neverAppliedKind, didntApplyKind};
 
 /// The "Log what happened" kind that also asks why (domain/skip_reasons.dart).
 const gaveUpEventKind = 'form_abandoned';
 
 /// The person's own steps before applying, which the employer never saw:
 /// kept out of what the AI is told when drafting to the employer.
-const ownEventKinds = {'viewed', 'shortlisted_self', 'form_started', gaveUpEventKind};
+const ownEventKinds = {'viewed', 'shortlisted_self', 'form_started', gaveUpEventKind, ...notAppliedKinds};
 
 const leadKinds = {
   'recruiter': 'Recruiter',

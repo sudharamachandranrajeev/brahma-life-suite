@@ -18,6 +18,7 @@ import '../domain/subscription.dart';
 import '../domain/update.dart';
 import '../ui/research_ui.dart';
 import '../ui/accounts_page.dart';
+import '../ui/activity_ui.dart' show ProblemReportsCard;
 import '../ui/common.dart';
 import '../ui/interview_lab_page.dart';
 import '../ui/preferences_page.dart';
@@ -248,6 +249,7 @@ class SettingsPage extends ConsumerWidget {
         if (ref.watch(handoffFolderProvider) != null) const _HandoffCard(),
         const _RecipesCard(),
         const ResearchModeCard(),
+        const ProblemReportsCard(),
         if (ref.watch(updaterProvider) case final updater?) UpdateCard(updater),
         const AppLockCard(),
         const HintsCard(),

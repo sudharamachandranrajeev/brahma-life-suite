@@ -20438,6 +20438,15 @@ class $CareerActivityTable extends CareerActivity with TableInfo<$CareerActivity
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _linkedIdMeta = const VerificationMeta('linkedId');
+  @override
+  late final GeneratedColumn<String> linkedId = GeneratedColumn<String>(
+    'linked_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -20451,6 +20460,7 @@ class $CareerActivityTable extends CareerActivity with TableInfo<$CareerActivity
     url,
     feedbackRating,
     feedbackNote,
+    linkedId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -20511,6 +20521,9 @@ class $CareerActivityTable extends CareerActivity with TableInfo<$CareerActivity
         feedbackNote.isAcceptableOrUnknown(data['feedback_note']!, _feedbackNoteMeta),
       );
     }
+    if (data.containsKey('linked_id')) {
+      context.handle(_linkedIdMeta, linkedId.isAcceptableOrUnknown(data['linked_id']!, _linkedIdMeta));
+    }
     return context;
   }
 
@@ -20540,6 +20553,7 @@ class $CareerActivityTable extends CareerActivity with TableInfo<$CareerActivity
         DriftSqlType.string,
         data['${effectivePrefix}feedback_note'],
       )!,
+      linkedId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}linked_id']),
     );
   }
 
@@ -20562,7 +20576,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
 
   /// An ActivityKind name (domain/activity.dart): search | openPage | fill |
   /// submitSeen | mailMatched | followUp | practice | feedback | callLogged |
-  /// updateCheck | sectionStep | other.
+  /// updateCheck | sectionStep | profileInterview | jobMarked | other.
   final String kind;
   final String title;
   final String detail;
@@ -20571,6 +20585,10 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
   /// How it went, 1 (badly) to 5 (very well), when the person said.
   final int? feedbackRating;
   final String feedbackNote;
+
+  /// The step this one follows from: a matched confirmation e-mail points
+  /// to the confirmation page seen for the same application (schema 27).
+  final String? linkedId;
   const ActivityStep({
     required this.id,
     required this.hlc,
@@ -20583,6 +20601,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
     this.url,
     this.feedbackRating,
     required this.feedbackNote,
+    this.linkedId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -20604,6 +20623,9 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
       map['feedback_rating'] = Variable<int>(feedbackRating);
     }
     map['feedback_note'] = Variable<String>(feedbackNote);
+    if (!nullToAbsent || linkedId != null) {
+      map['linked_id'] = Variable<String>(linkedId);
+    }
     return map;
   }
 
@@ -20620,6 +20642,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
       url: url == null && nullToAbsent ? const Value.absent() : Value(url),
       feedbackRating: feedbackRating == null && nullToAbsent ? const Value.absent() : Value(feedbackRating),
       feedbackNote: Value(feedbackNote),
+      linkedId: linkedId == null && nullToAbsent ? const Value.absent() : Value(linkedId),
     );
   }
 
@@ -20637,6 +20660,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
       url: serializer.fromJson<String?>(json['url']),
       feedbackRating: serializer.fromJson<int?>(json['feedbackRating']),
       feedbackNote: serializer.fromJson<String>(json['feedbackNote']),
+      linkedId: serializer.fromJson<String?>(json['linkedId']),
     );
   }
   @override
@@ -20654,6 +20678,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
       'url': serializer.toJson<String?>(url),
       'feedbackRating': serializer.toJson<int?>(feedbackRating),
       'feedbackNote': serializer.toJson<String>(feedbackNote),
+      'linkedId': serializer.toJson<String?>(linkedId),
     };
   }
 
@@ -20669,6 +20694,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
     Value<String?> url = const Value.absent(),
     Value<int?> feedbackRating = const Value.absent(),
     String? feedbackNote,
+    Value<String?> linkedId = const Value.absent(),
   }) => ActivityStep(
     id: id ?? this.id,
     hlc: hlc ?? this.hlc,
@@ -20681,6 +20707,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
     url: url.present ? url.value : this.url,
     feedbackRating: feedbackRating.present ? feedbackRating.value : this.feedbackRating,
     feedbackNote: feedbackNote ?? this.feedbackNote,
+    linkedId: linkedId.present ? linkedId.value : this.linkedId,
   );
   ActivityStep copyWithCompanion(CareerActivityCompanion data) {
     return ActivityStep(
@@ -20695,6 +20722,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
       url: data.url.present ? data.url.value : this.url,
       feedbackRating: data.feedbackRating.present ? data.feedbackRating.value : this.feedbackRating,
       feedbackNote: data.feedbackNote.present ? data.feedbackNote.value : this.feedbackNote,
+      linkedId: data.linkedId.present ? data.linkedId.value : this.linkedId,
     );
   }
 
@@ -20711,7 +20739,8 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
           ..write('detail: $detail, ')
           ..write('url: $url, ')
           ..write('feedbackRating: $feedbackRating, ')
-          ..write('feedbackNote: $feedbackNote')
+          ..write('feedbackNote: $feedbackNote, ')
+          ..write('linkedId: $linkedId')
           ..write(')'))
         .toString();
   }
@@ -20729,6 +20758,7 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
     url,
     feedbackRating,
     feedbackNote,
+    linkedId,
   );
   @override
   bool operator ==(Object other) =>
@@ -20744,7 +20774,8 @@ class ActivityStep extends DataClass implements Insertable<ActivityStep> {
           other.detail == this.detail &&
           other.url == this.url &&
           other.feedbackRating == this.feedbackRating &&
-          other.feedbackNote == this.feedbackNote);
+          other.feedbackNote == this.feedbackNote &&
+          other.linkedId == this.linkedId);
 }
 
 class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
@@ -20759,6 +20790,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
   final Value<String?> url;
   final Value<int?> feedbackRating;
   final Value<String> feedbackNote;
+  final Value<String?> linkedId;
   final Value<int> rowid;
   const CareerActivityCompanion({
     this.id = const Value.absent(),
@@ -20772,6 +20804,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
     this.url = const Value.absent(),
     this.feedbackRating = const Value.absent(),
     this.feedbackNote = const Value.absent(),
+    this.linkedId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CareerActivityCompanion.insert({
@@ -20786,6 +20819,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
     this.url = const Value.absent(),
     this.feedbackRating = const Value.absent(),
     this.feedbackNote = const Value.absent(),
+    this.linkedId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        at = Value(at),
@@ -20803,6 +20837,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
     Expression<String>? url,
     Expression<int>? feedbackRating,
     Expression<String>? feedbackNote,
+    Expression<String>? linkedId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -20817,6 +20852,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
       if (url != null) 'url': url,
       if (feedbackRating != null) 'feedback_rating': feedbackRating,
       if (feedbackNote != null) 'feedback_note': feedbackNote,
+      if (linkedId != null) 'linked_id': linkedId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -20833,6 +20869,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
     Value<String?>? url,
     Value<int?>? feedbackRating,
     Value<String>? feedbackNote,
+    Value<String?>? linkedId,
     Value<int>? rowid,
   }) {
     return CareerActivityCompanion(
@@ -20847,6 +20884,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
       url: url ?? this.url,
       feedbackRating: feedbackRating ?? this.feedbackRating,
       feedbackNote: feedbackNote ?? this.feedbackNote,
+      linkedId: linkedId ?? this.linkedId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -20887,6 +20925,9 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
     if (feedbackNote.present) {
       map['feedback_note'] = Variable<String>(feedbackNote.value);
     }
+    if (linkedId.present) {
+      map['linked_id'] = Variable<String>(linkedId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -20907,6 +20948,7 @@ class CareerActivityCompanion extends UpdateCompanion<ActivityStep> {
           ..write('url: $url, ')
           ..write('feedbackRating: $feedbackRating, ')
           ..write('feedbackNote: $feedbackNote, ')
+          ..write('linkedId: $linkedId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -37327,6 +37369,7 @@ typedef $$CareerActivityTableCreateCompanionBuilder = CareerActivityCompanion Fu
   Value<String?> url,
   Value<int?> feedbackRating,
   Value<String> feedbackNote,
+  Value<String?> linkedId,
   Value<int> rowid,
 });
 typedef $$CareerActivityTableUpdateCompanionBuilder = CareerActivityCompanion Function({
@@ -37341,6 +37384,7 @@ typedef $$CareerActivityTableUpdateCompanionBuilder = CareerActivityCompanion Fu
   Value<String?> url,
   Value<int?> feedbackRating,
   Value<String> feedbackNote,
+  Value<String?> linkedId,
   Value<int> rowid,
 });
 
@@ -37384,6 +37428,9 @@ class $$CareerActivityTableFilterComposer extends Composer<_$AppDatabase, $Caree
 
   ColumnFilters<String> get feedbackNote =>
       $composableBuilder(column: $table.feedbackNote, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get linkedId =>
+      $composableBuilder(column: $table.linkedId, builder: (column) => ColumnFilters(column));
 }
 
 class $$CareerActivityTableOrderingComposer extends Composer<_$AppDatabase, $CareerActivityTable> {
@@ -37426,6 +37473,9 @@ class $$CareerActivityTableOrderingComposer extends Composer<_$AppDatabase, $Car
 
   ColumnOrderings<String> get feedbackNote =>
       $composableBuilder(column: $table.feedbackNote, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get linkedId =>
+      $composableBuilder(column: $table.linkedId, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CareerActivityTableAnnotationComposer extends Composer<_$AppDatabase, $CareerActivityTable> {
@@ -37462,6 +37512,9 @@ class $$CareerActivityTableAnnotationComposer extends Composer<_$AppDatabase, $C
 
   GeneratedColumn<String> get feedbackNote =>
       $composableBuilder(column: $table.feedbackNote, builder: (column) => column);
+
+  GeneratedColumn<String> get linkedId =>
+      $composableBuilder(column: $table.linkedId, builder: (column) => column);
 }
 
 class $$CareerActivityTableTableManager
@@ -37500,6 +37553,7 @@ class $$CareerActivityTableTableManager
                 Value<String?> url = const Value.absent(),
                 Value<int?> feedbackRating = const Value.absent(),
                 Value<String> feedbackNote = const Value.absent(),
+                Value<String?> linkedId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerActivityCompanion(
                 id: id,
@@ -37513,6 +37567,7 @@ class $$CareerActivityTableTableManager
                 url: url,
                 feedbackRating: feedbackRating,
                 feedbackNote: feedbackNote,
+                linkedId: linkedId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -37528,6 +37583,7 @@ class $$CareerActivityTableTableManager
                 Value<String?> url = const Value.absent(),
                 Value<int?> feedbackRating = const Value.absent(),
                 Value<String> feedbackNote = const Value.absent(),
+                Value<String?> linkedId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CareerActivityCompanion.insert(
                 id: id,
@@ -37541,6 +37597,7 @@ class $$CareerActivityTableTableManager
                 url: url,
                 feedbackRating: feedbackRating,
                 feedbackNote: feedbackNote,
+                linkedId: linkedId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

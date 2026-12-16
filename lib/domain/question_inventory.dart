@@ -3,7 +3,9 @@
 /// medium and full wordings; which application used which wording and how
 /// it went (shortlisted or not, from the application's stage); and similar
 /// questions grouped under one master answer. Grouping needs no AI: the
-/// questions' words are compared after filler words are taken out.
+/// questions' words are compared after filler words are taken out. Groups
+/// that may be the same question are offered for the person to confirm
+/// ([maybeSameGroups]); an AI can add to those suggestions, never decide.
 library;
 
 import 'package:brahma_core/brahma_core.dart' show newId;
@@ -12,6 +14,7 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import 'activity.dart' show activityTime;
 import 'book.dart';
+import 'employer_notes.dart';
 import 'pipeline.dart';
 
 /// Short, medium and full: the lengths an answer is kept in.
@@ -179,6 +182,77 @@ double questionSimilarity(String a, String b) {
 
 /// Two questions this alike or more are put in one group.
 const sameQuestionAt = 0.5;
+
+/// Two groups with questions this alike or more may be the same question:
+/// offered for the person to confirm.
+const maybeSameAt = 0.3;
+
+/// Synced pref: the pairs of groups the person said are not the same
+/// question ([sameQuestionKey] each), so they are not offered again.
+const notSameQuestionsKey = 'udyoga.questions.notSame';
+
+/// One key for the pair of groups [a] and [b], in either order.
+String sameQuestionKey(String a, String b) => a.compareTo(b) < 0 ? '$a|$b' : '$b|$a';
+
+/// Two groups that may hold the same question, and why they are offered:
+/// how alike their words are ([score]), or the AI thought so ([byAi]).
+class SameQuestionHint {
+  const SameQuestionHint(this.a, this.b, {this.score = 0, this.byAi = false});
+  final QuestionGroup a, b;
+  final double score;
+  final bool byAi;
+  String get key => sameQuestionKey(a.id, b.id);
+
+  String get because => byAi
+      ? 'The AI thinks these ask the same thing.'
+      : '${(score * 100).round()}% of their words are the same.';
+}
+
+/// The pairs of [groups] whose questions are alike ([maybeSameAt] or more)
+/// but were not grouped, most alike first, leaving out the [dismissed]
+/// pairs. At most [max].
+List<SameQuestionHint> maybeSameGroups(
+  List<QuestionGroup> groups, {
+  Set<String> dismissed = const {},
+  int max = 10,
+}) {
+  final out = <SameQuestionHint>[];
+  for (var i = 0; i < groups.length; i++) {
+    for (var k = i + 1; k < groups.length; k++) {
+      final a = groups[i], b = groups[k];
+      if (dismissed.contains(sameQuestionKey(a.id, b.id))) continue;
+      var best = 0.0;
+      for (final x in a.questions) {
+        for (final y in b.questions) {
+          final s = questionSimilarity(x.normalised, y.normalised);
+          if (s > best) best = s;
+        }
+      }
+      if (best >= maybeSameAt) out.add(SameQuestionHint(a, b, score: best));
+    }
+  }
+  out.sort((x, y) => y.score.compareTo(x.score));
+  return out.take(max).toList();
+}
+
+/// The wordings of [length] in [group] in the order the Answers page shows
+/// them: the master first, then the one shortlisted most often, then the
+/// newest.
+List<FormAnswer> wordingsInOrder(QuestionGroup group, String length, Map<String, WordingRecord> records) {
+  final list = group.answers.where((a) => a.length == length).toList();
+  list.sort((a, b) {
+    if (a.master != b.master) return a.master ? -1 : 1;
+    final ra = records[a.id]?.rate ?? -1, rb = records[b.id]?.rate ?? -1;
+    if (ra != rb) return rb.compareTo(ra);
+    return b.changed.compareTo(a.changed);
+  });
+  return list;
+}
+
+/// What a form answer is tailored to: the job ([role] and [advert]) and
+/// the [employer]'s tone (their values and the words they use, from the
+/// employer brief). Each may be empty.
+typedef AnswerContext = ({String role, String employer, String advert, String tone});
 
 /// How an application that used a wording went.
 enum UseOutcome {
@@ -470,10 +544,77 @@ extension QuestionInventory on CareerBook {
   }
 
   /// Moves [questionId] into [groupId] (the person says two questions are
-  /// the same), or into a group of its own when [groupId] is null.
+  /// the same), or into a group of its own when [groupId] is null. A
+  /// question taken out of a group is not offered as the same again.
   Future<void> regroupQuestion(String questionId, String? groupId) async {
     final q = await (db.select(db.careerFormQuestions)..where((x) => x.id.equals(questionId))).getSingle();
     await save(db.careerFormQuestions, q.copyWith(groupId: groupId ?? q.id), q.id);
+    if (groupId == null && q.groupId != q.id) await notSameQuestion(q.groupId, q.id);
+  }
+
+  /// The pairs of groups said not to be the same question.
+  Future<Set<String>> notSameQuestions() async => {
+    for (final k in await pref<List<Object?>>(notSameQuestionsKey, const [])) '$k',
+  };
+
+  /// The person says groups [a] and [b] are not the same question.
+  Future<void> notSameQuestion(String a, String b) async =>
+      setPref(notSameQuestionsKey, [...await notSameQuestions(), sameQuestionKey(a, b)]..sort());
+
+  /// The person confirms groups [from] and [into] are the same question:
+  /// every question and answer of [from] joins [into]. A master of [from]
+  /// stays one only where [into] has none of that length.
+  Future<void> mergeQuestionGroups(String from, String into) async {
+    if (from == into) return;
+    await db.transaction(() async {
+      for (final q in await formQuestions()) {
+        if (q.groupId == from) await save(db.careerFormQuestions, q.copyWith(groupId: into), q.id);
+      }
+      final kept = await formAnswers(groupId: into);
+      for (final a in await formAnswers(groupId: from)) {
+        final master = a.master && !kept.any((k) => k.length == a.length && k.master);
+        await save(db.careerFormAnswers, a.copyWith(groupId: into, master: master), a.id);
+      }
+    });
+  }
+
+  /// The job and employer [group]'s questions were last asked for, to
+  /// tailor an answer: the job's title and advert, and the employer's
+  /// values and words from the brief.
+  Future<AnswerContext> answerContext(QuestionGroup group) async {
+    String? jobId;
+    var employer = '';
+    for (final q in group.questions.reversed) {
+      var id = q.jobId;
+      if (id == null && q.applicationId != null) {
+        id = (await (db.select(
+          db.jobApplications,
+        )..where((a) => a.id.equals(q.applicationId!))).getSingleOrNull())?.jobId;
+      }
+      if (employer.isEmpty) employer = q.employer;
+      if (id != null) {
+        jobId = id;
+        if (q.employer.isNotEmpty) employer = q.employer;
+        break;
+      }
+    }
+    final job = jobId == null
+        ? null
+        : await (db.select(db.jobListings)..where((j) => j.id.equals(jobId!))).getSingleOrNull();
+    if (employer.isEmpty) employer = job?.company ?? '';
+    final tone = employer.isEmpty
+        ? const <EmployerNote>[]
+        : [
+            ...await employerNotes(employer: employer, kind: NoteKind.value),
+            ...await employerNotes(employer: employer, kind: NoteKind.word),
+          ];
+    final advert = job?.description.trim() ?? '';
+    return (
+      role: job?.title ?? '',
+      employer: employer,
+      advert: advert.length > 6000 ? advert.substring(0, 6000) : advert,
+      tone: [for (final n in tone.take(12)) n.body.trim()].where((b) => b.isNotEmpty).join('\n'),
+    );
   }
 
   /// Keeps an answer wording for [groupId] and returns its id: a new one,

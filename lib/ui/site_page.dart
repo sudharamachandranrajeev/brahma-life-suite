@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/page_tools.dart';
@@ -80,6 +82,10 @@ class _Tab {
   final confirmed = <String>{};
   final capturer = ResearchCapturer();
   final watcher = ScrollWatcher();
+
+  /// The page as Udyoga draws it, for reading the text in its pictures
+  /// (research mode). Read in memory only, never kept.
+  final shot = GlobalKey();
   var researchLogged = false;
   var ticks = 0;
 }
@@ -391,7 +397,44 @@ class _SitePageState extends ConsumerState<SitePage> {
     final url = trustedPageUrl(await t.browser.currentUrl(), screen.url);
     return url.isEmpty
         ? null
-        : ScreenText(url: url, title: screen.title, lines: screen.lines, alts: screen.alts);
+        : ScreenText(
+            url: url,
+            title: screen.title,
+            lines: screen.lines,
+            alts: screen.alts,
+            pics: screen.pics,
+          );
+  }
+
+  /// Research mode: the text in the large pictures on [screen], read by the
+  /// device's text reader from the page as Udyoga draws it. Empty when
+  /// there are none, the person turned it off, there is no text reader (or
+  /// ML Kit has not been agreed to), or the device cannot draw the page
+  /// into a picture. The picture stays in memory and is dropped here.
+  Future<List<String>> _pictureText(_Tab t, ScreenText screen) async {
+    if (screen.pics == 0) return const [];
+    try {
+      final db = ref.read(sessionProvider).db;
+      if (await db.localSetting(researchOcrKey) == 'off') return const [];
+      final ocr = await ref.read(ocrProvider.future);
+      if (ocr == null) return const [];
+      // ML Kit only once the person agreed to it (for Read this page).
+      if (ocr is MlKitOcr && await db.localSetting(mlKitConsentKey) != 'yes') return const [];
+      final boundary = t.shot.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary || !boundary.hasSize) return const [];
+      final image = await boundary.toImage();
+      try {
+        final rgba = await image.toByteData();
+        if (rgba == null || looksBlank(rgba.buffer.asUint8List())) return const [];
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (png == null) return const [];
+        return pictureLines(await ocr.read(png.buffer.asUint8List()), screen);
+      } finally {
+        image.dispose();
+      }
+    } on Object {
+      return const [];
+    }
   }
 
   /// Research mode: keeps what is new on the screen the person stopped at.
@@ -399,7 +442,9 @@ class _SitePageState extends ConsumerState<SitePage> {
     final screen = await _screen(t);
     if (screen == null || !mounted || !isSocialSite(screen.url)) return;
     final wasFull = t.capturer.full;
-    final text = t.capturer.offer(screen);
+    final pictures = t.capturer.full ? const <String>[] : await _pictureText(t, screen);
+    if (!mounted) return;
+    final text = t.capturer.offer(screen, pictures: pictures);
     if (text == null) {
       if (t.capturer.full && !wasFull && mounted) {
         showMessage(context, 'Research mode kept $researchCapCap screens on this visit, the most it keeps.');
@@ -940,6 +985,7 @@ class _SitePageState extends ConsumerState<SitePage> {
                 employer: company,
                 applicationId: t?.applicationId,
               ),
+              'limits' => showSiteLimits(context),
               _ => null,
             },
             itemBuilder: (_) => [
@@ -964,6 +1010,11 @@ class _SitePageState extends ConsumerState<SitePage> {
                   leading: Icon(Icons.fact_check_outlined),
                   title: Text('Add to employer brief'),
                 ),
+              ),
+              const PopupMenuItem(
+                value: 'limits',
+                key: ValueKey('site.limits'),
+                child: ListTile(leading: Icon(Icons.help_outline), title: Text("What doesn't work here")),
               ),
             ],
           ),
@@ -991,7 +1042,7 @@ class _SitePageState extends ConsumerState<SitePage> {
           KeyedSubtree(
             key: ObjectKey(t),
             child:
-                t.embedded ??
+                (t.embedded == null ? null : RepaintBoundary(key: t.shot, child: t.embedded)) ??
                 (t.opened
                     // Linux: the page has a window of its own.
                     ? const _PageNote(
@@ -1352,3 +1403,27 @@ class _Answers extends ConsumerWidget {
     );
   }
 }
+
+/// "What doesn't work here": the known limits of the in-app browser, so a
+/// stuck page has a way forward.
+Future<void> showSiteLimits(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    key: const ValueKey('site.limits.dialog'),
+    title: const Text("What doesn't work here"),
+    content: const SingleChildScrollView(
+      child: Text(
+        '• Google sign-in: Google blocks it inside apps. Use the site\'s own e-mail sign-in, or Open in my '
+        'browser.\n\n'
+        '• Captchas and "Are you a robot?" checks: solve them yourself on the page. If one keeps coming back, '
+        'use Open in my browser.\n\n'
+        '• Linux has the weakest browser support: each page opens in a window of its own, and some tools may not '
+        'work there. Copy your answers from the panel, or use Open in my browser.\n\n'
+        '• Udyoga never presses Send or Submit, and keeps no passwords or pictures of pages. Your sign-ins stay '
+        'in the browser part of the app, as in any browser.\n\n'
+        'Something else broken? Use Report a problem.',
+      ),
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+  ),
+);
