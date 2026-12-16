@@ -6,6 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// local encrypted database so it survives restarts and updates.
 class ThemeModeNotifier extends AsyncNotifier<ThemeMode> {
   static const _key = 'suite.theme.mode';
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
 
   @override
   Future<ThemeMode> build() async {
@@ -17,15 +24,20 @@ class ThemeModeNotifier extends AsyncNotifier<ThemeMode> {
     };
   }
 
-  Future<void> set(ThemeMode mode) async {
-    state = AsyncData(mode);
+  Future<void> set(ThemeMode mode) => _serialized(() async {
+    if (!ref.mounted) return;
+    if (state is! AsyncData<ThemeMode>) {
+      await future;
+      if (!ref.mounted) return;
+    }
     final raw = switch (mode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
       ThemeMode.system => 'system',
     };
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, raw);
-  }
+    if (ref.mounted) state = AsyncData(mode);
+  });
 }
 
 final themeModeProvider = AsyncNotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);

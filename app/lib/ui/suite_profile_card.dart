@@ -25,6 +25,7 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
     final container = ProviderScope.containerOf(context, listen: false);
     try {
       final profile = await captureSuiteProfile(container);
+      if (!mounted) return;
       final bytes = profile.encodeBytes();
       final name = 'brahma-settings-${today()}.json';
       final saved = await FilePicker.saveFile(
@@ -38,7 +39,8 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
       }
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Export failed: ${_friendlyError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -56,13 +58,14 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
       );
       if (picked == null) return;
       if (picked.path case final pickedPath?) {
-        if (await FileSystemEntity.isLink(pickedPath)) {
-          throw FileSystemException('Refusing to read symlinked file', pickedPath);
+        final entityType = await FileSystemEntity.type(pickedPath, followLinks: false);
+        if (entityType == FileSystemEntityType.link) {
+          throw const FormatException('Refusing to read a symlinked file');
+        }
+        if (entityType != FileSystemEntityType.file) {
+          throw const FormatException('Selected item is not a regular file');
         }
         final stat = await File(pickedPath).stat();
-        if (stat.type != FileSystemEntityType.file) {
-          throw const FormatException('Not a regular file');
-        }
         if (stat.size > maxSuiteProfileBytes) {
           throw const FormatException('Settings profile exceeds the maximum supported size');
         }
@@ -119,7 +122,8 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
       }
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Import failed: ${_friendlyError(e)}')));
       }
     } finally {
       try {
@@ -130,6 +134,12 @@ class _SuiteProfileCardState extends ConsumerState<SuiteProfileCard> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  String _friendlyError(Object e) => switch (e) {
+    FormatException(:final message) when message.isNotEmpty => message,
+    FileSystemException(:final message) when message.isNotEmpty => message,
+    _ => 'Could not complete the operation.',
+  };
 
   @override
   Widget build(BuildContext context) {

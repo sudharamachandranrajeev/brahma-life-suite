@@ -14,6 +14,11 @@ const suiteProfileSchema = 'brahma-suite-profile/v1';
 /// Maximum accepted settings profile file size (512 KB) to prevent memory DoS.
 const maxSuiteProfileBytes = 512 * 1024;
 
+const _maxAppIds = 64;
+const _maxRawItemsToInspect = 256;
+const _maxIdLength = 64;
+final _controlChars = RegExp(r'[\x00-\x1F\x7F]');
+
 /// Portable, non-sensitive Brahma Suite preferences profile (UI layout, theme,
 /// Sentinel digest schedule, and backup reminder schedule). Never includes keys,
 /// tokens, sync credentials, emails, or app database records.
@@ -47,6 +52,21 @@ class SuiteProfile {
     return Uint8List.fromList(utf8.encode(text));
   }
 
+  static List<String> _parseIdList(Object? raw) {
+    if (raw is! List) return const [];
+    final seen = <String>{};
+    final out = <String>[];
+    var inspected = 0;
+    for (final item in raw) {
+      if (inspected++ >= _maxRawItemsToInspect || out.length >= _maxAppIds) break;
+      if (item is! String) continue;
+      final id = item.trim();
+      if (id.isEmpty || id.length > _maxIdLength || _controlChars.hasMatch(id)) continue;
+      if (seen.add(id)) out.add(id);
+    }
+    return out;
+  }
+
   static SuiteProfile fromJson(Object? raw) {
     if (raw is! Map) throw const FormatException('Not a valid Brahma settings profile');
     if (raw['schema'] != suiteProfileSchema) {
@@ -61,33 +81,27 @@ class SuiteProfile {
       _ => ThemeMode.system,
     };
 
-    final rawApps = AppPrefs.fromJson(raw['apps']);
-    // Sanitize imported IDs (cap length and count to prevent abusive payloads).
-    Set<String> cleanSet(Set<String> s) => {
-      for (final id in s.take(64))
-        if (id.trim().isNotEmpty && id.trim().length <= 64) id.trim(),
-    };
-    final seenOrder = <String>{};
-    final cleanOrder = <String>[];
-    for (final rawId in rawApps.order.take(64)) {
-      final id = rawId.trim();
-      if (id.isNotEmpty && id.length <= 64 && seenOrder.add(id)) {
-        cleanOrder.add(id);
-      }
-    }
-    final appPrefs = AppPrefs(
-      hidden: cleanSet(rawApps.hidden),
-      pinned: cleanSet(rawApps.pinned),
-      order: cleanOrder,
-      welcomed: rawApps.welcomed,
-    );
+    final rawApps = raw['apps'];
+    final appPrefs = rawApps is Map
+        ? AppPrefs(
+            hidden: _parseIdList(rawApps['hidden']).toSet(),
+            pinned: _parseIdList(rawApps['pinned']).toSet(),
+            order: _parseIdList(rawApps['order']),
+            welcomed: rawApps['welcomed'] == true,
+          )
+        : const AppPrefs();
 
-    final rawDigest = raw['sentinelDigest'];
-    final digestBase = SentinelDigestPrefs.fromJson(rawDigest);
+    final digestBase = SentinelDigestPrefs.fromJson(raw['sentinelDigest']);
+    // Never import lastReviewed from another device or file.
     final digestPrefs = SentinelDigestPrefs(enabled: digestBase.enabled, cadence: digestBase.cadence);
 
     final backupReminder = BackupReminderPrefs.fromJson(raw['backupReminder']);
-    final exportedAt = raw['exportedAtUtc'] is String ? raw['exportedAtUtc'] as String : null;
+
+    String? exportedAt;
+    final rawExportedAt = raw['exportedAtUtc'];
+    if (rawExportedAt is String && rawExportedAt.length <= 64 && DateTime.tryParse(rawExportedAt) != null) {
+      exportedAt = rawExportedAt;
+    }
 
     return SuiteProfile(
       appPrefs: appPrefs,
@@ -118,13 +132,51 @@ Future<SuiteProfile> captureSuiteProfile(ProviderContainer container) async {
 }
 
 /// Applies [profile] across Brahma Suite's preference notifiers.
+///
+/// Snapshots current values first (ensuring all providers have finished initial
+/// `build()`) and rolls back any already-applied preferences if a later write fails.
 Future<void> applySuiteProfile(ProviderContainer container, SuiteProfile profile) async {
-  await container.read(appPrefsProvider.notifier).replaceAll(profile.appPrefs);
-  await container.read(themeModeProvider.notifier).set(profile.themeMode);
-  await container.read(sentinelDigestProvider.notifier).setEnabled(profile.digestPrefs.enabled);
-  await container.read(sentinelDigestProvider.notifier).setCadence(profile.digestPrefs.cadence);
-  await container.read(backupReminderPrefsProvider.notifier).setEnabled(profile.backupReminder.enabled);
-  await container
-      .read(backupReminderPrefsProvider.notifier)
-      .setIntervalDays(profile.backupReminder.intervalDays);
+  final previous = await captureSuiteProfile(container);
+  var appliedApps = false;
+  var appliedTheme = false;
+  var appliedDigest = false;
+  try {
+    await container.read(appPrefsProvider.notifier).replaceAll(profile.appPrefs);
+    appliedApps = true;
+
+    await container.read(themeModeProvider.notifier).set(profile.themeMode);
+    appliedTheme = true;
+
+    await container
+        .read(sentinelDigestProvider.notifier)
+        .setPrefs(enabled: profile.digestPrefs.enabled, cadence: profile.digestPrefs.cadence);
+    appliedDigest = true;
+
+    await container.read(backupReminderPrefsProvider.notifier).replaceAll(profile.backupReminder);
+  } on Object {
+    if (appliedDigest) {
+      try {
+        await container
+            .read(sentinelDigestProvider.notifier)
+            .setPrefs(enabled: previous.digestPrefs.enabled, cadence: previous.digestPrefs.cadence);
+      } on Object {
+        // Best-effort rollback.
+      }
+    }
+    if (appliedTheme) {
+      try {
+        await container.read(themeModeProvider.notifier).set(previous.themeMode);
+      } on Object {
+        // Best-effort rollback.
+      }
+    }
+    if (appliedApps) {
+      try {
+        await container.read(appPrefsProvider.notifier).replaceAll(previous.appPrefs);
+      } on Object {
+        // Best-effort rollback.
+      }
+    }
+    rethrow;
+  }
 }

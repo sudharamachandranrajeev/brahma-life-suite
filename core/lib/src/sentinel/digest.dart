@@ -57,6 +57,13 @@ class SentinelDigestPrefs {
 /// Persists [SentinelDigestPrefs] in local encrypted device settings.
 class SentinelDigestNotifier extends AsyncNotifier<SentinelDigestPrefs> {
   static const _key = 'sentinel.digest.prefs';
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
 
   @override
   Future<SentinelDigestPrefs> build() async {
@@ -72,25 +79,36 @@ class SentinelDigestNotifier extends AsyncNotifier<SentinelDigestPrefs> {
   Future<SentinelDigestPrefs> _current() async => state.value ?? await future;
 
   Future<void> _save(SentinelDigestPrefs next) async {
+    if (!ref.mounted) return;
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
-    state = AsyncData(next);
+    if (ref.mounted) state = AsyncData(next);
   }
 
-  Future<void> setEnabled(bool enabled) async {
+  Future<void> setEnabled(bool enabled) => _serialized(() async {
+    if (!ref.mounted) return;
     final cur = await _current();
     await _save(SentinelDigestPrefs(enabled: enabled, cadence: cur.cadence, lastReviewed: cur.lastReviewed));
-  }
+  });
 
-  Future<void> setCadence(SentinelDigestCadence cadence) async {
+  Future<void> setCadence(SentinelDigestCadence cadence) => _serialized(() async {
+    if (!ref.mounted) return;
     final cur = await _current();
     await _save(SentinelDigestPrefs(enabled: cur.enabled, cadence: cadence, lastReviewed: cur.lastReviewed));
-  }
+  });
 
-  Future<void> markReviewed({DateTime? now}) async {
+  Future<void> setPrefs({required bool enabled, required SentinelDigestCadence cadence}) =>
+      _serialized(() async {
+        if (!ref.mounted) return;
+        final cur = await _current();
+        await _save(SentinelDigestPrefs(enabled: enabled, cadence: cadence, lastReviewed: cur.lastReviewed));
+      });
+
+  Future<void> markReviewed({DateTime? now}) => _serialized(() async {
+    if (!ref.mounted) return;
     final cur = await _current();
     final day = now != null ? isoDate(now) : today();
     await _save(SentinelDigestPrefs(enabled: cur.enabled, cadence: cur.cadence, lastReviewed: day));
-  }
+  });
 }
 
 final sentinelDigestProvider = AsyncNotifierProvider<SentinelDigestNotifier, SentinelDigestPrefs>(

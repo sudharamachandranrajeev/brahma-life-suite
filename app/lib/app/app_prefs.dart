@@ -66,7 +66,12 @@ class AppPrefs {
 
   static AppPrefs fromJson(Object? raw) {
     if (raw is! Map) return const AppPrefs();
-    List<String> list(Object? v) => v is List ? [for (final x in v) '$x'] : const [];
+    List<String> list(Object? v) => v is List
+        ? [
+            for (final x in v)
+              if (x is String) x,
+          ]
+        : const [];
     return AppPrefs(
       hidden: list(raw['hidden']).toSet(),
       pinned: list(raw['pinned']).toSet(),
@@ -86,6 +91,13 @@ class AppPrefs {
 /// Loads and saves [AppPrefs] in Brahma's local encrypted database.
 class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
   static const _key = 'suite.apps.prefs';
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
 
   @override
   Future<AppPrefs> build() async {
@@ -100,10 +112,13 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
 
   Future<AppPrefs> _current() async => state.value ?? await future;
 
-  Future<void> _save(AppPrefs next) async {
+  Future<void> _save(AppPrefs next) => _serialized(() async {
+    if (!ref.mounted) return;
+    await _current();
+    if (!ref.mounted) return;
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
     if (ref.mounted) state = AsyncData(next);
-  }
+  });
 
   Future<void> setEnabled(String id, bool enabled) async {
     final cur = await _current();
