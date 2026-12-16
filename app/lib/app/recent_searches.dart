@@ -37,7 +37,7 @@ class RecentSearchesNotifier extends AsyncNotifier<List<String>> {
   @override
   Future<List<String>> build() async {
     final saved = await ref.watch(coreSessionProvider).db.localSetting(_key);
-    if (saved == null || saved.isEmpty) return const [];
+    if (saved == null || saved.isEmpty || saved.length > 8192) return const [];
     try {
       final decoded = jsonDecode(saved);
       if (decoded is! List) return const [];
@@ -77,6 +77,7 @@ class RecentSearchesNotifier extends AsyncNotifier<List<String>> {
       for (final existing in cur)
         if (existing.toLowerCase() != lower) existing,
     ];
+    if (next.length == cur.length) return;
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next));
     if (ref.mounted) state = AsyncData(next);
   });

@@ -60,28 +60,72 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   bool get _isTopRoute => ModalRoute.of(context)?.isCurrent == true;
 
-  bool get _isEditingText => FocusManager.instance.primaryFocus?.context?.widget is EditableText;
+  bool get _isUnlocked => ref.read(appLockProvider).value?.locked == false;
+
+  bool get _isEditingText {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    final editable = ctx?.findAncestorWidgetOfExactType<EditableText>();
+    return editable != null && !editable.readOnly;
+  }
 
   void _openSearch() {
-    if (!_isTopRoute) return;
+    if (!_isTopRoute || !_isUnlocked) return;
     showCommandPalette(context, onOpenApp: _open);
   }
 
   void _openShortcuts(List<SuiteApp> pinnedApps) {
-    if (!_isTopRoute) return;
-    showShortcutsDialog(context, pinnedApps: pinnedApps);
-  }
-
-  void _openShortcutsIfNotTyping(List<SuiteApp> pinnedApps) {
-    if (!_isTopRoute || _isEditingText) return;
+    if (!_isTopRoute || !_isUnlocked) return;
     showShortcutsDialog(context, pinnedApps: pinnedApps);
   }
 
   void _openPinned(List<SuiteApp> pinnedApps, int index) {
-    if (!_isTopRoute) return;
+    if (!_isTopRoute || !_isUnlocked) return;
     if (index >= 0 && index < pinnedApps.length) {
       _open(pinnedApps[index]);
     }
+  }
+
+  KeyEventResult _handleKeyEvent(KeyEvent event, List<SuiteApp> pinnedShortcuts) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!_isTopRoute || !_isUnlocked) return KeyEventResult.ignored;
+
+    final hw = HardwareKeyboard.instance;
+    final primaryMod = hw.isControlPressed || hw.isMetaPressed;
+    final alt = hw.isAltPressed;
+
+    if (primaryMod && !alt) {
+      if (event.logicalKey == LogicalKeyboardKey.keyK) {
+        _openSearch();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.slash) {
+        _openShortcuts(pinnedShortcuts);
+        return KeyEventResult.handled;
+      }
+      const digitKeys = [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+        LogicalKeyboardKey.digit5,
+        LogicalKeyboardKey.digit6,
+        LogicalKeyboardKey.digit7,
+        LogicalKeyboardKey.digit8,
+        LogicalKeyboardKey.digit9,
+      ];
+      final idx = digitKeys.indexOf(event.logicalKey);
+      if (idx >= 0) {
+        _openPinned(pinnedShortcuts, idx);
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (!primaryMod && !alt && event.character == '?' && !_isEditingText) {
+      _openShortcuts(pinnedShortcuts);
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
   }
 
   void _openManage() =>
@@ -108,7 +152,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (next.hasValue) _startEnabled(next.value!);
     });
     ref.listen<AsyncValue<AppLockState>>(appLockProvider, (prev, next) {
-      if (prev?.value?.locked == true && next.value?.locked == false && mounted) {
+      if ((prev?.value?.locked ?? true) && next.value?.locked == false && mounted && _isTopRoute) {
         _focusNode.requestFocus();
       }
     });
@@ -125,127 +169,97 @@ class _HomePageState extends ConsumerState<HomePage> {
     final columns = width >= 1100 ? 3 : (width >= 700 ? 2 : 1);
     final gap = width >= 700 ? 16.0 : 12.0;
     final pinnedShortcuts = pinnedAppsForShortcuts(apps, prefs);
-    const digitKeys = [
-      LogicalKeyboardKey.digit1,
-      LogicalKeyboardKey.digit2,
-      LogicalKeyboardKey.digit3,
-      LogicalKeyboardKey.digit4,
-      LogicalKeyboardKey.digit5,
-      LogicalKeyboardKey.digit6,
-      LogicalKeyboardKey.digit7,
-      LogicalKeyboardKey.digit8,
-      LogicalKeyboardKey.digit9,
-    ];
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true, includeRepeats: false): _openSearch,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true, includeRepeats: false): _openSearch,
-        const SingleActivator(LogicalKeyboardKey.slash, control: true, includeRepeats: false): () =>
-            _openShortcuts(pinnedShortcuts),
-        const SingleActivator(LogicalKeyboardKey.slash, meta: true, includeRepeats: false): () =>
-            _openShortcuts(pinnedShortcuts),
-        const SingleActivator(LogicalKeyboardKey.slash, shift: true, includeRepeats: false): () =>
-            _openShortcutsIfNotTyping(pinnedShortcuts),
-        for (var i = 0; i < digitKeys.length; i++) ...{
-          SingleActivator(digitKeys[i], control: true, includeRepeats: false): () =>
-              _openPinned(pinnedShortcuts, i),
-          SingleActivator(digitKeys[i], meta: true, includeRepeats: false): () =>
-              _openPinned(pinnedShortcuts, i),
-        },
-      },
-      child: Focus(
-        focusNode: _focusNode,
-        autofocus: true,
-        child: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1240),
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
-                  children: [
-                    FadeIn(child: _Hero(onSearch: _openSearch)),
-                    const SizedBox(height: 14),
-                    HomeGlanceStrip(
-                      activeAppCount: apps.length,
-                      pinnedAppCount: apps.where((a) => prefs.isPinned(a.identity.id)).length,
-                      onManageApps: _openManage,
-                      onSearch: _openSearch,
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: (_, event) => _handleKeyEvent(event, pinnedShortcuts),
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1240),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(gap, gap, gap, 32),
+                children: [
+                  FadeIn(child: _Hero(onSearch: _openSearch)),
+                  const SizedBox(height: 14),
+                  HomeGlanceStrip(
+                    activeAppCount: apps.length,
+                    pinnedAppCount: apps.where((a) => prefs.isPinned(a.identity.id)).length,
+                    onManageApps: _openManage,
+                    onSearch: _openSearch,
+                  ),
+                  const SentinelDigestBanner(),
+                  const WhatsNewBanner(),
+                  if (showWelcome) ...[
+                    const SizedBox(height: 16),
+                    _WelcomeAppsCard(
+                      onChoose: () {
+                        ref.read(appPrefsProvider.notifier).dismissWelcome();
+                        _openManage();
+                      },
+                      onKeepAll: () => ref.read(appPrefsProvider.notifier).dismissWelcome(),
                     ),
-                    const SentinelDigestBanner(),
-                    const WhatsNewBanner(),
-                    if (showWelcome) ...[
-                      const SizedBox(height: 16),
-                      _WelcomeAppsCard(
-                        onChoose: () {
-                          ref.read(appPrefsProvider.notifier).dismissWelcome();
-                          _openManage();
-                        },
-                        onKeepAll: () => ref.read(appPrefsProvider.notifier).dismissWelcome(),
-                      ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-                      child: Row(
-                        children: [
-                          Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
-                          const Spacer(),
-                          TextButton.icon(
-                            onPressed: _openManage,
-                            icon: const Icon(Icons.tune, size: 18),
-                            label: const Text('Manage apps'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (apps.isEmpty)
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Row(
-                            children: [
-                              Icon(Icons.apps_outlined, color: muted),
-                              const SizedBox(width: 14),
-                              const Expanded(
-                                child: Text(
-                                  'All built-in apps are hidden. Turn on the ones you want to use.',
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              FilledButton.tonal(onPressed: _openManage, child: const Text('Choose apps')),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      ..._grid(
-                        [
-                          for (final app in apps)
-                            _AppCard(
-                              app,
-                              key: ValueKey(app.identity.id),
-                              pinned: prefs.isPinned(app.identity.id),
-                              onOpen: _open,
-                            ),
-                        ],
-                        columns,
-                        gap,
-                      ),
-                    if (linked.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
-                        child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
-                      ),
-                      ..._grid(
-                        [for (final app in linked) _LinkedCard(app, version: linkedTags[app.repo])],
-                        columns,
-                        gap,
-                        after: apps.length,
-                      ),
-                    ],
                   ],
-                ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+                    child: Row(
+                      children: [
+                        Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _openManage,
+                          icon: const Icon(Icons.tune, size: 18),
+                          label: const Text('Manage apps'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (apps.isEmpty)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          children: [
+                            Icon(Icons.apps_outlined, color: muted),
+                            const SizedBox(width: 14),
+                            const Expanded(
+                              child: Text('All built-in apps are hidden. Turn on the ones you want to use.'),
+                            ),
+                            const SizedBox(width: 12),
+                            FilledButton.tonal(onPressed: _openManage, child: const Text('Choose apps')),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    ..._grid(
+                      [
+                        for (final app in apps)
+                          _AppCard(
+                            app,
+                            key: ValueKey(app.identity.id),
+                            pinned: prefs.isPinned(app.identity.id),
+                            onOpen: _open,
+                          ),
+                      ],
+                      columns,
+                      gap,
+                    ),
+                  if (linked.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
+                      child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
+                    ),
+                    ..._grid(
+                      [for (final app in linked) _LinkedCard(app, version: linkedTags[app.repo])],
+                      columns,
+                      gap,
+                      after: apps.length,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

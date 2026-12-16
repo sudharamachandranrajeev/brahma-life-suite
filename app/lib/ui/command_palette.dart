@@ -70,9 +70,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   List<_Entry> _entries(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
-    final suiteApps = ref.read(suiteProvider).apps;
+    final registeredApps = ref.read(suiteProvider).apps;
     return [
-      for (final app in suiteApps)
+      for (final app in registeredApps)
         _Entry(
           title: app.identity.name,
           subtitle: app.tagline,
@@ -152,13 +152,13 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       ),
       _Entry(
         title: 'Keyboard shortcuts',
-        subtitle: 'Quick Search, pinned-app launching (Ctrl+1…9), and navigation keys',
+        subtitle: 'Quick Search, pinned-app launching, and navigation keys',
         category: 'Suite tool',
         icon: Icons.keyboard_outlined,
         color: scheme.primary,
         run: () {
           final prefs = ref.read(appPrefsProvider).value ?? const AppPrefs();
-          final pinned = pinnedAppsForShortcuts(prefs.visibleSuiteApps(suiteApps), prefs);
+          final pinned = pinnedAppsForShortcuts(prefs.visibleSuiteApps(registeredApps), prefs);
           final navContext = Navigator.of(context).context;
           Navigator.of(context).pop();
           showShortcutsDialog(navContext, pinnedApps: pinned);
@@ -196,6 +196,28 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     _controller.text = value;
     _controller.selection = TextSelection.collapsed(offset: value.length);
     setState(() => _query = value.trim());
+  }
+
+  Future<void> _removeRecent(String q) async {
+    try {
+      await ref.read(recentSearchesProvider.notifier).remove(q);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not update recent searches.')));
+      }
+    }
+  }
+
+  Future<void> _clearRecent() async {
+    try {
+      await ref.read(recentSearchesProvider.notifier).clear();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not clear recent searches.')));
+      }
+    }
   }
 
   @override
@@ -260,7 +282,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
-                          onPressed: () => ref.read(recentSearchesProvider.notifier).clear().ignore(),
+                          onPressed: _clearRecent,
                           child: const Text('Clear'),
                         ),
                       ],
@@ -272,10 +294,13 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                       children: [
                         for (final q in recent)
                           InputChip(
-                            label: Text(q),
+                            label: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 180),
+                              child: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
                             visualDensity: VisualDensity.compact,
                             onPressed: () => _applyQuery(q),
-                            onDeleted: () => ref.read(recentSearchesProvider.notifier).remove(q).ignore(),
+                            onDeleted: () => _removeRecent(q),
                           ),
                       ],
                     ),
