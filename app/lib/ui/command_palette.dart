@@ -1,11 +1,11 @@
 import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
 import '../app/diagnostics.dart';
+import '../app/managed_apps.dart';
 import '../app/providers.dart';
 import '../app/recent_searches.dart';
 import '../app/release_notes.dart';
@@ -183,13 +183,21 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           icon: app.icon,
           color: app.color,
           run: () {
-            final messenger = ScaffoldMessenger.of(context);
-            Navigator.of(context).pop();
-            launchUrl(app.page, mode: LaunchMode.externalApplication).then((ok) {
-              if (!ok) {
-                messenger.showSnackBar(SnackBar(content: Text('Could not open ${app.page}')));
-              }
-            });
+            final container = ProviderScope.containerOf(context, listen: false);
+            final messenger = ScaffoldMessenger.maybeOf(context);
+            final nav = Navigator.of(context);
+            final isInstalled = container.read(managedAppsProvider).installed.containsKey(app.id);
+            nav.pop();
+            if (isInstalled) {
+              container.read(managedAppsProvider.notifier).launch(app).catchError((Object e) {
+                if (messenger != null && messenger.mounted) {
+                  final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+                  messenger.showSnackBar(SnackBar(content: Text(msg)));
+                }
+              });
+            } else {
+              nav.push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
+            }
           },
         ),
     ];

@@ -56,6 +56,7 @@ void main() {
           ...suiteOverrides(suite),
           updateCheck.findings.overrideWith((_) async => updates),
           startupUpdateProvider.overrideWith((_) async => null),
+          linkedReleaseDetailsProvider.overrideWith((_) async => const {}),
           linkedReleasesProvider.overrideWith((_) async => const {}),
           backupStatusProvider.overrideWith(
             (_) async => BackupStatus(

@@ -2,7 +2,6 @@ import 'package:brahma_core/brahma_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app.dart';
 import '../app/app_prefs.dart';
@@ -10,6 +9,7 @@ import '../app/apps.dart';
 import '../app/backup.dart';
 import '../app/backup_reminder.dart';
 import '../app/linked_releases.dart';
+import '../app/managed_apps.dart';
 import '../app/providers.dart';
 import 'backup_page.dart';
 import 'command_palette.dart';
@@ -159,7 +159,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     final prefsAsync = ref.watch(appPrefsProvider);
     final prefs = prefsAsync.value ?? const AppPrefs();
     final showWelcome = prefsAsync.hasValue && !prefs.welcomed && !prefs.isCustomized;
-    final linkedTags = ref.watch(linkedReleasesProvider).value ?? const <String, String>{};
+    final linkedDetails =
+        ref.watch(linkedReleaseDetailsProvider).value ?? const <String, LinkedReleaseInfo>{};
     final allSuite = ref.watch(suiteProvider).apps;
     final apps = prefs.visibleSuiteApps(allSuite);
     final linked = prefs.visibleLinkedApps(linkedApps);
@@ -253,7 +254,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       child: Text('More Brahma apps', style: type.titleSmall?.copyWith(color: muted)),
                     ),
                     ..._grid(
-                      [for (final app in linked) _LinkedCard(app, version: linkedTags[app.repo])],
+                      [for (final app in linked) _LinkedCard(app, release: linkedDetails[app.repo])],
                       columns,
                       gap,
                       after: apps.length,
@@ -542,6 +543,27 @@ class _AppCardState extends ConsumerState<_AppCard> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
+                                if (suiteAppVersions[app.identity.id] case final ver?) ...[
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(999),
+                                        color: accent.withValues(alpha: 0.14),
+                                      ),
+                                      child: Text(
+                                        'v$ver',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: type.labelSmall?.copyWith(
+                                          color: accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 if (widget.pinned) ...[
                                   const SizedBox(width: 6),
                                   Icon(Icons.push_pin, size: 14, color: accent),
@@ -738,27 +760,65 @@ class _AppCardState extends ConsumerState<_AppCard> {
   }
 }
 
-/// A linked app's card: the same frame as [_AppCard], without figures. It
-/// opens the app's download page in the browser.
-class _LinkedCard extends StatelessWidget {
-  const _LinkedCard(this.app, {this.version});
+/// A companion Brahma app card managed directly inside the suite: shows latest
+/// version, Get/Install when not installed, Update when a newer release exists,
+/// and Open when installed and up to date.
+class _LinkedCard extends ConsumerWidget {
+  const _LinkedCard(this.app, {this.release});
   final LinkedApp app;
-  final String? version;
+  final LinkedReleaseInfo? release;
 
-  Future<void> _open(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await launchUrl(app.page, mode: LaunchMode.externalApplication)) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not open ${app.page}')));
+  Future<void> _launch(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(managedAppsProvider.notifier).launch(app);
+    } on Object catch (e) {
+      if (messenger != null && messenger.mounted) {
+        final msg = e is ManagedAppException ? e.message : 'Could not open ${app.name}.';
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
+      }
     }
   }
 
+  Future<void> _installOrUpdate(BuildContext context, WidgetRef ref, LinkedReleaseInfo rel) async {
+    var allowUnverified = false;
+    if (rel.checksumsUrl == null) {
+      final ok = await confirmUnverifiedReleaseDialog(context, appName: app.name, tag: rel.tag);
+      if (!ok || !context.mounted) return;
+      allowUnverified = true;
+    }
+    await ref.read(managedAppsProvider.notifier).installOrUpdate(app, rel, allowUnverified: allowUnverified);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = app.color;
     final radius = BorderRadius.circular(24);
+    final managed = ref.watch(managedAppsProvider);
+    final installed = managed.installed[app.id];
+    final job = managed.jobs[app.id];
+    final error = managed.errors[app.id];
+    final hasUpdate =
+        installed != null && release != null && isNewerReleaseVersion(release!.version, installed.version);
+    final canInstall = release != null && release!.canInstall;
+    final versionLabel = hasUpdate
+        ? 'v${installed.version} → ${release!.tag}'
+        : (release?.tag ?? (installed != null ? 'v${installed.version}' : null));
+
+    VoidCallback? primaryTap;
+    if (job == null) {
+      if (hasUpdate && canInstall) {
+        primaryTap = () => _installOrUpdate(context, ref, release!);
+      } else if (installed != null) {
+        primaryTap = () => _launch(context, ref);
+      } else if (canInstall) {
+        primaryTap = () => _installOrUpdate(context, ref, release!);
+      }
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -770,80 +830,133 @@ class _LinkedCard extends StatelessWidget {
             scheme.surfaceContainerLow,
           ],
         ),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: hasUpdate ? accent.withValues(alpha: 0.65) : scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: radius,
-          onTap: () => _open(context),
+          onTap: primaryTap,
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [accent, Color.lerp(accent, Colors.black, 0.25)!],
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [accent, Color.lerp(accent, Colors.black, 0.25)!],
+                        ),
+                      ),
+                      child: Icon(app.icon, color: Colors.white),
                     ),
-                  ),
-                  child: Icon(app.icon, color: Colors.white),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              app.name,
-                              style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (version != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  color: accent.withValues(alpha: 0.14),
-                                ),
+                          Row(
+                            children: [
+                              Flexible(
                                 child: Text(
-                                  version!,
-                                  maxLines: 1,
+                                  app.name,
+                                  style: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                                   overflow: TextOverflow.ellipsis,
-                                  style: type.labelSmall?.copyWith(
-                                    color: accent,
-                                    fontWeight: FontWeight.w600,
-                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              if (versionLabel != null) ...[
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      color: (hasUpdate ? Status.warning.color : accent).withValues(
+                                        alpha: 0.16,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      versionLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: type.labelSmall?.copyWith(
+                                        color: hasUpdate ? Status.warning.color : accent,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          Text(
+                            app.tagline,
+                            style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
                       ),
-                      Text(
-                        app.tagline,
-                        style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(width: 8),
+                    if (job != null)
+                      const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    else if (hasUpdate && canInstall)
+                      FilledButton.tonal(onPressed: primaryTap, child: const Text('Update'))
+                    else if (installed != null)
+                      FilledButton.tonal(onPressed: primaryTap, child: const Text('Open'))
+                    else if (canInstall)
+                      OutlinedButton(onPressed: primaryTap, child: const Text('Get'))
+                    else
+                      Text('Coming soon', style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+                if (job != null) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: job.progress, minHeight: 5),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    job.progress != null ? '${job.message} (${(job.progress! * 100).round()}%)' : job.message,
+                    style: type.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                if (error != null && job == null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(Icons.error_outline, size: 16, color: scheme.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          error,
+                          style: type.bodySmall?.copyWith(color: scheme.error),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
+                      if (canInstall)
+                        TextButton(
+                          onPressed: () => _installOrUpdate(context, ref, release!),
+                          child: const Text('Retry'),
+                        ),
                     ],
                   ),
-                ),
-                Tooltip(
-                  message: 'Opens in your browser',
-                  child: Icon(Icons.open_in_new, size: 18, color: scheme.onSurfaceVariant),
-                ),
+                ],
               ],
             ),
           ),

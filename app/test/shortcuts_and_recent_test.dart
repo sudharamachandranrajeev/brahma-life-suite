@@ -286,6 +286,7 @@ void main() {
               reminderEnabled: true,
             ),
           ),
+          linkedReleaseDetailsProvider.overrideWith((_) async => const {}),
           linkedReleasesProvider.overrideWith((_) async => const <String, String>{}),
         ],
         child: const MaterialApp(home: HomePage()),

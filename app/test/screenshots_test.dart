@@ -102,6 +102,7 @@ void main() {
                 // No GitHub: the panel reads "All clear".
                 updateCheck.findings.overrideWith((_) async => const []),
                 startupUpdateProvider.overrideWith((_) async => null),
+                linkedReleaseDetailsProvider.overrideWith((_) async => const {}),
                 linkedReleasesProvider.overrideWith((_) async => const {}),
                 deviceFactsProvider.overrideWith((_) async => const DeviceFacts()),
                 sentinelRulesProvider.overrideWith(

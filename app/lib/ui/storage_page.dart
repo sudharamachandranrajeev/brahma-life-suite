@@ -48,6 +48,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       if (!mounted) return;
       ref.invalidate(threatsProvider);
       ref.invalidate(osvReportProvider);
+      ref.invalidate(linkedReleaseDetailsProvider);
       ref.invalidate(linkedReleasesProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cleared cached feeds. Fresh data will load on next check.')),
