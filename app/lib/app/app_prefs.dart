@@ -101,8 +101,8 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
   Future<AppPrefs> _current() async => state.value ?? await future;
 
   Future<void> _save(AppPrefs next) async {
-    state = AsyncData(next);
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
+    if (ref.mounted) state = AsyncData(next);
   }
 
   Future<void> setEnabled(String id, bool enabled) async {
@@ -139,6 +139,8 @@ class AppPrefsNotifier extends AsyncNotifier<AppPrefs> {
   }
 
   Future<void> resetDefaults() => _save(const AppPrefs(welcomed: true));
+
+  Future<void> replaceAll(AppPrefs next) => _save(next);
 }
 
 final appPrefsProvider = AsyncNotifierProvider<AppPrefsNotifier, AppPrefs>(AppPrefsNotifier.new);
