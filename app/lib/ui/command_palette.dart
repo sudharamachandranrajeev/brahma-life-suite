@@ -5,10 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app_prefs.dart';
 import '../app/apps.dart';
+import '../app/diagnostics.dart';
 import '../app/providers.dart';
 import '../app/recent_searches.dart';
 import '../app/release_notes.dart';
 import 'backup_page.dart';
+import 'diagnostics_card.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
@@ -162,6 +164,21 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           final navContext = Navigator.of(context).context;
           Navigator.of(context).pop();
           showShortcutsDialog(navContext, pinnedApps: pinned);
+        },
+      ),
+      _Entry(
+        title: 'Diagnostics & support bundle',
+        subtitle: 'Preview, copy, or save a privacy-redacted diagnostics summary',
+        category: 'Suite tool',
+        icon: Icons.monitor_heart_outlined,
+        color: scheme.primary,
+        run: () {
+          final container = ProviderScope.containerOf(context, listen: false);
+          final nav = Navigator.of(context);
+          nav.pop();
+          collectDiagnosticsBundle(container).then((bundle) {
+            if (nav.mounted) showDiagnosticsPreviewDialog(nav.context, bundle);
+          });
         },
       ),
       for (final app in linkedApps)

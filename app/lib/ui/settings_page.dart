@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app/theme_prefs.dart';
 import 'backup_page.dart';
+import 'diagnostics_card.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'storage_page.dart';
@@ -22,6 +23,7 @@ class SettingsPage extends StatelessWidget {
       StorageCard(),
       BackupCard(),
       SuiteProfileCard(),
+      DiagnosticsCard(),
       SyncCard(),
       AppLockCard(),
       HintsCard(),
