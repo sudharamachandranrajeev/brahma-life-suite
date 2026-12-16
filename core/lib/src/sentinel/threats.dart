@@ -228,11 +228,27 @@ class ThreatWatch extends AsyncNotifier<bool> {
 
 final threatWatchProvider = AsyncNotifierProvider<ThreatWatch, bool>(ThreatWatch.new);
 
+const _threatsCacheKey = 'sentinel.threats.list';
+
+/// Forces a fresh CISA KEV threat-feed fetch, surfacing errors to the caller
+/// while preserving any cached offline copy if the refresh fails.
+Future<void> refreshThreatsFeed(WidgetRef ref) async {
+  if (!await ref.read(threatWatchProvider.future)) return;
+  if (!ref.context.mounted) return;
+  final db = ref.read(coreSessionProvider).db;
+  ref.invalidate(threatFeedProvider);
+  final fresh = await ref.read(threatFeedProvider.future);
+  await db.setLocalSetting(_threatsCacheKey, jsonEncode(fresh.toJson()));
+  if (!ref.context.mounted) return;
+  ref.invalidate(threatsProvider);
+  await ref.read(threatsProvider.future);
+}
+
 /// The threat list: the kept copy while fresh, else a new one. Offline, the
 /// kept copy serves however old it is. Null while the watch is off.
 final threatsProvider = FutureProvider<ThreatList?>((ref) async {
   if (!await ref.watch(threatWatchProvider.future)) return null;
-  const key = 'sentinel.threats.list';
+  const key = _threatsCacheKey;
   final db = ref.watch(coreSessionProvider).db;
   ThreatList? kept;
   final saved = await db.localSetting(key);

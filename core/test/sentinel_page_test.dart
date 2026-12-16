@@ -80,6 +80,7 @@ void main() {
           ),
           sentinelChecksProvider.overrideWithValue([multiCheck, clearCheck]),
           threatsProvider.overrideWith((_) async => threatList),
+          osvReportProvider.overrideWith((_) async => OsvReport(DateTime.utc(2026, 12, 16, 18), const [])),
         ],
         child: const MaterialApp(home: SentinelPage()),
       ),
@@ -89,6 +90,11 @@ void main() {
     expect(find.text('2 to look at'), findsOneWidget);
     expect(find.text('1 of 2 security checks clear'), findsOneWidget);
     expect(find.text('Signed rules verified (2026-12-14)'), findsOneWidget);
+    expect(find.text('Security feeds & freshness'), findsOneWidget);
+    expect(find.byTooltip('Refresh signed rules'), findsOneWidget);
+    expect(find.byTooltip('Refresh active threats'), findsOneWidget);
+    expect(find.byTooltip('Refresh OSV advisories'), findsOneWidget);
+    expect(find.byTooltip('Run all security checks'), findsOneWidget);
     expect(find.text('This device (2)'), findsOneWidget);
     expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Global active threats'), findsOneWidget);
@@ -100,5 +106,23 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(find.byType(SentinelPage)));
     final report = container.read(sentinelProvider);
     expect(report.actionableFor(['device']).first.status, Status.serious);
+  });
+
+  test('formatFreshnessLabel handles disabled, missing, clock skew, minutes, hours, and days', () {
+    final now = DateTime.utc(2026, 12, 16, 12, 0);
+    expect(formatFreshnessLabel(now, now: now, enabled: false), 'Turned off');
+    expect(formatFreshnessLabel(null, now: now), 'Not checked yet');
+    expect(formatFreshnessLabel(now.add(const Duration(minutes: 5)), now: now), 'Checked just now');
+    expect(formatFreshnessLabel(now.subtract(const Duration(seconds: 30)), now: now), 'Checked just now');
+    expect(formatFreshnessLabel(now.subtract(const Duration(minutes: 15)), now: now), 'Checked 15 min ago');
+    expect(formatFreshnessLabel(now.subtract(const Duration(hours: 3)), now: now), 'Checked 3 hr ago');
+    expect(
+      formatFreshnessLabel(now.subtract(const Duration(days: 1)), now: now),
+      'Checked 2026-12-15 (1 day ago)',
+    );
+    expect(
+      formatFreshnessLabel(now.subtract(const Duration(days: 5)), now: now),
+      'Checked 2026-12-11 (5 days ago)',
+    );
   });
 }
