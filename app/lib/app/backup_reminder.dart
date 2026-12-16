@@ -11,20 +11,35 @@ import 'backup.dart';
 /// Allowed preset reminder intervals in days.
 const backupReminderIntervals = [7, 14, 30];
 
-/// User preferences for automated local backup reminders.
+/// Preset local backup retention caps (`0` = keep unlimited backups).
+const backupRetentionOptions = [0, 5, 10];
+
+/// Maximum configurable local backup retention cap when auto-pruning is enabled.
+const maxBackupRetentionCount = 100;
+
+/// User preferences for automated local backup reminders and retention.
 class BackupReminderPrefs {
-  const BackupReminderPrefs({this.enabled = true, this.intervalDays = 14});
+  const BackupReminderPrefs({this.enabled = true, this.intervalDays = 14, this.maxLocalBackups = 0});
 
   final bool enabled;
   final int intervalDays;
 
-  Map<String, Object?> toJson() => {'enabled': enabled, 'intervalDays': intervalDays};
+  /// Maximum number of local `.brahma-backup` files to keep (`0` = unlimited).
+  final int maxLocalBackups;
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'intervalDays': intervalDays,
+    'maxLocalBackups': maxLocalBackups,
+  };
 
   static BackupReminderPrefs fromJson(Object? raw) {
     if (raw is! Map) return const BackupReminderPrefs();
     final enabled = raw['enabled'] is bool ? raw['enabled'] as bool : true;
     final days = raw['intervalDays'] is int ? (raw['intervalDays'] as int).clamp(1, 365) : 14;
-    return BackupReminderPrefs(enabled: enabled, intervalDays: days);
+    final rawMax = raw['maxLocalBackups'];
+    final maxBackups = rawMax is int ? (rawMax <= 0 ? 0 : rawMax.clamp(1, maxBackupRetentionCount)) : 0;
+    return BackupReminderPrefs(enabled: enabled, intervalDays: days, maxLocalBackups: maxBackups);
   }
 }
 
@@ -123,7 +138,11 @@ class BackupReminderNotifier extends AsyncNotifier<BackupReminderPrefs> {
     if (!ref.mounted) return;
     final cur = await _current();
     if (!ref.mounted) return;
-    final next = BackupReminderPrefs(enabled: enabled, intervalDays: cur.intervalDays);
+    final next = BackupReminderPrefs(
+      enabled: enabled,
+      intervalDays: cur.intervalDays,
+      maxLocalBackups: cur.maxLocalBackups,
+    );
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
     if (!ref.mounted) return;
     state = AsyncData(next);
@@ -134,7 +153,26 @@ class BackupReminderNotifier extends AsyncNotifier<BackupReminderPrefs> {
     final cur = await _current();
     if (!ref.mounted) return;
     final clamped = intervalDays.clamp(1, 365);
-    final next = BackupReminderPrefs(enabled: cur.enabled, intervalDays: clamped);
+    final next = BackupReminderPrefs(
+      enabled: cur.enabled,
+      intervalDays: clamped,
+      maxLocalBackups: cur.maxLocalBackups,
+    );
+    await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
+    if (!ref.mounted) return;
+    state = AsyncData(next);
+  });
+
+  Future<void> setMaxLocalBackups(int maxCount) => _serialized(() async {
+    if (!ref.mounted) return;
+    final cur = await _current();
+    if (!ref.mounted) return;
+    final sanitizedMax = maxCount <= 0 ? 0 : maxCount.clamp(1, maxBackupRetentionCount);
+    final next = BackupReminderPrefs(
+      enabled: cur.enabled,
+      intervalDays: cur.intervalDays,
+      maxLocalBackups: sanitizedMax,
+    );
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(next.toJson()));
     if (!ref.mounted) return;
     state = AsyncData(next);
@@ -144,9 +182,13 @@ class BackupReminderNotifier extends AsyncNotifier<BackupReminderPrefs> {
     if (!ref.mounted) return;
     await _current();
     if (!ref.mounted) return;
+    final sanitizedMax = next.maxLocalBackups <= 0
+        ? 0
+        : next.maxLocalBackups.clamp(1, maxBackupRetentionCount);
     final sanitized = BackupReminderPrefs(
       enabled: next.enabled,
       intervalDays: next.intervalDays.clamp(1, 365),
+      maxLocalBackups: sanitizedMax,
     );
     await ref.read(coreSessionProvider).db.setLocalSetting(_key, jsonEncode(sanitized.toJson()));
     if (!ref.mounted) return;

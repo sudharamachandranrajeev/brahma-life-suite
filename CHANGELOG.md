@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.14.0 (2026-12-16)
+
+- **Backup auto-retention & safe pruning**: choose **Unlimited** (default), **Last 5**, or **Last 10** under **Settings → Backup & restore → Backup reminder & retention** to automatically prune older `.brahma-backup` files after each new backup (or prune on demand with confirmation), while strictly protecting live databases, symlinks, and `pre-restore-*` snapshots.
+
 ## 1.13.0 (2026-12-16)
 
 - **In-app Help & FAQ refresh**: expanded Brahma Suite's searchable **Help & FAQ** hub with 6 new plain-English guides covering encrypted local & cross-device backups, Sentinel snoozed & muted checks / posture history / report exports, settings profile export/import, redacted diagnostics bundles, What's new, and uninstall data safety, plus updated Quick Search & keyboard shortcut tips (`Ctrl+1..9`, `Ctrl+/`, `?`).

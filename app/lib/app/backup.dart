@@ -138,23 +138,38 @@ Future<void> _atomicWriteBytes(File target, List<int> bytes) async {
   }
 }
 
-/// Lists existing `.brahma-backup` files inside `<dataDir>/backups`, newest first.
+String _normPath(String path) => Platform.isWindows ? path.toLowerCase() : path;
+
+/// Lists existing `.brahma-backup` files inside `<dataDir>/backups`, newest first
+/// (sorted by modification time descending, breaking ties by case-insensitive basename).
 Future<List<File>> listLocalBackups(Directory dataDir) async {
   if (await FileSystemEntity.isLink(dataDir.path)) return const [];
   final dir = Directory('${dataDir.path}${Platform.pathSeparator}backups');
   if (!await dir.exists() || await FileSystemEntity.isLink(dir.path)) return const [];
-  final files = <File>[];
+  final entries = <({File file, DateTime modified, String nameLower})>[];
   try {
     await for (final entity in dir.list(followLinks: false)) {
       if (entity is! File) continue;
       final base = pathBasename(entity.path);
-      if (base.endsWith(backupExtension)) files.add(entity);
+      final lower = base.toLowerCase();
+      if (!lower.endsWith(backupExtension)) continue;
+      try {
+        final stat = await entity.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        entries.add((file: entity, modified: stat.modified, nameLower: lower));
+      } on FileSystemException {
+        // Skip concurrently deleted or unreadable files.
+      }
     }
   } on FileSystemException {
     return const [];
   }
-  files.sort((a, b) => pathBasename(b.path).compareTo(pathBasename(a.path)));
-  return files;
+  entries.sort((a, b) {
+    final byTime = b.modified.compareTo(a.modified);
+    if (byTime != 0) return byTime;
+    return b.nameLower.compareTo(a.nameLower);
+  });
+  return [for (final e in entries) e.file];
 }
 
 /// Number of encrypted local `.brahma-backup` files currently saved on this device.
@@ -619,4 +634,85 @@ Future<File> exportBackupFile({required File sourceBackup, required File destina
   final target = File(targetPath);
   await _atomicWriteBytes(target, bytes);
   return target;
+}
+
+/// Safely prunes the oldest `.brahma-backup` files in `<dataDir>/backups/` so at
+/// most [keepCount] backups remain.
+///
+/// - When [keepCount] `<= 0`, does nothing (unlimited retention).
+/// - Never deletes [keepFile] (e.g. a newly created backup), even if timestamps skew.
+/// - Never follows symlinks, never leaves `<dataDir>/backups/`, and never touches
+///   non-`.brahma-backup` files or `pre-restore-*` snapshot folders.
+Future<({int deletedCount, int bytesFreed})> pruneOldBackups({
+  required Directory dataDir,
+  required int keepCount,
+  File? keepFile,
+}) async {
+  if (keepCount <= 0) return (deletedCount: 0, bytesFreed: 0);
+  if (await FileSystemEntity.isLink(dataDir.path)) return (deletedCount: 0, bytesFreed: 0);
+  final backupsDir = Directory('${dataDir.path}${Platform.pathSeparator}backups');
+  if (!await backupsDir.exists() || await FileSystemEntity.isLink(backupsDir.path)) {
+    return (deletedCount: 0, bytesFreed: 0);
+  }
+
+  String canonicalBackupsDir;
+  try {
+    canonicalBackupsDir = _normPath(await backupsDir.resolveSymbolicLinks());
+  } on FileSystemException {
+    return (deletedCount: 0, bytesFreed: 0);
+  }
+
+  String? canonicalKeep;
+  if (keepFile != null) {
+    try {
+      if (await FileSystemEntity.type(keepFile.path, followLinks: false) == FileSystemEntityType.file) {
+        canonicalKeep = _normPath(await keepFile.resolveSymbolicLinks());
+      }
+    } on FileSystemException {
+      canonicalKeep = _normPath(keepFile.path);
+    }
+  }
+
+  final backups = await listLocalBackups(dataDir);
+  if (backups.length <= keepCount) return (deletedCount: 0, bytesFreed: 0);
+
+  // Preserve keepFile first (if present), then the newest remaining regular backups up to keepCount.
+  final kept = <File>[];
+  final candidates = <File>[];
+  for (final file in backups) {
+    try {
+      if (await FileSystemEntity.type(file.path, followLinks: false) != FileSystemEntityType.file) continue;
+      final resolved = _normPath(await file.resolveSymbolicLinks());
+      if (canonicalKeep != null && resolved == canonicalKeep) {
+        kept.add(file);
+      } else {
+        candidates.add(file);
+      }
+    } on FileSystemException {
+      // Skip vanished files or broken symlinks so they neither abort nor steal a keepCount slot.
+    }
+  }
+  if (kept.length + candidates.length <= keepCount) return (deletedCount: 0, bytesFreed: 0);
+
+  final slotsRemaining = (keepCount - kept.length).clamp(0, candidates.length);
+  final toDelete = candidates.skip(slotsRemaining).toList();
+
+  var deletedCount = 0;
+  var bytesFreed = 0;
+  for (final file in toDelete) {
+    if (!file.path.toLowerCase().endsWith(backupExtension)) continue;
+    try {
+      final entityType = await FileSystemEntity.type(file.path, followLinks: false);
+      if (entityType != FileSystemEntityType.file) continue;
+      final canonicalParent = _normPath(await file.parent.resolveSymbolicLinks());
+      if (canonicalParent != canonicalBackupsDir) continue;
+      final size = (await file.stat()).size;
+      await file.delete();
+      deletedCount++;
+      bytesFreed += size;
+    } on FileSystemException {
+      // Skip locked, symlinked, or concurrently removed files.
+    }
+  }
+  return (deletedCount: deletedCount, bytesFreed: bytesFreed);
 }
