@@ -174,8 +174,8 @@ void main() {
     expect(find.text('App lock is off'), findsOneWidget);
     await tester.tap(find.text('Snooze 30 days').first);
     await settle(tester);
-    expect(find.text('Brahma 9.0.0 is out'), findsNothing);
-    expect(find.text('1 hidden for now.'), findsOneWidget);
+    expect(find.text('1 check snoozed on this device.'), findsOneWidget);
+    expect(find.text('Restore all'), findsOneWidget);
 
     // The fix: a PIN, and the lock is on.
     await tester.tap(find.text('Turn on app lock'));

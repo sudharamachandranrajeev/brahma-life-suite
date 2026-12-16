@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.10.0 (2026-12-16)
+
+- **Sentinel Snoozed & muted checks manager**: Sentinel Settings now lists every snoozed alert with its title and expiry date (`Hidden until YYYY-MM-DD`), letting you **Restore** individual checks or **Restore all** at once, with hardened local snooze storage.
+
 ## 1.9.0 (2026-12-16)
 
 - **Keyboard shortcuts cheat sheet**: press `Ctrl+/` (or `?` on Home when not typing) or pick **Keyboard shortcuts** in Quick Search (`Ctrl+K`) to see all Brahma shortcuts and your live pinned-app keys.
