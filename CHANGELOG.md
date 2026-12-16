@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.1 (2026-12-16)
 
 - **Confirmation e-mails are safer to trust.** A sender's address can be faked, so an e-mail only moves an application to **Applied** by itself when it quotes your reference; a match by the site it came from is now a **Possible confirmation e-mail** for you to confirm. Shared application systems (Jobtrain, Taleo, Workday and others) and bare addresses such as nhs.uk never count as an employer's own site.
 
