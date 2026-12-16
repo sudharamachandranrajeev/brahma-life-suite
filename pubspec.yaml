@@ -114,7 +114,7 @@ hooks:
       source: sqlite3mc
 
 dependency_overrides:
-  # webview_windows 0.4.0 with two fixes: wheel scrolling and new windows
+  # webview_windows 0.4.0 with two changes: no wheel forwarding, new windows
   # (see third_party/webview_windows/UDYOGA-PATCH.md).
   webview_windows:
     path: third_party/webview_windows

@@ -702,16 +702,8 @@ class _WebviewState extends State<Webview> {
                         _controller._setCursorPos(ev.localPosition);
                       }
                     },
-                    onPointerSignal: (signal) {
-                      if (signal is PointerScrollEvent) {
-                        _controller._setScrollDelta(
-                            -signal.scrollDelta.dx, -signal.scrollDelta.dy);
-                      }
-                    },
-                    onPointerPanZoomUpdate: (signal) {
-                      _controller._setScrollDelta(
-                          signal.panDelta.dx, signal.panDelta.dy);
-                    },
+                    // Udyoga patch: wheel and touchpad scrolling are left to the
+                    // app (WebView2 here drops wheel input; see UDYOGA-PATCH.md).
                     child: MouseRegion(
                         cursor: _cursor,
                         child: Texture(

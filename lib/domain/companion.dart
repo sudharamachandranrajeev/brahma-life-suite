@@ -278,10 +278,11 @@ String weakestCompetency(Map<String, int> storiesPer, {required String day, Set<
 }
 
 /// Readiness for interview, per competency, 0 to 100: two confirmed
-/// stories make a competency ready; a draft counts half until confirmed.
+/// stories make a competency ready. Drafts (from check-ins and documents,
+/// often tagged with many competencies at once) count only once the
+/// candidate has checked them, so unread drafts never show as ready.
 Map<String, int> readiness(Map<String, ({int confirmed, int drafts})> stories) => {
-  for (final c in competencyNames.keys)
-    c: (((stories[c]?.confirmed ?? 0) * 50 + (stories[c]?.drafts ?? 0) * 25)).clamp(0, 100),
+  for (final c in competencyNames.keys) c: ((stories[c]?.confirmed ?? 0) * 50).clamp(0, 100),
 };
 
 /// Readiness snapshots by day ("2026-11-15"), then competency: the days

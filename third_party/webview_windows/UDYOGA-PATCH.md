@@ -1,15 +1,17 @@
 # Udyoga patch to webview_windows 0.4.0
 
 Copied unchanged from pub.dev webview_windows 0.4.0 (BSD 3-Clause, see LICENSE),
-except two changes in `windows/webview.cc`.
+except two changes: one in `lib/src/webview.dart` and one in `windows/webview.cc`.
 
-`Webview::SendScroll`:
+`lib/src/webview.dart`, the `Webview` widget's `Listener`:
 
-- Before: mouse-wheel input was sent to point (0, 0), the top-left corner of the page.
-  Pages that scroll inside panels rather than as a whole (LinkedIn job search) did not
-  scroll with the mouse wheel.
-- After: it is sent to the last mouse position (`last_cursor_pos_`), like a real
-  mouse.
+- Before: mouse-wheel and touchpad scrolling were sent to WebView2 with
+  `SendMouseInput`. In this hosting (a composition controller on a message-only
+  window) WebView2 drops them: the page never gets a wheel event, at any point
+  (checked with a test app on 16 Dec 2026, with and without a cursor position).
+- After: they are not sent; Udyoga scrolls the page by script
+  (`wheelScrollScript` in `lib/ui/site_browser.dart`), so nothing scrolls twice if
+  a later WebView2 starts taking them.
 
 `NewWindowRequested`, policy `ShowInSameWindow`:
 

@@ -289,6 +289,7 @@ class _Readiness extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ready = readiness(CompanionBook.tally(stories));
+    final unchecked = stories.where((s) => !s.confirmed).length;
     final history = ref.watch(readinessHistoryProvider).value ?? const {};
     final trend = readinessTrend(history, ready, day: today());
     String change(int n) => n > 0 ? '+$n' : '$n';
@@ -307,6 +308,13 @@ class _Readiness extends ConsumerWidget {
               'Overall $overall% ready, ${overall > w ? 'up' : 'down'} ${(overall - w).abs()} '
                   'since ${niceDate(trend!.since)}.',
           }, style: Theme.of(context).textTheme.bodySmall),
+          if (unchecked > 0)
+            Text(
+              '$unchecked draft ${unchecked == 1 ? 'story is' : 'stories are'} not counted until you '
+              'check ${unchecked == 1 ? 'it' : 'them'} in Your stories.',
+              key: const ValueKey('readiness-unchecked'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           for (final e in ready.entries)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

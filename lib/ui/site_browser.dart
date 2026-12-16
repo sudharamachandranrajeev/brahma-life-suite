@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -229,6 +230,54 @@ const selectListScript = r'''
   window.addEventListener('resize', function () { if (sel) open(sel); });
 })();
 ''';
+
+/// How far one wheel step scrolls a page inside Udyoga, against Flutter's
+/// scroll delta (60 a notch): about 100 pixels, as in a browser.
+const wheelPixels = 5 / 3;
+
+/// Scrolls the page by [by] (pixels) at [at] (the pointer, in the page's
+/// pixels): the innermost box under the pointer that can still scroll that
+/// way (a list or panel), through open shadow roots and same-site frames,
+/// else the page itself. Udyoga reads nothing back from it.
+String wheelScrollScript(Offset at, Offset by) {
+  String n(double v) => v.isFinite ? v.toStringAsFixed(1) : '0';
+  return '''(function (x, y, dx, dy) {
+  function can(el, dx, dy) {
+    var s = getComputedStyle(el);
+    var oy = /(auto|scroll|overlay)/.test(s.overflowY), ox = /(auto|scroll|overlay)/.test(s.overflowX);
+    var v = dy !== 0 && oy && el.scrollHeight > el.clientHeight + 1 &&
+      (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+    var h = dx !== 0 && ox && el.scrollWidth > el.clientWidth + 1 &&
+      (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0);
+    return v || h;
+  }
+  var doc = document, win = window;
+  for (var depth = 0; depth < 5; depth++) {
+    var el = doc.elementFromPoint(x, y);
+    while (el && el.shadowRoot && el.shadowRoot.elementFromPoint) {
+      var inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    if (el && el.tagName === 'IFRAME') {
+      var fd = null;
+      try { fd = el.contentDocument; } catch (e) {}
+      if (fd) {
+        var r = el.getBoundingClientRect();
+        x -= r.left + el.clientLeft; y -= r.top + el.clientTop;
+        doc = fd; win = el.contentWindow;
+        continue;
+      }
+    }
+    for (var p = el; p && p.nodeType === 1; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) {
+      if (p === doc.documentElement || p === doc.body) break;
+      if (can(p, dx, dy)) { p.scrollBy(dx, dy); return; }
+    }
+    win.scrollBy(dx, dy);
+    return;
+  }
+})(${n(at.dx)}, ${n(at.dy)}, ${n(by.dx)}, ${n(by.dy)})''';
+}
 
 /// An employer's or job board's site opened inside Udyoga, so the candidate
 /// applies there (signing in and pressing submit themselves) while Udyoga
@@ -571,10 +620,24 @@ class _WindowsSiteBrowser implements SiteBrowser {
       rethrow;
     }
     if (_closed) return null;
-    return _view = win.Webview(c);
+    // The web view drops wheel input sent to it (its page never sees a
+    // wheel event), so the wheel and touchpad scroll the page by script:
+    // the part under the pointer that can scroll that way, else the page.
+    return _view = Listener(
+      onPointerSignal: (e) {
+        if (e is PointerScrollEvent) _wheel(e.localPosition, e.scrollDelta * wheelPixels);
+      },
+      onPointerPanZoomUpdate: (e) => _wheel(e.localPosition, -e.panDelta),
+      child: win.Webview(c),
+    );
   }
 
   Future<Object?> _run(String script) async => _controller?.executeScript(script);
+
+  void _wheel(Offset at, Offset by) {
+    if (by == Offset.zero) return;
+    unawaited(_run(wheelScrollScript(at, by)).catchError((Object _) => null));
+  }
 
   @override
   Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) =>
