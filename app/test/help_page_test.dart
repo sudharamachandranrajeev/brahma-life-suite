@@ -44,6 +44,9 @@ void main() {
     expect(filterHelpArticles(brahmaHelpArticles, query: 'snoozed'), isNotEmpty);
     expect(filterHelpArticles(brahmaHelpArticles, query: 'settings profile'), isNotEmpty);
     expect(filterHelpArticles(brahmaHelpArticles, query: 'ctrl+1'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: "what's new"), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'uninstall'), isNotEmpty);
+    expect(filterHelpArticles(brahmaHelpArticles, query: 'ctrl+/'), isNotEmpty);
   });
 
   testWidgets('HelpPage searches, filters by category, and expands answers', (tester) async {

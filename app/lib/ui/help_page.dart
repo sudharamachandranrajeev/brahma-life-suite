@@ -229,10 +229,10 @@ const brahmaHelpArticles = <HelpArticle>[
     title: 'How do I share a Diagnostics & support bundle safely?',
     body:
         'Open Settings → Diagnostics & support bundle (or search "Diagnostics" in Quick Search) '
-        'to Preview, Copy summary (Markdown), or Save JSON…. The bundle includes only your app '
-        'version, OS family, aggregate database/cache sizes, backup freshness, and Sentinel posture '
-        'counts — automatically redacted so keys, tokens, emails, sync URLs, file paths, and '
-        'personal records are never included.',
+        'to tap "Preview", "Copy summary" (Markdown), or "Save JSON…". The bundle includes your '
+        'app version, OS family, theme, app counts, aggregate database/cache sizes, backup '
+        'freshness, Sentinel posture counts, and lock/sync status — automatically redacted so '
+        'keys, tokens, emails, sync URLs, file paths, and personal records are never included.',
     keywords: ['diagnostics', 'support bundle', 'troubleshoot', 'redacted', 'report', 'copy', 'json'],
   ),
   HelpArticle(
