@@ -49,9 +49,11 @@ device unless you turn on sync through a server you own.
 - ⌨️ **Fast keyboard navigation** – press `Ctrl+K` (`⌘+K` on macOS) for **Quick Search** with
   recent-query chips, `Ctrl+1` through `Ctrl+9` to launch pinned apps instantly, and `Ctrl+/` or
   `?` on Home to open the **Keyboard shortcuts** cheat sheet.
-- 🧩 **Seven apps in one** – money, career, property, cars, learning, shopping and social media,
-  each in its own look. Ten more Brahma family apps appear as linked cards with live release
-  version badges.
+- 🧩 **Seven apps in one + in-suite App Manager** – money, career, property, cars, learning,
+  shopping and social media run directly inside Brahma with live version badges. Ten companion
+  Brahma family apps can be downloaded, SHA-256 verified, installed into Brahma's managed apps
+  folder, updated (individually or via **Update all**), launched, and uninstalled directly inside
+  the suite — no external browser links required.
 - 🔒 **Encrypted on your device** – each app's data lives in its own encrypted SQLite database
   (`SQLite3MultipleCiphers`), with keys stored in your operating system's secure keychain.
 - 🛡️ **Sentinel security watch** – built-in security check-up with a Posture Card, per-app Home
@@ -60,8 +62,9 @@ device unless you turn on sync through a server you own.
   manager, Daily/Weekly digest reminders, and redacted **Markdown / JSON** report exports.
 - 💾 **Encrypted local & cross-device backups** – create, verify, import, save copies of, and
   restore passphrase-encrypted `.brahma-backup` archives (Argon2id + XChaCha20-Poly1305) under
-  **Settings → Backup & restore**, with optional portable key sealing for moving to a new device
-  and configurable **7 / 14 / 30 day** backup reminders.
+  **Settings → Backup & restore**, with a live local passphrase strength meter, one-tap
+  **Verify all** health check, optional portable key sealing, auto-retention (**Unlimited**,
+  **Last 5**, **Last 10**), and configurable **7 / 14 / 30 day** backup reminders.
 - 🔄 **End-to-end encrypted sync (optional)** – start with **Keep everything on this device**, or
   sync through your own home server or free Cloudflare worker. One account unlocks every Brahma
   app; add a new device by scanning a code.
@@ -72,8 +75,9 @@ device unless you turn on sync through a server you own.
   (version, OS, storage sizes, backup freshness, Sentinel posture) under **Settings → Diagnostics &
   support bundle** or Quick Search.
 - 🔐 **Optional App lock** – protect Brahma with a PIN, fingerprint, face unlock, or Windows Hello.
-- 🧹 **Storage cleaner** – view every app's encrypted database size and safely clear temporary
-  cache files and cached feeds without touching your databases.
+- 🧹 **Storage cleaner** – view every app's encrypted database size, local `.brahma-backup`
+  archive space, and installed companion app storage, and safely clear temporary cache, installer
+  temp downloads, and cached feeds without touching your databases.
 - 💬 **Built-in Help, What's new & Appearance** – searchable **Help & FAQ**, automatic post-update
   **What's new** release notes, **System / Light / Dark** theme switching, **Ask AI**, and
   **Report a problem**.
@@ -92,8 +96,9 @@ Seven apps run **inside** Brahma. Each one also ships on its own.
 | [Bhojana](https://github.com/sudharamachandranrajeev/bhojana-grocery-shopping) | Shopping: lists and UK grocery prices compared across shops |
 | [Vani](https://github.com/sudharamachandranrajeev/vani-social-media-manager) | Social media: scheduled posts, one inbox and alerts |
 
-These run **on their own** for now. Their cards on the Brahma Home screen show their latest release
-and open their download page.
+These companion apps are managed directly **inside Brahma** — tap **Get**, **Update**, or
+**Open** on Home, or use **Settings → Choose & manage apps** to **Check for updates**,
+**Update all**, or **Uninstall** (always asking before deleting saved data).
 
 | App | What it does for you |
 | --- | --- |

@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.21.0 (2026-12-16)
+
+- **In-suite App Manager polish**: added **Check for updates** (`clearLinkedReleasesCache` + live refresh) and **Update all (N)** in **Settings → Choose & manage apps**, and updated the in-app **Help & FAQ** and `README.md` guides for the in-suite App Store & Manager, passphrase strength meter, and storage breakdowns.
+
 ## 1.20.0 (2026-12-16)
 
 - **Built-in module upgrades**: pulled the latest upstream `main` releases for **Udyoga (`0.11.0` → `0.12.3`)** (Case Studies, Profile Interview, Question Inventory, Employer Notes, Form Fill, Research Mode, Learn Use) and **Vidya (`0.5.0` → `0.6.1`)** (Work Log, Work Topics, spoken interview improvements), and refreshed bundled version badges in Home and **Settings → Manage apps**.

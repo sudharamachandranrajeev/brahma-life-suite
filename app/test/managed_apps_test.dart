@@ -515,6 +515,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byTooltip('Check for updates'), findsOneWidget);
+    expect(find.text('Update all (1)'), findsOneWidget);
     expect(find.text('v0.10.0 → v0.11.0'), findsOneWidget);
     expect(find.text('Update'), findsOneWidget);
     expect(find.text('Open'), findsNWidgets(2));
