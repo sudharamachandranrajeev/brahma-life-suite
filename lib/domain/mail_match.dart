@@ -79,6 +79,24 @@ const sharedPortals = [
   'indeedemail.com',
   'reed.co.uk',
   'trac.jobs',
+  // Application systems many employers share (one host per employer at
+  // most, so the sender's site says nothing about which employer).
+  'jobtrain.co.uk',
+  'tal.net',
+  'taleo.net',
+  'oraclecloud.com',
+  'successfactors.com',
+  'successfactors.eu',
+  'smartrecruiters.com',
+  'greenhouse.io',
+  'lever.co',
+  'workable.com',
+  'icims.com',
+  'teamtailor.com',
+  'pinpointhq.com',
+  'applytojob.com',
+  'eploy.net',
+  'networxrecruitment.com',
 ];
 
 /// Whether [hostOrEmail] is on a [sharedPortals] site.
@@ -99,9 +117,11 @@ String _host(String hostOrEmail) => (hostOrEmail.contains('@') ? hostOrEmail.spl
 String siteOf(String hostOrEmail) {
   final h = _host(hostOrEmail);
   final parts = h.split('.').where((p) => p.isNotEmpty).toList();
+  const second = {'co', 'org', 'nhs', 'gov', 'ac', 'ltd', 'plc', 'net', 'sch', 'police', 'mod'};
+  // A bare public suffix such as nhs.uk or co.uk is nobody's site.
+  if (parts.length == 2 && second.contains(parts[0])) return '';
   if (parts.length <= 2) return parts.join('.');
   if (h.endsWith('.service.gov.uk')) return parts.sublist(parts.length - 4).join('.');
-  const second = {'co', 'org', 'nhs', 'gov', 'ac', 'ltd', 'plc', 'net', 'sch', 'police', 'mod'};
   final n = second.contains(parts[parts.length - 2]) ? 3 : 2;
   return parts.sublist(parts.length - n).join('.');
 }
@@ -285,10 +305,14 @@ MailMatch? matchConfirmation(
       because.add('it came from $sender, the job site you applied on (many employers use it)');
       score += 1;
     }
-    final sure = strongRef || ((quoted || title != null) && bySite);
+    // Only a strong reference moves an application by itself: a sender's
+    // address can be forged, so a site match is a suggestion to confirm.
+    final sure = strongRef;
     // On a shared job site, the employer or the reference must be named.
     final maybe =
-        (title != null && employer != null) || (quoted && (employer != null || title != null || byPortal));
+        ((quoted || title != null) && bySite) ||
+        (title != null && employer != null) ||
+        (quoted && (employer != null || title != null || byPortal));
     if (sure || maybe) found.add((match: MailMatch(a, because, sure: sure), score: score));
   }
   if (found.isEmpty) return null;
