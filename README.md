@@ -56,7 +56,7 @@ device unless you turn on sync through a server you own.
   (`SQLite3MultipleCiphers`), with keys stored in your operating system's secure keychain.
 - 🛡️ **Sentinel security watch** – built-in security check-up with a Posture Card, per-app Home
   badges, active global threats (CISA KEV), bundled library advisories (OSV.dev), Ed25519-signed
-  rules verification, a 90-day privacy-safe Posture History timeline, a **Snoozed & muted checks**
+  rules verification, a 90-entry privacy-safe Posture History timeline, a **Snoozed & muted checks**
   manager, Daily/Weekly digest reminders, and redacted **Markdown / JSON** report exports.
 - 💾 **Encrypted local & cross-device backups** – create, verify, import, save copies of, and
   restore passphrase-encrypted `.brahma-backup` archives (Argon2id + XChaCha20-Poly1305) under
@@ -196,7 +196,7 @@ Brahma requires GTK 3, `libsecret`, and a running desktop keyring (GNOME Keyring
 
 1. Pick **Keep everything on this device** to start immediately offline (you can turn on sync
    later under **Settings → Sync**).
-2. Tap **Choose my apps** on the welcome card — or **Manage apps** any time — to hide apps you
+2. Tap **Choose apps** on the welcome card — or **Manage apps** any time — to hide apps you
    don't use and pin your favourites.
 3. Tap any app card (for example **Artha**) to open it. Tap **All apps** (grid icon) to return
    Home, or press `Ctrl+K` to jump anywhere.
@@ -205,11 +205,13 @@ Brahma requires GTK 3, `libsecret`, and a running desktop keyring (GNOME Keyring
 
 1. Set up your own sync server on a home Linux box or a free Cloudflare plan using the
    [sync server guide](server/README.md).
-2. Open **Settings → Set up sync**, choose **Home server** or **Cloud server**, and paste your
-   setup link (or tap **Find my home server** on the same Wi-Fi).
+2. Open **Settings → Sync → Set up sync**, choose **Home server** or **Cloud server**, tap
+   **I've done this, connect**, and paste your setup link (or tap **Find my home server** on the
+   same Wi-Fi).
 3. Tap **Create account** and **write down your recovery key** somewhere safe.
-4. On another device, open **Settings → Add a device** on the first device and scan or paste the
-   pairing code on the new one.
+4. On another device, open **Settings → Sync → Add a device** on the first device; on the new
+   device choose **Join from another device**, scan the QR code or paste the pairing link, and
+   confirm the matching code.
 
 ## ⬆️ Updating
 
@@ -227,7 +229,7 @@ summarizes the changes.
 
 ```mermaid
 flowchart LR
-    U["📱💻 Brahma Suite<br/>7 encrypted SQLite DBs"] -->|"Keys stay in OS Keychain"| K["🔐 KeyVault"]
+    U["📱💻 Brahma Suite<br/>Encrypted SQLite DBs (suite + 7 apps)"] -->|"Keys stay in OS Keychain"| K["🔐 KeyVault"]
     U -->|"Optional E2EE sync"| S[("🏠 Your Sync Server<br/>Home or Cloudflare")]
     U -->|"Passphrase-encrypted<br/>Argon2id + XChaCha20"| B["💾 .brahma-backup"]
     U -->|"Optional checks<br/>(toggleable in Sentinel)"| N["🛡️ GitHub / CISA KEV / OSV"]
@@ -253,9 +255,9 @@ to sync between devices.
 <summary><b>How do I back up or move my data to a new computer or phone?</b></summary>
 
 Open **Settings → Backup & restore** and tap **Create encrypted backup** (choose a strong
-passphrase). To restore on a *different* device, enable **Include database key for moving to
-another device** when creating the backup, save a copy with **Save copy**, then use **Import from
-file…** and **Restore** on the new device.
+passphrase). To restore on a *different* device, keep **Include database key (portable across
+devices)** turned on (enabled by default) when creating the backup, save a copy using **Save a copy
+to another folder** (save icon), then use **Import from file…** and **Restore** on the new device.
 </details>
 
 <details>
@@ -319,7 +321,7 @@ TypeScript / Cloudflare Workers (`server/`, `watch/`).
 | `watch/` | Brahma Watch Cloudflare Worker for property alerts ([watch/README.md](watch/README.md)) |
 
 **Prerequisites:** [Git](https://git-scm.com) and [Flutter](https://flutter.dev) 3.47+. On Linux
-also install `clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev`.
+also install `clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libwebkit2gtk-4.1-dev libmpv-dev libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev`.
 
 ```bash
 git clone https://github.com/sudharamachandranrajeev/brahma-life-suite
@@ -328,14 +330,14 @@ flutter pub get
 flutter run -d linux        # or windows, or an Android device
 
 # Format, analyze, and test
-dart format --line-length 110 lib test
+dart format lib test
 flutter analyze
 flutter test
 ```
 
 A `v*` git tag triggers `.github/workflows/release.yml`, which builds, smoke-tests (Ubuntu 24.04,
-Fedora, Arch, Android emulator), signs `SHA256SUMS.txt`, and publishes Windows, Linux, and Android
-artifacts. Full version history: [CHANGELOG.md](CHANGELOG.md).
+Fedora, Arch, Android emulator), generates `SHA256SUMS.txt`, and publishes Windows, Linux, and
+Android artifacts. Full version history: [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
