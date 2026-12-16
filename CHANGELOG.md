@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.3 (2026-12-16)
 
 - **The mouse wheel scrolls job sites inside Udyoga (Windows).** 0.12.2's wheel fix did not reach the page: the web view drops wheel input. Udyoga now scrolls the page itself: the list or panel under the pointer when it can scroll that way, else the whole page. Touchpad scrolling works the same way.
 - **Interview readiness counts only stories you have checked.** Drafts from check-ins and documents (often tagged with many skills at once) used to count half each, so a few unread drafts could show almost every skill as 100% ready. They now count once you confirm them in **Your stories**, and the card says how many drafts are waiting. Expect your readiness to drop the first time you open the Coach page.
