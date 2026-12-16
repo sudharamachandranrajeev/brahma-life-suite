@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.7.0 (2026-12-15)
+
+- **In-app "What's new" release notes**: shows a dismissible banner once after each Brahma Suite update (silent on brand-new installs so onboarding stays calm) and opens a clean plain-English changelog from Home, **Settings → What's new**, or Quick Search (`Ctrl+K`).
+
 ## 1.6.0 (2026-12-15)
 
 - **Automated backup reminder badge**: Sentinel and the Home glance strip now alert you when no encrypted local `.brahma-backup` has been taken within your chosen interval (default **14 days**, configurable to **7 / 14 / 30 days** or off in **Settings → Backup & restore**), with a one-tap **Back up now** quick fix.

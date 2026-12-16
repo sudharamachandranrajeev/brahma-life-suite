@@ -5,10 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/apps.dart';
 import '../app/providers.dart';
+import '../app/release_notes.dart';
 import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
+import 'whats_new_page.dart';
 
 /// Opens a Raycast-style quick search dialog across every built-in app,
 /// linked app, and suite tool (Sentinel, Manage apps, Settings).
@@ -132,6 +134,17 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         run: () {
           Navigator.of(context).pop();
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpPage()));
+        },
+      ),
+      _Entry(
+        title: "What's new",
+        subtitle: 'Read release notes for Brahma Suite v$latestReleaseVersion and earlier',
+        category: 'Suite tool',
+        icon: Icons.new_releases_outlined,
+        color: scheme.primary,
+        run: () {
+          Navigator.of(context).pop();
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WhatsNewPage()));
         },
       ),
       for (final app in linkedApps)

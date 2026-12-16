@@ -17,6 +17,7 @@ import 'help_page.dart';
 import 'hosted_app.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
+import 'whats_new_page.dart';
 
 /// The life dashboard: a greeting, then one card per app with its figures
 /// for today. A card opens the app.
@@ -123,6 +124,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       onSearch: _openSearch,
                     ),
                     const SentinelDigestBanner(),
+                    const WhatsNewBanner(),
                     if (showWelcome) ...[
                       const SizedBox(height: 16),
                       _WelcomeAppsCard(
