@@ -20,6 +20,7 @@ import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard, markNotAppliedA
 import 'common.dart';
 import 'company_profile_page.dart';
 import 'handoff_suggestions.dart';
+import 'learn_use_ui.dart' show EmployerTipsCard;
 import 'kit/kit.dart';
 import 'look.dart';
 import 'offer_checks.dart';
@@ -669,6 +670,8 @@ class ApplicationPage extends ConsumerWidget {
           ),
         ),
         if (a.jobId != null) JobReadinessCard(a.jobId!),
+        // What the employer's own pages tell applicants (plan L3).
+        if (stage.open) EmployerTipsCard(a.company),
         // Closed applications keep a reminder too: ask for feedback after a
         // rejection, withdraw the others after accepting.
         if (stage.open || a.followUp != null)

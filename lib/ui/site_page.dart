@@ -17,6 +17,7 @@ import '../domain/form_fill.dart';
 import '../domain/insights.dart';
 import '../domain/json.dart';
 import '../domain/learn_browsing.dart';
+import '../domain/learn_use.dart' show LearnUseBook;
 import '../domain/linkedin.dart' show LinkedInTool;
 import '../domain/pipeline.dart';
 import '../domain/question_inventory.dart' show QuestionGroup;
@@ -30,6 +31,7 @@ import 'form_fill_ui.dart';
 import 'kit/kit.dart';
 import 'jobs_page.dart';
 import 'learn_ui.dart';
+import 'learn_use_ui.dart' show EmployerTipsCard;
 import 'linkedin_page.dart' show openLinkedInTool;
 import 'page_reader_sheet.dart';
 import 'research_ui.dart';
@@ -510,6 +512,17 @@ class _SitePageState extends ConsumerState<SitePage> {
               applicationId: t.applicationId,
             ),
           );
+    // A watched employer with no careers page yet gets the one its notes
+    // came from, when its own applications or saved jobs are on that site.
+    if (added > 0 && mounted) {
+      final own = [
+        for (final k in known)
+          if (resemblesEmployer(k.company, employer)) k.url,
+      ];
+      if (own.isNotEmpty && (await session.book.giveWatchCareersPage(employer, linkedUrls: own)).isNotEmpty) {
+        if (mounted) ref.changed();
+      }
+    }
     final coverage = await session.book.employerCoverage(employer);
     if (!mounted || t.url != url) return;
     show(
@@ -1380,6 +1393,8 @@ class _SidePanel extends ConsumerWidget {
                     const SkeletonCards(count: 1)
                   else ...[
                     _JobCard(a, onSent: onSent),
+                    // The employer's tips and tests, while filling in its form.
+                    EmployerTipsCard(a.company),
                     ApplicationSections(a.id),
                   ],
                   const _CopyAnswers(),

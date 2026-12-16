@@ -644,6 +644,35 @@ Set<String> _stagesIn(String s) => {
     if (e.value.hasMatch(s)) e.key,
 };
 
+/// The hiring stages [text] names: apply, screen, test, interview,
+/// decision and checks, in that order. Lines over 500 characters name none.
+/// For patterns across employers and the follow-up reminder (plan L3, L4).
+List<String> hiringStagesIn(String text) => text.length > maxPersonCheck
+    ? const []
+    : [
+        for (final k in _stages.keys)
+          if (_stagesIn(text).contains(k)) k,
+      ];
+
+/// Interview formats, by what Udyoga calls them.
+final _formats = <String, RegExp>{
+  'Face-to-face': _ci(r'face[- ]to[- ]face|in[- ]person|at (our|the) (office|site)|on[- ]?site'),
+  'Video': _ci(r'\bvideo\b|\bteams\b|\bzoom\b|\bonline interview'),
+  'Phone': _ci(r'\bphone\b|telephone'),
+  'Panel': _ci(r'\bpanel\b'),
+  'Competency based': RegExp(r'[Cc]ompetenc(y|ies)|\bSTAR\b'),
+  'Values based': _ci(r'values[- ]based'),
+  'Strengths based': _ci(r'strengths?[- ]based'),
+  'Technical': _ci(r'technical interview|case study'),
+};
+
+/// The interview formats [text] describes ("Face-to-face", "Panel",
+/// "Competency based"), in a fixed order. For practice and patterns.
+List<String> interviewFormatsIn(String text) => [
+  for (final e in _formats.entries)
+    if (text.length <= 2000 && e.value.hasMatch(text)) e.key,
+];
+
 final _step = _ci(r'^(?:(?:step|stage)\s*(\d{1,2})\b\s*[.):\-–]?|(\d{1,2})\s*[.):\-–])\s*(.{2,})$');
 
 ({int n, String text})? _stepOf(String line) {
