@@ -1,7 +1,7 @@
 name: vidya
 description: "Vidya - learning and knowledge management: programs, courses, skills, portfolio, notes, progress metrics and achievements (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.5.0+8
+version: 0.6.1+10
 
 environment:
   sdk: ^3.13.5
@@ -13,13 +13,15 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/brahma-life-suite.git
       path: core
+      # Work-log bridge (brahma PR #24); drop the ref once it is merged.
+      ref: 4da3da9daf734b3a4d0bc5317417b377160921f1
   # Shared motion and components (the kit), painted in moss and clay through
   # a KitPalette. A local pubspec_overrides.yaml can point it at a checkout.
   ui_kit:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/ui_kit
-      ref: v0.5.0
+      ref: v0.5.1
   # The spoken interviewer shared with Udyoga: Kokoro voice, Moonshine
   # transcripts, probes, personas, verified-quote scoring and the camera
   # setup check. Speech models are downloaded only when the learner asks.
@@ -28,7 +30,10 @@ dependencies:
     git:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/interview_engine
-      ref: v0.5.0
+      ref: v0.5.1
+  # SHA-256 of Sachiva's work-log file, so an unchanged file is not read
+  # again.
+  crypto: ^3.0.6
   drift: ^2.35.2
   # libmpv is opened with dlopen only when a take is played (lib/ui/mpv_loader.dart).
   ffi: ^2.2.0
@@ -75,6 +80,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Topic ideas for "From your work" (suggestions from Sachiva's work log),
+  # in Vidya's own words: titles only.
+  assets:
+    - assets/data/work_topics.json
   # Inter for reading (built for screens, sharp at small sizes); Plus Jakarta
   # Sans for headings. Both SIL OFL 1.1, bundled so no font is fetched.
   fonts:

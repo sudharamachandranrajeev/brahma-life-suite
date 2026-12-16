@@ -89,7 +89,8 @@ jobs:
           VIDYA_KEY_PASSWORD: ${{ secrets.VIDYA_KEY_PASSWORD }}
         run: |
           flutter build apk --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/Vidya-${{ needs.version.outputs.version }}-android.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,6 +106,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install unzip (the runner image has none; the Flutter setup needs it on a cache miss)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -113,7 +118,8 @@ jobs:
       - name: Build
         run: |
           flutter build windows --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
       - name: Bundle the Visual C++ runtime
         run: |
           # So the app runs on a fresh Windows without the VC++ redistributable.
@@ -190,7 +196,8 @@ jobs:
       - name: Build
         run: |
           flutter build linux --release \
-            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }}
+            --build-name=${{ needs.version.outputs.name }} --build-number=${{ needs.version.outputs.build }} \
+            --dart-define=VIDYA_VERSION=${{ needs.version.outputs.version }}
       - name: Tarball
         run: |
           version=${{ needs.version.outputs.version }}
@@ -359,7 +366,7 @@ jobs:
         run: |
           tag=${GITHUB_REF#refs/tags/}
           flags=()
-          [[ $tag == *-* || $tag == v0.* ]] && flags+=(--prerelease)
+          [[ $tag == *-* ]] && flags+=(--prerelease)
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
           else

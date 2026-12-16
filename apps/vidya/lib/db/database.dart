@@ -31,6 +31,7 @@ part 'database.g.dart';
     LearnReviews,
     BridgeStudyPlans,
     BridgeStudyProgress,
+    BridgeWorkLog,
     Prefs,
     Outbox,
     SyncCursors,
@@ -65,11 +66,12 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'learn_reviews',
     'bridge_study_plans',
     'bridge_study_progress',
+    'bridge_work_log',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -208,6 +210,13 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
         for (final sql in _v12Indexes) {
           await customStatement(sql);
         }
+      }
+      if (from < 13) {
+        // Sachiva's work log, read only. A new table only: no row is touched.
+        final tables = await customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .map((r) => r.read<String>('name'))
+            .get();
+        if (!tables.contains(bridgeWorkLog.actualTableName)) await m.createTable(bridgeWorkLog);
       }
     },
   );

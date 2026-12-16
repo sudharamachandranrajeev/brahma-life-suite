@@ -356,7 +356,8 @@ class LearningBook {
           content: p.type == 'quiz' && known.type == 'quiz'
               ? mergeQuizContent(p.content, known.content)
               : p.content,
-          retired: unretire ? '' : known.retired,
+          // One the learner skipped stays skipped.
+          retired: unretire && !isSkipped(known) ? '' : known.retired,
         );
         if (next != known) await save(db.learnItems, next, id);
         continue;
@@ -386,7 +387,7 @@ class LearningBook {
   /// ids a plan item with that link would have.
   static List<PlanItem> _resourceItems(List<String> resources) => [
     for (final r in resources)
-      if (resourceItem(r) case final x when x.title.isNotEmpty)
+      if (resourceItem(r) case final x when x.title.isNotEmpty && !isJobAdvert(x.url))
         PlanItem(
           type: x.type,
           title: x.title,
@@ -1165,6 +1166,12 @@ class LearningBook {
     }
     return n;
   }
+
+  /// Sets [i] aside because the learner chose to skip it: kept, no longer
+  /// counted or next up, and not brought back by a plan sent again. "Use
+  /// again" on its topic undoes it.
+  Future<void> skipItem(StudyItem i, {required String today}) =>
+      save(db.learnItems, i.copyWith(retired: '$skippedMark$today'), i.id);
 
   /// Puts a retired item back in use.
   Future<void> unretireItem(StudyItem i) => save(db.learnItems, i.copyWith(retired: ''), i.id);

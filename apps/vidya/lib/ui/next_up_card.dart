@@ -75,6 +75,19 @@ class NextUpCard extends ConsumerWidget {
             runSpacing: 8,
             children: [
               FilledButton.icon(icon: Icon(icon), label: Text(label), onPressed: go),
+              if (i != null && i.type != 'quiz')
+                OutlinedButton.icon(
+                  key: const ValueKey('next-up-done'),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Done'),
+                  onPressed: () => setItemDoneAsking(context, ref, i, true, ref.read(todayProvider)),
+                ),
+              if (i != null)
+                TextButton(
+                  key: const ValueKey('next-up-skip'),
+                  onPressed: () => ref.mutate((s) => s.book.skipItem(i, today: ref.read(todayProvider))),
+                  child: const Text('Skip'),
+                ),
               if (!opensTopic)
                 TextButton(onPressed: () => openTopic(context, n.topic.id), child: const Text('Topic')),
             ],

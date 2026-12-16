@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Sync with the user's own server, Claude and the job sites. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- In-app updates: hands a downloaded, checksum-checked APK of Vidya to
+         the system installer, which asks the user before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- App lock: fingerprint, face or the device PIN (local_auth). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Review reminders: local notifications scheduled on the device, kept
@@ -75,6 +78,16 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- The installer needs a content: URI for the APK; a file: one is refused. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
