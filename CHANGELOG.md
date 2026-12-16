@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.2 (2026-12-16)
 
 - **Job sites inside Udyoga work like a browser (Windows).** The mouse wheel scrolls the part of the page under the pointer, so LinkedIn's job lists and details scroll. **Apply** buttons that open the employer's site in a new window (LinkedIn's "Apply ↗") now open it in the same tab. A click on a drop-down (Title, Country and the like) shows its choices under the box.
 - **"Udyoga didn't work" in Log what happened.** When Udyoga lets you down while you apply, pick **Udyoga didn't work**, tick what went wrong (the page wouldn't scroll, a button did nothing, a drop-down wouldn't open, Fill from my answers put things in the wrong boxes, and more) and say what happened if you like. It is noted on the application and kept in **Settings > Problem reports** (the bug log) with the site's name and your words, but not the job or employer, so it can be fixed.
