@@ -171,8 +171,26 @@ LinkedReleaseAsset? pickCompanionAsset(List<({String name, Uri url, int size})> 
             CompanionAssetKind.tarGz,
           );
     case 'android':
-      // Android in-app APK installation requires native FileProvider + REQUEST_INSTALL_PACKAGES.
-      return null;
+      return firstMatch(
+            (n) =>
+                n.endsWith('.apk') &&
+                !n.contains('-tv') &&
+                !n.contains('debug') &&
+                !n.endsWith('.sig') &&
+                (n.contains('android.apk') ||
+                    n.contains('universal') ||
+                    n.contains('arm64') ||
+                    n.contains('aarch64')),
+            CompanionAssetKind.androidApk,
+          ) ??
+          firstMatch(
+            (n) => n.endsWith('.apk') && !n.contains('-tv') && !n.contains('debug') && !n.endsWith('.sig'),
+            CompanionAssetKind.androidApk,
+          ) ??
+          firstMatch(
+            (n) => n.endsWith('.apk') && !n.contains('-tv') && !n.endsWith('.sig'),
+            CompanionAssetKind.androidApk,
+          );
     default:
       return null;
   }

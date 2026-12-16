@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/linked_releases.dart';
 import '../app/storage.dart';
 import 'backup_page.dart';
+import 'manage_apps_page.dart';
 
 /// Shows per-app encrypted database sizes and lets the user safely clean
 /// temporary cache files and cached security feeds.
@@ -52,6 +53,45 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       ref.invalidate(linkedReleasesProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cleared cached feeds. Fresh data will load on next check.')),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openManageApps() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
+      if (!mounted) return;
+      ref.invalidate(storageSummaryProvider);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cleanManagedTemp() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final dataDir = await appDataDirectory();
+      final result = await clearManagedAppTempFiles(dataDir);
+      if (!mounted) return;
+      ref.invalidate(storageSummaryProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.filesDeleted == 0
+                ? 'Installer temporary files are already empty.'
+                : 'Removed ${result.filesDeleted} installer temp '
+                      '${result.filesDeleted == 1 ? 'file' : 'files'} '
+                      '(${formatBytes(result.bytesFreed)} freed).',
+          ),
+        ),
       );
     } on Object catch (e) {
       if (!mounted) return;
@@ -201,6 +241,64 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                       trailing: button,
                     );
                   },
+                ),
+              ),
+              SectionCard(
+                title: 'Companion apps',
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compact = constraints.maxWidth < 480;
+                        final subtitle = Text(
+                          s.managedAppsCount == 0
+                              ? 'No companion apps installed inside Brahma yet.'
+                              : '${formatBytes(s.managedAppsBytes)} across ${s.managedAppsCount} '
+                                    'installed ${s.managedAppsCount == 1 ? 'app' : 'apps'}.',
+                        );
+                        final button = OutlinedButton(
+                          onPressed: _busy ? null : _openManageApps,
+                          child: const Text('Manage apps'),
+                        );
+                        if (compact) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ListTile(
+                                leading: const Icon(Icons.apps_outlined),
+                                title: const Text('Installed companion apps'),
+                                subtitle: subtitle,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                                child: Align(alignment: AlignmentDirectional.centerEnd, child: button),
+                              ),
+                            ],
+                          );
+                        }
+                        return ListTile(
+                          leading: const Icon(Icons.apps_outlined),
+                          title: const Text('Installed companion apps'),
+                          subtitle: subtitle,
+                          trailing: button,
+                        );
+                      },
+                    ),
+                    if (s.managedTempFileCount > 0)
+                      ListTile(
+                        leading: const Icon(Icons.cleaning_services_outlined),
+                        title: const Text('Installer temporary downloads'),
+                        subtitle: Text(
+                          '${formatBytes(s.managedTempBytes)} across ${s.managedTempFileCount} '
+                          '${s.managedTempFileCount == 1 ? 'file' : 'files'}. Safe to remove.',
+                        ),
+                        trailing: FilledButton.tonal(
+                          onPressed: _busy ? null : _cleanManagedTemp,
+                          child: const Text('Clean'),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               SectionCard(

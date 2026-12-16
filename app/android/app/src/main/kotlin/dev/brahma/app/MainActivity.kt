@@ -5,9 +5,11 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Hands brahma:// links to Dart (lib/app/links.dart): the camera app opens
@@ -24,6 +26,18 @@ class MainActivity : FlutterFragmentActivity() {
         pending = linkOf(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.brahma.app/device").setMethodCallHandler { call, result ->
             if (call.method == "security") result.success(securityFacts()) else result.notImplemented()
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.brahma.app/update").setMethodCallHandler { call, result ->
+            if (call.method == "installApk") {
+                val path = call.argument<String>("path")
+                if (path.isNullOrBlank()) {
+                    result.error("INVALID_ARG", "Missing APK path", null)
+                } else {
+                    installApk(path, result)
+                }
+            } else {
+                result.notImplemented()
+            }
         }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.brahma.app/links").apply {
             setMethodCallHandler { call, result ->
@@ -62,6 +76,38 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun linkOf(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "brahma" }?.toString()
+
+    private fun installApk(path: String, result: MethodChannel.Result) {
+        try {
+            val file = File(path)
+            if (!file.isFile || !file.name.endsWith(".apk", ignoreCase = true)) {
+                result.error("INVALID_APK", "Not a valid APK file", null)
+                return
+            }
+            val canonicalPath = file.canonicalPath
+            val allowedRoots = listOf(
+                File(filesDir, "managed_apps/.installers").canonicalPath,
+                File(cacheDir, "updates").canonicalPath,
+            )
+            val insideAllowed = allowedRoots.any { root ->
+                canonicalPath.startsWith("$root${File.separator}")
+            }
+            if (!insideAllowed) {
+                result.error("UNTRUSTED_PATH", "Refusing to install APK outside Brahma installer folders", null)
+                return
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("INSTALL_FAILED", e.message ?: "Could not launch Android package installer", null)
+        }
+    }
 
     private fun deviceName(): String {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
