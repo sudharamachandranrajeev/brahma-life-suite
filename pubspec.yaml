@@ -112,3 +112,9 @@ hooks:
   user_defines:
     sqlite3:
       source: sqlite3mc
+
+dependency_overrides:
+  # webview_windows 0.4.0 with one fix: mouse-wheel scrolling is sent to the
+  # mouse position (see third_party/webview_windows/UDYOGA-PATCH.md).
+  webview_windows:
+    path: third_party/webview_windows

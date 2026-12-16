@@ -554,11 +554,28 @@ const listFieldsScript = r'''(function () {
     }
     return true;
   }
+  // Some portals copy one box's id or aria-labelledby onto others, so every
+  // box would read as "First name". A label shared like that is not used;
+  // the label beside the box (in its own group) is read instead.
+  function boxes(root) { return root.querySelectorAll('input:not([type=hidden]), textarea, select'); }
+  function groupLabel(el) {
+    var p = el.parentElement;
+    for (var i = 0; i < 3 && p && p !== document.body; i++, p = p.parentElement) {
+      if (boxes(p).length > 1) return '';
+      var l = p.querySelector('label');
+      if (l && !l.contains(el)) return text(l);
+    }
+    return '';
+  }
   function labelOf(el) {
-    if (el.id) { var l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return text(l); }
+    var unique = el.id && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1;
+    if (unique) { var l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return text(l); }
     var p = el.closest('label'); if (p) return text(p);
+    var g = groupLabel(el); if (g) return g;
     var by = el.getAttribute('aria-labelledby');
-    if (by) return by.split(/\s+/).map(function (i) { return text(document.getElementById(i)); }).join(' ').trim();
+    if (by && document.querySelectorAll('[aria-labelledby="' + CSS.escape(by) + '"]').length === 1) {
+      return by.split(/\s+/).map(function (i) { return text(document.getElementById(i)); }).join(' ').trim();
+    }
     return el.getAttribute('aria-label') || el.getAttribute('title') || '';
   }
   function nearby(el) {
@@ -605,7 +622,7 @@ const listFieldsScript = r'''(function () {
 
 /// The script that puts each value into its box: text boxes and text areas
 /// get the value the way typing would set it, drop-downs get the matching
-/// choice, and the page is told with "input" and "change" events. It
+/// choice, and the page is told with "input", "keyup" and "change" events. It
 /// refuses password, file, tick and button boxes, and presses nothing, so
 /// nothing is sent: the person presses the site's own submit button.
 /// When the page is no longer on [origin] (the site the preview was made
@@ -636,6 +653,10 @@ String fillFormScript(List<({String selector, String value})> items, {required S
       el.focus();
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, it.v);
       el.dispatchEvent(new Event('input', {bubbles: true}));
+      // Older portals check a box only on a key release (jQuery keyup) and
+      // keep their Next button off until then. A plain event with no key in
+      // it, so no page can read it as Enter.
+      el.dispatchEvent(new Event('keyup', {bubbles: true}));
     } else {
       out.push({s: it.s, ok: false, reason: 'not a text box'}); continue;
     }

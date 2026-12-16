@@ -109,11 +109,124 @@ const sameTabScript = r'''
     var f = e.target;
     if (f && f.target && !/^_(self|parent|top)$/i.test(f.target)) f.target = '_self';
   }, true);
+  // A blank window that a page fills in later (window.open() and then
+  // w.location = address) opens that address in this tab.
+  function blankWindow() {
+    function to(raw) { var u = web(raw); if (u) go(u); }
+    var loc = { assign: to, replace: to, reload: function () {}, toString: function () { return 'about:blank'; } };
+    Object.defineProperty(loc, 'href', { get: function () { return 'about:blank'; }, set: to });
+    var w = {
+      closed: false, opener: null,
+      focus: function () {}, blur: function () {}, postMessage: function () {},
+      close: function () { w.closed = true; },
+      document: { open: function () {}, write: function () {}, writeln: function () {}, close: function () {} }
+    };
+    Object.defineProperty(w, 'location', { get: function () { return loc; }, set: to });
+    return w;
+  }
   window.open = function (raw) {
     var u = raw === undefined || raw === null || raw === '' ? '' : web(raw);
     if (u) go(u);
-    return null;
+    return blankWindow();
   };
+})();
+''';
+
+/// Run in every page before the page's own scripts (Windows): a drop-down's
+/// list of choices opens as a window of its own, which the web view inside
+/// Udyoga cannot show, so a click on a drop-down shows its choices in the
+/// page instead, under the box. Picking one sets it as a click in the list
+/// would (with "input" and "change"); Escape or a click elsewhere closes it.
+/// The arrow keys still change a focused drop-down as usual.
+const selectListScript = r'''
+(function () {
+  var host = null, list = null, sel = null;
+  function close() {
+    if (host) host.remove();
+    host = null; list = null; sel = null;
+  }
+  function pick(s, i) {
+    close();
+    if (s.selectedIndex !== i) {
+      s.selectedIndex = i;
+      s.dispatchEvent(new Event('input', {bubbles: true}));
+      s.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+    s.focus();
+  }
+  function open(s) {
+    close();
+    sel = s;
+    var r = s.getBoundingClientRect();
+    host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647';
+    var root = host.attachShadow({mode: 'open'});
+    var style = document.createElement('style');
+    style.textContent =
+      '.l{position:fixed;box-sizing:border-box;overflow:auto;background:#fff;color:#111;' +
+      'border:1px solid #767676;box-shadow:0 4px 16px rgba(0,0,0,.25);font:15px/1.4 system-ui,sans-serif;padding:4px 0}' +
+      '.o{padding:6px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.o:hover{background:#e8f0fe}.o.s{background:#1a73e8;color:#fff}' +
+      '.o.d{color:#999;cursor:default;background:none}.g{padding:6px 8px 2px;font-weight:600;color:#555}';
+    root.appendChild(style);
+    list = document.createElement('div');
+    list.className = 'l';
+    list.setAttribute('role', 'listbox');
+    var group = null;
+    for (var i = 0; i < s.options.length; i++) {
+      var o = s.options[i];
+      if (o.hidden) continue;
+      var g = o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement : null;
+      if (g && g !== group) {
+        var h = document.createElement('div');
+        h.className = 'g';
+        h.textContent = g.label || '';
+        list.appendChild(h);
+      }
+      group = g;
+      var d = document.createElement('div');
+      var off = o.disabled || (g && g.disabled);
+      d.className = 'o' + (i === s.selectedIndex ? ' s' : '') + (off ? ' d' : '');
+      d.setAttribute('role', 'option');
+      d.textContent = o.text || ' ';
+      if (!off) {
+        (function (n) {
+          d.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); pick(s, n); });
+        })(i);
+      }
+      list.appendChild(d);
+    }
+    root.appendChild(list);
+    document.documentElement.appendChild(host);
+    var below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+    var down = below >= 200 || below >= above;
+    var room = Math.max(120, down ? below : above);
+    list.style.left = Math.max(0, r.left) + 'px';
+    list.style.minWidth = r.width + 'px';
+    list.style.maxWidth = Math.max(r.width, window.innerWidth - Math.max(0, r.left) - 8) + 'px';
+    list.style.maxHeight = Math.min(room, 360) + 'px';
+    if (down) {
+      list.style.top = r.bottom + 'px';
+    } else {
+      list.style.bottom = (window.innerHeight - r.top) + 'px';
+    }
+    var cur = list.querySelector('.s');
+    if (cur) cur.scrollIntoView({block: 'nearest'});
+  }
+  document.addEventListener('mousedown', function (e) {
+    if (host && e.composedPath().indexOf(host) >= 0) return;
+    var s = e.button === 0 && e.target && e.target.closest ? e.target.closest('select') : null;
+    if (!s || s.multiple || s.size > 1 || s.disabled) { close(); return; }
+    e.preventDefault();
+    if (sel === s) { close(); s.focus(); return; }
+    s.focus();
+    open(s);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (host && e.key === 'Escape') { close(); } }, true);
+  window.addEventListener('scroll', function (e) {
+    if (host && e.composedPath().indexOf(host) < 0) close();
+  }, true);
+  window.addEventListener('resize', function () { if (sel) open(sel); });
 })();
 ''';
 
@@ -443,10 +556,13 @@ class _WindowsSiteBrowser implements SiteBrowser {
       c.webMessage.listen((_) {}, onError: (_) {}),
     ]);
     try {
-      // New windows are refused; [sameTabScript] opens their web
-      // addresses in this tab instead.
-      await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
+      // New windows open their web addresses in this tab: [sameTabScript]
+      // for links, forms and window.open, and the patched web view
+      // (third_party/webview_windows) for any other new window, such as
+      // one opened from a frame. Other addresses are refused.
+      await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.sameWindow);
       await c.addScriptToExecuteOnDocumentCreated(sameTabScript);
+      await c.addScriptToExecuteOnDocumentCreated(selectListScript);
       if (_closed) return null;
       await c.loadUrl(url);
     } on Object {
