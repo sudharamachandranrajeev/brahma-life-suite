@@ -190,6 +190,52 @@ void main() {
       expect((plan.deleted, plan.plan), (true, '{}'));
     });
 
+    test('job adverts in a plan go to Jobs, not to Vidya; running again adds no second copy', () async {
+      const advert = 'https://www.jobs.nhs.uk/candidate/jobadvert/C9999-26-0001';
+      await write('settings/udyoga.json', settingsFixture());
+      await write('settings/vidya-example.json', {
+        'format': 'vidya-curriculum',
+        'version': 1,
+        'program': {'title': 'Example readiness'},
+        'courses': [
+          {
+            'title': 'Apply now',
+            'topics': [
+              {
+                'title': 'Example Analyst (Band 5)',
+                'items': [
+                  {'type': 'article', 'title': advert, 'url': advert},
+                  {'type': 'article', 'title': 'RTT rules', 'url': 'https://www.england.nhs.uk/rtt/'},
+                ],
+                'resources': ['Another post — https://www.linkedin.com/jobs/view/4100000001/', 'Plain note'],
+              },
+            ],
+          },
+        ],
+      });
+      for (final now in ['2026-11-20T09:00:00Z', '2026-11-20T10:00:00Z']) {
+        await runCareerFile(a, [folder.path], today: today, now: now, sync: laptop());
+      }
+      final sent = (await a.db.select(a.db.bridgeStudyPlans).get()).single.plan;
+      expect(sent, isNot(contains('jobs.nhs.uk')));
+      expect(sent, isNot(contains('linkedin.com/jobs')));
+      expect(sent, contains('https://www.england.nhs.uk/rtt/'));
+      expect(sent, contains('Plain note'));
+      final jobs = await a.db.select(a.db.jobListings).get();
+      expect(jobs.map((j) => (j.title, j.url, j.source)).toSet(), {
+        ('Example Analyst (Band 5)', advert, 'career-file'),
+        ('Another post', 'https://www.linkedin.com/jobs/view/4100000001/', 'career-file'),
+      });
+    });
+
+    test('a plan with no adverts is sent exactly as written', () {
+      final text = jsonEncode(planFixture());
+      final r = splitPlanAdverts(text);
+      expect(r.plan, text);
+      expect(r.adverts, isEmpty);
+      expect(splitPlanAdverts('not json').plan, 'not json');
+    });
+
     test('a folder without any allowed file publishes and removes nothing', () async {
       await writeAll();
       await laptop().publish([folder.path], now: '2026-11-20T09:00:00Z');
