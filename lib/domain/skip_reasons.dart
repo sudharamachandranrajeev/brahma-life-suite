@@ -19,6 +19,7 @@ import 'activity.dart';
 import 'book.dart';
 import 'expiry.dart' show ExpiredWhy;
 import 'json.dart';
+import 'pipeline.dart';
 import 'todos.dart';
 
 /// What the person did not do, and how it was marked.
@@ -400,6 +401,81 @@ extension SkipBook on CareerBook {
       at: now,
     );
     return id;
+  });
+
+  /// "Never looked at", "Never applied" or "Didn't apply" logged on
+  /// application [applicationId] ([eventKind], one of [notAppliedKinds]):
+  /// the application closes as Withdrawn with that event (its sent date and
+  /// follow-up cleared), its job leaves the lists (status dismissed) with a
+  /// "Didn't apply" row (the job's own row, so the job page shows it; an
+  /// application with no job keeps a row of its own), and a Journal step
+  /// with the reason codes only. "Never looked at" gives the reason "Didn't
+  /// look at it"; the others start with none ([reasons] adds some).
+  Future<Marked> markNotApplied(
+    String applicationId,
+    String eventKind, {
+    List<String> reasons = const [],
+    DateTime? now,
+  }) => db.transaction(() async {
+    assert(notAppliedKinds.contains(eventKind), 'Not a "never applied" kind');
+    final a = await application(applicationId);
+    final t = now ?? DateTime.now();
+    final at = activityTime(t);
+    final job = a.jobId == null ? null : await _job(a.jobId!);
+    final id = job == null ? 'skip.app.${a.id}' : decisionId(job.id);
+    final before = await skip(id);
+    // Reasons already given for this job are kept, with the new ones.
+    final codes = _clean([
+      if (before != null) ...reasonCodes(before).where((c) => c != applyLaterCode),
+      if (eventKind == neverLookedKind) notLookedCode,
+      ...reasons,
+    ]);
+    final eventId = 'event.notApplied.${newId()}';
+    await moveTo(
+      a.id,
+      Stage.withdrawn,
+      date: at.substring(0, 10),
+      at: at.substring(0, 16),
+      summary: eventKinds[eventKind]!.$1.split(' – ').first,
+      eventId: eventId,
+    );
+    final e = await (db.select(db.jobEvents)..where((x) => x.id.equals(eventId))).getSingleOrNull();
+    if (e != null) await save(db.jobEvents, e.copyWith(kind: eventKind), e.id);
+    final moved = await application(a.id);
+    await save(
+      db.jobApplications,
+      moved.copyWith(applied: const Value(null), followUp: const Value(null), followUpNote: ''),
+      a.id,
+    );
+    if (before?.todoId != null) await _dropTodo(before!.todoId!);
+    await save(
+      db.careerSkipReasons,
+      CareerSkipReasonsCompanion.insert(
+        id: id,
+        jobId: Value(job?.id ?? ''),
+        applicationId: Value(job == null ? a.id : null),
+        kind: SkipKind.didntApply.code,
+        reasons: Value(jsonEncode(codes)),
+        note: Value(before?.note ?? ''),
+        laterOn: const Value(null),
+        todoId: const Value(null),
+        created: before?.created ?? at,
+        changed: at,
+        deleted: const Value(false),
+      ),
+      id,
+    );
+    if (job != null && job.status != 'dismissed') {
+      await save(db.jobListings, job.copyWith(status: 'dismissed'), job.id);
+    }
+    final stepId = await addStep(
+      ActivityKind.jobMarked,
+      '${SkipKind.didntApply.label}: ${a.title}',
+      detail: _stepDetail(codes),
+      applicationId: a.id,
+      at: t,
+    );
+    return (id: id, stepId: stepId);
   });
 
   /// Deletes every reason of job [jobId], as the job is deleted.

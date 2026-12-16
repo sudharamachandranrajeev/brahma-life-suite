@@ -13,6 +13,13 @@ final researchModeProvider = FutureProvider<bool>((ref) async {
   return await ref.watch(sessionProvider).db.localSetting(researchModeKey) == 'on';
 });
 
+/// Whether research mode reads text inside pictures, on this device. On
+/// unless the person turns it off.
+final researchOcrProvider = FutureProvider<bool>((ref) async {
+  ref.watch(revisionProvider);
+  return await ref.watch(sessionProvider).db.localSetting(researchOcrKey) != 'off';
+});
+
 /// How many research notes are kept (screens from research mode and pages
 /// read with Read this page), on all devices.
 final researchNoteCountProvider = FutureProvider<int>((ref) async {
@@ -28,6 +35,7 @@ class ResearchModeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final on = ref.watch(researchModeProvider).value ?? false;
+    final pictures = ref.watch(researchOcrProvider).value ?? true;
     final notes = ref.watch(researchNoteCountProvider).value ?? 0;
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SectionCard(
@@ -48,11 +56,24 @@ class ResearchModeCard extends ConsumerWidget {
             value: on,
             onChanged: (v) => setResearchMode(context, ref, v),
           ),
-          Text(
-            'Udyoga never scrolls, clicks or opens pages on these sites. Text inside pictures is not read there: '
-            'the sites do not let a page script read their pictures, so only the picture descriptions are kept.',
-            style: muted,
+          SwitchListTile(
+            key: const ValueKey('research.pictures'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Read text in pictures'),
+            subtitle: Text(
+              pictures
+                  ? 'On. When a screen has large pictures, the text reader on this device (Tesseract or ML Kit, '
+                        'as for Read this page) reads the text in them. Only the text is kept, never the picture. '
+                        'Some devices cannot do this; then only the picture descriptions are kept.'
+                  : 'Off. Only the picture descriptions are kept.',
+            ),
+            value: pictures,
+            onChanged: (v) async {
+              await ref.read(sessionProvider).db.setLocalSetting(researchOcrKey, v ? 'on' : 'off');
+              ref.invalidate(researchOcrProvider);
+            },
           ),
+          Text('Udyoga never scrolls, clicks or opens pages on these sites.', style: muted),
           const SizedBox(height: 8),
           Wrap(
             spacing: 12,

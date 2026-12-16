@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/activity.dart';
+import '../domain/mail_match.dart';
 import 'common.dart';
 
 /// Every step in the activity log, newest first.
@@ -229,28 +231,97 @@ class ActivityTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final kind = ActivityKind.of(step.kind);
+    final suggestion = isMailSuggestion(step);
+    final text = Text(
+      [
+        [
+          kind.label,
+          niceDateTime(step.at),
+          if (step.feedbackRating != null) '${step.feedbackRating} of 5',
+          ?application,
+        ].join(' · '),
+        if (step.detail.isNotEmpty) step.detail,
+        if (step.feedbackNote.isNotEmpty) step.feedbackNote,
+      ].join('\n'),
+    );
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(activityIcons[kind]),
       title: Text(step.title),
-      subtitle: Text(
-        [
-          [
-            kind.label,
-            niceDateTime(step.at),
-            if (step.feedbackRating != null) '${step.feedbackRating} of 5',
-            ?application,
-          ].join(' · '),
-          if (step.detail.isNotEmpty) step.detail,
-          if (step.feedbackNote.isNotEmpty) step.feedbackNote,
-        ].join('\n'),
-      ),
-      trailing: IconButton(
-        tooltip: 'How did it go?',
-        icon: Icon(step.feedbackRating == null ? Icons.star_border : Icons.star),
-        onPressed: () => rateStep(context, ref, step),
+      subtitle: !suggestion
+          ? text
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                text,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonal(
+                      key: ValueKey('activity.confirmMatch.${step.id}'),
+                      onPressed: () async {
+                        final moved = await ref.mutate((s) => s.book.confirmMailMatch(step.id));
+                        if (context.mounted) {
+                          showMessage(
+                            context,
+                            moved ? 'Moved to Applied.' : 'Kept as a confirmation e-mail.',
+                          );
+                        }
+                      },
+                      child: const Text('Yes, I applied'),
+                    ),
+                    TextButton(
+                      key: ValueKey('activity.rejectMatch.${step.id}'),
+                      onPressed: () async {
+                        await ref.mutate((s) => s.book.undoMailMatch(step.id));
+                        if (context.mounted) {
+                          showMessage(context, 'Dropped. This e-mail is not matched again.');
+                        }
+                      },
+                      child: const Text('Not this one'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (kind == ActivityKind.mailMatched && !suggestion)
+            IconButton(
+              key: ValueKey('activity.undoMatch.${step.id}'),
+              tooltip: 'Not this application: undo the match',
+              icon: const Icon(Icons.undo),
+              onPressed: () => undoMatch(context, ref, step),
+            ),
+          IconButton(
+            tooltip: 'How did it go?',
+            icon: Icon(step.feedbackRating == null ? Icons.star_border : Icons.star),
+            onPressed: () => rateStep(context, ref, step),
+          ),
+        ],
       ),
     );
+  }
+}
+
+/// Undoes a confirmation e-mail match, after saying what changes.
+Future<void> undoMatch(BuildContext context, WidgetRef ref, ActivityStep step) async {
+  final moved = step.detail.contains('Moved to Applied.');
+  final ok = await confirm(
+    context,
+    title: 'Undo this match?',
+    message:
+        'The step goes from this application and the same e-mail is not matched again. '
+        '${moved ? 'The application goes back to Preparing, unless it has moved on since Applied. ' : ''}'
+        'The e-mail itself stays in your mailbox.',
+    action: 'Undo the match',
+  );
+  if (!ok) return;
+  final back = await ref.mutate((s) => s.book.undoMailMatch(step.id));
+  if (context.mounted) {
+    showMessage(context, back ? 'Match undone. The application is back to Preparing.' : 'Match undone.');
   }
 }
 
@@ -391,4 +462,140 @@ class _JournalPageState extends ConsumerState<JournalPage> {
     ),
     mime: 'text/markdown',
   );
+}
+
+/// The open problem reports, newest first.
+final problemReportsProvider = FutureProvider<List<ProblemReport>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.problemReports();
+});
+
+/// The folder this device writes the problem reports to; '' for none.
+final reportsFolderProvider = FutureProvider<String>((ref) async {
+  ref.watch(revisionProvider);
+  return (await ref.watch(sessionProvider).db.localSetting(reportsFolderKey)) ?? '';
+});
+
+/// Settings > Problem reports: what Udyoga noted for a fix (technical facts
+/// only), the folder they are written to for the developer, and Clear once
+/// they are fixed.
+class ProblemReportsCard extends ConsumerStatefulWidget {
+  const ProblemReportsCard({super.key});
+
+  @override
+  ConsumerState<ProblemReportsCard> createState() => _ProblemReportsCardState();
+}
+
+class _ProblemReportsCardState extends ConsumerState<ProblemReportsCard> {
+  @override
+  void initState() {
+    super.initState();
+    // Opening Settings brings the file up to date (when a folder is set).
+    ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {}).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reports = ref.watch(problemReportsProvider).value ?? const <ProblemReport>[];
+    final folder = ref.watch(reportsFolderProvider).value ?? '';
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return SectionCard(
+      title: 'Problem reports',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'When a mail check, a page, a form or a watched site fails, Udyoga notes what failed, when, the error, '
+            'its version and the device type, so it can be fixed. Names, e-mail addresses, links past the site '
+            'name, file paths and long numbers are taken out first.',
+            style: muted,
+          ),
+          ExpansionTile(
+            key: const ValueKey('reports.list'),
+            tilePadding: EdgeInsets.zero,
+            title: Text(
+              reports.isEmpty
+                  ? 'No open reports'
+                  : '${reports.length} open ${reports.length == 1 ? 'report' : 'reports'}',
+            ),
+            children: [
+              for (final r in reports)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(r.what),
+                  subtitle: Text(
+                    [
+                      [r.kind, niceDateTime(r.at), if (r.times > 1) '${r.times} times that day'].join(' · '),
+                      if (r.error.isNotEmpty) r.error,
+                    ].join('\n'),
+                  ),
+                ),
+            ],
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.folder_open),
+            title: const Text('Write them to a folder'),
+            subtitle: Text(
+              folder.isEmpty
+                  ? 'Off. Choose a folder your sync tool shares with the developer, and Udyoga keeps '
+                        '$reportsFileName there up to date.'
+                  : '$folder (on this device). Udyoga rewrites $reportsFileName after each new report.',
+            ),
+            trailing: Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  key: const ValueKey('reports.folder'),
+                  onPressed: () => _pickFolder(context, ref),
+                  child: Text(folder.isEmpty ? 'Choose' : 'Change'),
+                ),
+                if (folder.isNotEmpty)
+                  TextButton(
+                    onPressed: () async {
+                      await ref.read(sessionProvider).db.setLocalSetting(reportsFolderKey, '');
+                      ref.invalidate(reportsFolderProvider);
+                    },
+                    child: const Text('Stop'),
+                  ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('reports.clear'),
+              onPressed: reports.isEmpty ? null : () => _clear(context, ref, reports.length),
+              icon: const Icon(Icons.done_all),
+              label: const Text('Clear, they are fixed'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickFolder(BuildContext context, WidgetRef ref) async {
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Folder for problem reports');
+    if (dir == null) return;
+    final db = ref.read(sessionProvider).db;
+    await db.setLocalSetting(reportsFolderKey, dir);
+    ref.invalidate(reportsFolderProvider);
+    final path = await ref.read(sessionProvider).book.writeProblemReports().catchError((_) => null);
+    if (context.mounted) {
+      showMessage(context, path == null ? 'Could not write to that folder.' : 'Saved to $path.');
+    }
+  }
+
+  Future<void> _clear(BuildContext context, WidgetRef ref, int n) async {
+    final ok = await confirm(
+      context,
+      title: 'Clear the problem reports?',
+      message:
+          'The $n open ${n == 1 ? 'report goes' : 'reports go'} on all your devices, and the file is updated.',
+      action: 'Clear',
+    );
+    if (!ok) return;
+    await ref.mutate((s) => s.book.clearProblemReports());
+  }
 }

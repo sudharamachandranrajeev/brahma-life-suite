@@ -437,4 +437,85 @@ void main() {
     expect(find.text('Started the form'), findsWidgets);
     await app.close();
   });
+
+  testWidgets('Log what happened: Never looked at, Never applied and Didn\'t apply with reasons', (
+    tester,
+  ) async {
+    final app = AppHarness(tester)..desktop();
+    late String a1, a2, a3;
+    await app.open(
+      seed: (b) async {
+        await _job(b, 'j1');
+        await _job(b, 'j2', title: 'Porter');
+        await _job(b, 'j3', title: 'Receptionist');
+        a1 = await b.applyFor(await b.job('j1'), today: today());
+        a2 = await b.applyFor(await b.job('j2'), today: today(), sent: true);
+        a3 = await b.applyFor(await b.job('j3'), today: today());
+      },
+    );
+
+    Future<void> pick(String kind) async {
+      await app.tapText('Log what happened');
+      await app.tap(find.byType(DropdownButtonFormField<String>));
+      await app.tap(find.text(kind).last);
+      await app.tapText('Save');
+    }
+
+    Future<({Stage stage, String job, List<SkipRow> rows, List<ActivityStep> steps})> state(
+      String id,
+      String job,
+    ) async {
+      late ({Stage stage, String job, List<SkipRow> rows, List<ActivityStep> steps}) out;
+      await tester.runAsync(() async {
+        out = (
+          stage: Stage.of((await app.book.application(id)).stage),
+          job: (await app.book.job(job)).status,
+          rows: await app.book.skips(jobId: job),
+          steps: await app.book.activity(applicationId: id, kind: ActivityKind.jobMarked),
+        );
+      });
+      return out;
+    }
+
+    // Never looked at, on an application still being prepared: no confirm.
+    await app.run(home: ApplicationPage(a1));
+    await pick('Never looked at');
+    expect(find.text('Mark it as never applied?'), findsNothing);
+    var s = await state(a1, 'j1');
+    expect((s.stage, s.job), (Stage.withdrawn, 'dismissed'));
+    expect(reasonCodes(s.rows.single), [notLookedCode]);
+    expect(s.steps.single.detail, 'Reasons: not_looked');
+    expect(find.byKey(const Key('application-gave-up')), findsOneWidget);
+    expect(find.text("Why you didn't apply"), findsOneWidget);
+
+    // Never applied, on one already sent: a confirm says what changes; Cancel keeps it.
+    await app.run(home: ApplicationPage(a2));
+    await pick('Never applied');
+    expect(find.text('Mark it as never applied?'), findsOneWidget);
+    expect(find.textContaining('clears the sent date'), findsOneWidget);
+    await app.tap(find.widgetWithText(TextButton, 'Cancel').last);
+    s = await state(a2, 'j2');
+    expect(s.stage, Stage.applied);
+    expect(s.rows, isEmpty);
+    await pick('Never applied');
+    await app.tap(find.widgetWithText(FilledButton, 'Mark it'));
+    s = await state(a2, 'j2');
+    expect((s.stage, s.job), (Stage.withdrawn, 'dismissed'));
+    expect(reasonCodes(s.rows.single), isEmpty);
+
+    // Didn't apply – pick reasons: the reason sheet opens, without Will apply later.
+    await app.run(home: ApplicationPage(a3));
+    await pick("Didn't apply – pick reasons");
+    expect(find.text("Why didn't you apply?"), findsOneWidget);
+    expect(find.byKey(const ValueKey('reason-apply_later')), findsNothing);
+    await app.tap(find.byKey(const ValueKey('reason-too_far')));
+    await app.enter('Note (optional)', 'Only my own note');
+    await app.tap(find.byKey(const Key('skip-sheet-save')));
+    s = await state(a3, 'j3');
+    expect((s.stage, s.job), (Stage.withdrawn, 'dismissed'));
+    expect(reasonCodes(s.rows.single), ['too_far']);
+    expect(s.rows.single.note, 'Only my own note');
+    expect(s.steps.single.detail, 'Reasons: too_far');
+    await app.close();
+  });
 }

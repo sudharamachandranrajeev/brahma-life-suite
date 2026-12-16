@@ -206,6 +206,93 @@ void main() {
     });
   });
 
+  group('Log what happened for jobs never acted on', () {
+    test('the three kinds are offered and none moves the stage by itself', () {
+      expect(eventKinds[neverLookedKind]!.$1, 'Never looked at');
+      expect(eventKinds[neverAppliedKind]!.$1, 'Never applied');
+      expect(eventKinds[didntApplyKind]!.$1, "Didn't apply – pick reasons");
+      for (final k in notAppliedKinds) {
+        expect(eventKinds[k]!.$2, isNull, reason: k);
+        expect(ownEventKinds, contains(k), reason: 'kept out of drafts to the employer');
+      }
+    });
+
+    test('Never looked at: closes the application, dismisses the job, reason "Didn\'t look at it"', () async {
+      final j = await addJob('n1');
+      final appId = await book.applyFor(j, today: '2026-12-10');
+      final m = await book.markNotApplied(appId, neverLookedKind, now: DateTime(2026, 12, 12, 9));
+      final a = await book.application(appId);
+      expect((Stage.of(a.stage), a.applied, a.followUp), (Stage.withdrawn, null, null));
+      final e = (await book.db.select(book.db.jobEvents).get()).where((e) => e.applicationId == appId).last;
+      expect((e.kind, e.summary), (neverLookedKind, 'Never looked at'));
+      expect((await book.job('n1')).status, 'dismissed', reason: 'even with an application');
+      final r = (await book.skips(jobId: 'n1')).single;
+      expect((r.id, r.kind, r.applicationId), (m.id, 'didnt_apply', null));
+      expect(reasonCodes(r), [notLookedCode]);
+      final step = (await book.activity(kind: ActivityKind.jobMarked)).single;
+      expect(
+        (step.id, step.title, step.detail, step.applicationId),
+        (m.stepId, "Didn't apply: Ward Clerk", 'Reasons: not_looked', appId),
+      );
+    });
+
+    test('Never applied on a sent application clears the sent date; no reasons yet', () async {
+      final j = await addJob('n2');
+      final appId = await book.applyFor(j, today: '2026-12-10', sent: true);
+      expect((await book.application(appId)).applied, isNotNull);
+      await book.markNotApplied(appId, neverAppliedKind);
+      final a = await book.application(appId);
+      expect((Stage.of(a.stage), a.applied, a.followUp), (Stage.withdrawn, null, null));
+      expect(reasonCodes((await book.skips(jobId: 'n2')).single), isEmpty);
+      expect((await book.activity(kind: ActivityKind.jobMarked)).single.detail, '');
+    });
+
+    test('Didn\'t apply then reasons: codes reach the Journal, the note never does', () async {
+      final j = await addJob('n3');
+      final appId = await book.applyFor(j, today: '2026-12-10');
+      final m = await book.markNotApplied(appId, didntApplyKind);
+      await book.editSkip(
+        m.id,
+        reasons: const ['too_far', 'pay_too_low'],
+        note: 'Private note',
+        stepId: m.stepId,
+        today: '2026-12-12',
+      );
+      final r = (await book.skips(jobId: 'n3')).single;
+      expect(reasonCodes(r), ['pay_too_low', 'too_far']);
+      expect(r.note, 'Private note');
+      expect((await book.job('n3')).status, 'dismissed');
+      final step = (await book.activity(kind: ActivityKind.jobMarked)).single;
+      expect(step.detail, 'Reasons: too_far, pay_too_low');
+      expect(step.detail, isNot(contains('Private')));
+    });
+
+    test('reasons given before are kept, with the first date', () async {
+      final j = await addJob('n4');
+      final appId = await book.applyFor(j, today: '2026-12-10');
+      final m = await book.markJob(j, SkipKind.didntApply);
+      await book.editSkip(m.id, reasons: const ['too_far'], today: '2026-12-11');
+      final before = (await book.skips(jobId: 'n4')).single;
+      await book.markNotApplied(appId, neverLookedKind, now: DateTime(2026, 12, 20, 9));
+      final r = (await book.skips(jobId: 'n4')).single;
+      expect(reasonCodes(r), containsAll(['too_far', notLookedCode]));
+      expect(r.created, before.created);
+    });
+
+    test('an application with no job keeps its own row, deleted with the application', () async {
+      await book.save(
+        book.db.jobApplications,
+        JobApplicationsCompanion.insert(id: 'a9', title: 'Porter', updated: '2026-12-01'),
+        'a9',
+      );
+      final m = await book.markNotApplied('a9', neverAppliedKind);
+      final r = (await book.skips()).single;
+      expect((r.id, m.id, r.jobId, r.applicationId), ('skip.app.a9', 'skip.app.a9', '', 'a9'));
+      await book.deleteGaveUpOf('a9');
+      expect(await book.skips(), isEmpty);
+    });
+  });
+
   group('marking again and stale jobs', () {
     test('marking again drops the open apply-later to-do, clears its day and keeps the note', () async {
       final j = await addJob('r1', closing: '2026-12-25');

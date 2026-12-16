@@ -5,6 +5,7 @@ library;
 
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,17 +61,27 @@ class MlKitOcr implements OcrEngine {
   @override
   String get name => 'ML Kit';
 
+  /// Reads [image] in memory: decoded to pixels and handed to ML Kit; no
+  /// file is written.
   @override
   Future<String> read(Uint8List image) async {
-    final dir = await Directory.systemTemp.createTemp('udyoga-ocr-');
+    final codec = await ui.instantiateImageCodec(image);
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    final picture = frame.image;
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final file = File('${dir.path}${Platform.pathSeparator}page.png');
-      await file.writeAsBytes(image);
-      return (await recognizer.processImage(InputImage.fromFilePath(file.path))).text;
+      final pixels = await picture.toByteData();
+      if (pixels == null) return '';
+      final input = InputImage.fromBitmap(
+        bitmap: pixels.buffer.asUint8List(),
+        width: picture.width,
+        height: picture.height,
+      );
+      return (await recognizer.processImage(input)).text;
     } finally {
+      picture.dispose();
       await recognizer.close();
-      await dir.delete(recursive: true).catchError((_) => dir);
     }
   }
 }

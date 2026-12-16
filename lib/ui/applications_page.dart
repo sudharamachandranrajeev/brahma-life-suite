@@ -16,7 +16,7 @@ import 'activity_ui.dart';
 import '../domain/sections.dart' show SectionBook;
 import '../domain/skip_reasons.dart';
 import 'sections_ui.dart' show ApplicationSections, SectionsPage;
-import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard;
+import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard, markNotAppliedAndAsk;
 import 'common.dart';
 import 'handoff_suggestions.dart';
 import 'kit/kit.dart';
@@ -772,7 +772,7 @@ class ApplicationPage extends ConsumerWidget {
                 ),
         ),
         KeptCopiesSection(id),
-        SkipReasonsCard.gaveUp(id),
+        SkipReasonsCard.gaveUp(id, jobId: a.jobId),
         ActivitySection(id),
         SectionCard(
           title: 'Timeline',
@@ -795,14 +795,14 @@ class ApplicationPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _log(BuildContext context, WidgetRef ref, JobApplication a) {
+  Future<void> _log(BuildContext context, WidgetRef ref, JobApplication a) async {
     var kind = 'reply';
     var date = today();
     final time = TextEditingController(text: DateTime.now().toIso8601String().substring(11, 16));
     final summary = TextEditingController();
     // "Gave up on the form": why, from the "Can't apply" reasons.
     var reasons = <String>{};
-    return showFormDialog(
+    final saved = await showFormDialog(
       context,
       title: 'Log what happened',
       fields: (setState) => [
@@ -812,28 +812,44 @@ class ApplicationPage extends ConsumerWidget {
           options: {for (final e in eventKinds.entries) e.key: e.value.$1},
           onChanged: (v) => setState(() => kind = v),
         ),
-        DateField(
-          value: date,
-          label: kind == 'interview' ? 'Interview date' : 'Date',
-          onChanged: (v) => setState(() => date = v),
-        ),
-        const SizedBox(height: 12),
-        Field(time, 'Time', hint: '14:30'),
-        if (kind == gaveUpEventKind)
-          GaveUpChips(picked: reasons, onChanged: (v) => setState(() => reasons = v)),
-        Field(
-          summary,
-          kind == gaveUpEventKind ? 'Note (optional)' : 'Details',
-          lines: 2,
-          hint: switch (kind) {
-            'interview' => 'Panel interview, 45 minutes, Teams',
-            gaveUpEventKind => 'What stopped you',
-            'viewed' || 'shortlisted_self' || 'form_started' => 'What happened',
-            _ => 'What they said',
-          },
-        ),
+        if (notAppliedKinds.contains(kind))
+          Text(switch (kind) {
+            neverLookedKind =>
+              'Closes this application and records the job as Didn\'t apply, because you '
+                  'didn\'t look at it. The job leaves your lists.',
+            neverAppliedKind =>
+              'Closes this application and records the job as Didn\'t apply. The job leaves '
+                  'your lists. You can add reasons later from Why you didn\'t apply.',
+            _ =>
+              'Closes this application and records the job as Didn\'t apply, then asks why. Picking '
+                  'reasons is optional.',
+          })
+        else ...[
+          DateField(
+            value: date,
+            label: kind == 'interview' ? 'Interview date' : 'Date',
+            onChanged: (v) => setState(() => date = v),
+          ),
+          const SizedBox(height: 12),
+          Field(time, 'Time', hint: '14:30'),
+          if (kind == gaveUpEventKind)
+            GaveUpChips(picked: reasons, onChanged: (v) => setState(() => reasons = v)),
+          Field(
+            summary,
+            kind == gaveUpEventKind ? 'Note (optional)' : 'Details',
+            lines: 2,
+            hint: switch (kind) {
+              'interview' => 'Panel interview, 45 minutes, Teams',
+              gaveUpEventKind => 'What stopped you',
+              'viewed' || 'shortlisted_self' || 'form_started' => 'What happened',
+              _ => 'What they said',
+            },
+          ),
+        ],
       ],
       onSave: () async {
+        // Marked after this form closes: it may ask to confirm, then why.
+        if (notAppliedKinds.contains(kind)) return null;
         final t = time.text.trim();
         if (t.isNotEmpty && !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(t)) return 'Time as 14:30';
         final at = t.isEmpty ? '${date}T09:00' : '${date}T${t.padLeft(5, '0')}';
@@ -870,6 +886,10 @@ class ApplicationPage extends ConsumerWidget {
         return null;
       },
     );
+    if (!saved || !notAppliedKinds.contains(kind) || !context.mounted) return;
+    if (await markNotAppliedAndAsk(context, ref, a, kind) && context.mounted) {
+      showMessage(context, 'Marked: ${eventKinds[kind]!.$1.split(' – ').first}. The job is off your lists.');
+    }
   }
 
   Future<void> _followUp(BuildContext context, WidgetRef ref, JobApplication a) {

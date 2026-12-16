@@ -94,6 +94,20 @@ void main() {
     expect(find.text('Read this page'), findsOneWidget);
     expect(find.text('Add to employer brief'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // The known limits, so a stuck page has a way forward.
+    await h.tap(find.byKey(const ValueKey('site.limits')));
+    final limits = find.byKey(const ValueKey('site.limits.dialog'));
+    expect(limits, findsOneWidget);
+    for (final part in ['Google sign-in', 'Captchas', 'Linux has the weakest browser support']) {
+      expect(
+        find.descendant(of: limits, matching: find.textContaining(part)),
+        findsOneWidget,
+        reason: part,
+      );
+    }
+    await h.tapText('Close');
+    expect(limits, findsNothing);
   });
 
   testWidgets('on Linux the page has a window of its own and a short note says so', (tester) async {

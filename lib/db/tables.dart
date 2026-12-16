@@ -915,6 +915,10 @@ class CareerActivity extends Table with SyncedRow {
   /// How it went, 1 (badly) to 5 (very well), when the person said.
   IntColumn get feedbackRating => integer().nullable()();
   TextColumn get feedbackNote => text().withDefault(const Constant(''))();
+
+  /// The step this one follows from: a matched confirmation e-mail points
+  /// to the confirmation page seen for the same application (schema 27).
+  TextColumn get linkedId => text().nullable()();
 }
 
 /// A problem Udyoga ran into (a mail check, a page or site that could not be

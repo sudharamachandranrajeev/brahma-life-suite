@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/domain/ocr.dart';
 import 'package:udyoga/domain/research_mode.dart';
 
 import 'support.dart';
@@ -110,4 +112,107 @@ void main() {
     expect(researchModeWarning, contains('user agreement'));
     expect(researchModeWarning, contains('your'));
   });
+
+  group('text in pictures', () {
+    const screen = ScreenText(
+      url: 'https://www.linkedin.com/feed/',
+      title: 'Feed',
+      lines: ['Sample Trust is hiring', 'Apply by Friday'],
+      alts: ['Team photo'],
+    );
+
+    test('the script counts large pictures in view, capped', () {
+      expect(visibleTextScript, contains('pics'));
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 3}))!.pics, 3);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 1e9}))!.pics, 100);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/', 'pics': 'x'}))!.pics, 0);
+      expect(ScreenText.decode(jsonEncode({'url': 'https://x.example/'}))!.pics, 0);
+    });
+
+    test('only new lines with real words are kept from what the text reader read', () {
+      const ocr =
+          'SAMPLE TRUST is hiring\n|| ~~ ||\nWe are hiring 12 Ward Clerks\n\nwe are  hiring 12 ward clerks\n'
+          'ab\nOpen day on 3 March';
+      expect(pictureLines(ocr, screen), ['We are hiring 12 Ward Clerks', 'Open day on 3 March']);
+      expect(
+        pictureLines(
+          List.filled(100, 'Line of text').indexed.map((e) => '${e.$2} ${e.$1}').join('\n'),
+          screen,
+          most: 5,
+        ),
+        hasLength(5),
+      );
+    });
+
+    test('a picture of one colour is blank: the device could not draw the page', () {
+      expect(looksBlank(Uint8List(400)), isTrue);
+      expect(looksBlank(Uint8List.fromList(List.filled(400, 255))), isTrue);
+      final mixed = Uint8List(400)..[201] = 9;
+      expect(looksBlank(mixed), isFalse);
+      expect(looksBlank(Uint8List(0)), isTrue);
+    });
+
+    test('a capture keeps the picture text as text, once', () {
+      final c = ResearchCapturer(minNew: 10);
+      final first = c.offer(screen, pictures: ['Open day on 3 March']);
+      expect(first, contains('Text in a picture: Open day on 3 March'));
+      expect(c.offer(screen, pictures: ['Open day on 3 March']), isNull);
+    });
+
+    test(
+      'picture text is read only when every guard allows, and nothing that fails stops research',
+      () async {
+        final png = Uint8List.fromList([1, 2]);
+        final reader = _Ocr('We are hiring 12 Ward Clerks');
+        var captured = 0;
+        Future<List<String>> read(ScreenText s, {bool on = true, OcrEngine? engine, bool drawn = true}) =>
+            readPictureText(
+              s,
+              on: () async => on,
+              engine: () async => engine,
+              capture: () async {
+                captured++;
+                return drawn ? png : null;
+              },
+            );
+        const withPics = ScreenText(
+          url: 'https://www.linkedin.com/feed/',
+          title: 'Feed',
+          lines: ['Hi'],
+          pics: 1,
+        );
+        expect(await read(screen, engine: reader), isEmpty, reason: 'no large pictures');
+        expect(captured, 0);
+        expect(await read(withPics, on: false, engine: reader), isEmpty, reason: 'turned off');
+        expect(await read(withPics), isEmpty, reason: 'no text reader, or ML Kit not agreed to');
+        expect(captured, 0, reason: 'nothing is captured without a reader');
+        expect(await read(withPics, engine: reader, drawn: false), isEmpty, reason: 'blank or not drawn');
+        expect(await read(withPics, engine: _Ocr(null)), isEmpty, reason: 'the reader failed');
+        expect(await read(withPics, engine: reader), ['We are hiring 12 Ward Clerks']);
+        expect(reader.read1, same(png));
+      },
+    );
+
+    test('reading pictures is on unless turned off, and stays on this device', () async {
+      final store = await Store.open(memoryDatabase());
+      addTearDown(store.db.close);
+      expect(await store.db.localSetting(researchOcrKey), isNull);
+      await store.db.setLocalSetting(researchOcrKey, 'off');
+      expect((await store.db.customSelect('SELECT COUNT(*) AS n FROM outbox').getSingle()).read<int>('n'), 0);
+    });
+  });
+}
+
+/// A text reader that gives [text], or fails when it is null.
+class _Ocr implements OcrEngine {
+  _Ocr(this.text);
+  final String? text;
+  Uint8List? read1;
+  @override
+  String get name => 'test';
+  @override
+  Future<String> read(Uint8List image) async {
+    read1 = image;
+    return text ?? (throw OcrException('could not read'));
+  }
 }

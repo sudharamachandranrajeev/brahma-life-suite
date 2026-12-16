@@ -248,6 +248,15 @@ void main() {
     await h.tap(find.byKey(const ValueKey('research.switch')));
     expect(find.text('Turn on research mode?'), findsNothing);
     expect(await stored(), 'off');
+
+    // Reading text in pictures is on until turned off.
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('research.pictures'))).value, isTrue);
+    expect(find.textContaining('Only the text is kept, never the picture'), findsOneWidget);
+    await h.tap(find.byKey(const ValueKey('research.pictures')));
+    String? pictures;
+    await tester.runAsync(() async => pictures = await h.session.db.localSetting(researchOcrKey));
+    expect(pictures, 'off');
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('research.pictures'))).value, isFalse);
   });
 
   testWidgets('tabs: more pages open beside the first, up to the cap, and close to free them', (

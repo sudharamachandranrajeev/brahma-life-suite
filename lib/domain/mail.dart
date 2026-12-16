@@ -297,7 +297,12 @@ String htmlToText(String html) {
   for (final e in entities.entries) {
     s = s.replaceAll(e.key, e.value);
   }
-  s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m.group(1)!)));
+  // A number past the last code point, or a surrogate, is left as written:
+  // one odd mail must never stop the mail check.
+  s = s.replaceAllMapped(RegExp(r'&#(\d{1,7});'), (m) {
+    final c = int.tryParse(m.group(1)!);
+    return c == null || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF) ? m.group(0)! : String.fromCharCode(c);
+  });
   s = s.replaceAll('&amp;', '&');
   return s
       .split('\n')

@@ -5,15 +5,27 @@
 /// Udyoga never scrolls, clicks, navigates or loads anything on these
 /// sites: the scripts here only read the position of the page and the text
 /// in view, and no request is made for them. Off by default.
+///
+/// Text inside pictures: the sites do not let a page script read their
+/// pictures, so when a screen has large pictures in view, Udyoga reads the
+/// text in the picture of the screen Udyoga itself draws, with the
+/// device's text reader (OCR), in memory. Only the text is kept, never the
+/// picture ([pictureLines]).
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'employer_notes.dart' show isSocialSite;
 import 'form_fill.dart' show capText, maxLabel, safeWebUrl;
+import 'ocr.dart' show OcrEngine;
 
 /// Local setting: 'on' when research mode is on, on this device.
 const researchModeKey = 'udyoga.research.mode';
+
+/// Local setting: 'off' when research mode should not read text inside
+/// pictures; on otherwise.
+const researchOcrKey = 'udyoga.research.ocr';
 
 /// What the person agrees to before research mode turns on.
 const researchModeWarning =
@@ -55,8 +67,9 @@ Object? _json(Object? raw) {
   return v;
 }
 
-/// Reads the text now in view, line by line, and the descriptions (alt
-/// text) of the pictures in view. Reads only.
+/// Reads the text now in view, line by line, the descriptions (alt text)
+/// of the pictures in view, and how many large pictures are in view.
+/// Reads only.
 const visibleTextScript = r'''(function () {
   var vh = window.innerHeight, vw = window.innerWidth;
   function inView(r) { return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw && r.width > 0 && r.height > 0; }
@@ -72,23 +85,35 @@ const visibleTextScript = r'''(function () {
     if (seen[t]) continue;
     seen[t] = 1; lines.push(t); size += t.length;
   }
-  var alts = [];
+  var alts = []; var pics = 0;
   var imgs = document.images;
-  for (var i = 0; i < imgs.length && alts.length < 20; i++) {
+  for (var i = 0; i < imgs.length; i++) {
+    var r = imgs[i].getBoundingClientRect();
+    if (!inView(r)) continue;
+    if (r.width >= 200 && r.height >= 120) pics++;
     var a = (imgs[i].alt || '').trim();
-    if (a.length > 3 && inView(imgs[i].getBoundingClientRect())) alts.push(a);
+    if (a.length > 3 && alts.length < 20) alts.push(a);
   }
-  return JSON.stringify({url: location.href, title: document.title, lines: lines, alts: alts});
+  return JSON.stringify({url: location.href, title: document.title, lines: lines, alts: alts, pics: pics});
 })()''';
 
 /// One screen as [visibleTextScript] read it.
 class ScreenText {
-  const ScreenText({required this.url, required this.title, required this.lines, this.alts = const []});
+  const ScreenText({
+    required this.url,
+    required this.title,
+    required this.lines,
+    this.alts = const [],
+    this.pics = 0,
+  });
   final String url, title;
   final List<String> lines;
 
   /// Picture descriptions in view.
   final List<String> alts;
+
+  /// Large pictures in view, whose text may be worth reading.
+  final int pics;
 
   /// Most lines and picture descriptions kept from one screen, and the
   /// most characters of text in all, whatever the page's script sends.
@@ -116,6 +141,7 @@ class ScreenText {
       title: v['title'] is String ? capText((v['title'] as String).trim(), maxLabel) : '',
       lines: list(v['lines'], maxLines),
       alts: list(v['alts'], maxAlts),
+      pics: v['pics'] is num ? (v['pics'] as num).toInt().clamp(0, 100) : 0,
     );
   }
 }
@@ -157,12 +183,16 @@ class ResearchCapturer {
   int get kept => _kept;
   bool get full => _kept >= cap;
 
-  /// The new text on [screen], or null when there is nothing new enough or
-  /// the cap is reached.
-  String? offer(ScreenText screen) {
+  /// The new text on [screen] and in its pictures ([pictures], read by
+  /// OCR), or null when there is nothing new enough or the cap is reached.
+  String? offer(ScreenText screen, {List<String> pictures = const []}) {
     if (full) return null;
     final fresh = <String>[];
-    for (final l in [...screen.lines, for (final a in screen.alts) 'Picture: $a']) {
+    for (final l in [
+      ...screen.lines,
+      for (final a in screen.alts) 'Picture: $a',
+      for (final p in pictures) 'Text in a picture: $p',
+    ]) {
       final key = l.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
       if (key.isEmpty || _seen.contains(key)) continue;
       fresh.add(l);
@@ -190,4 +220,64 @@ String guessEmployer(ScreenText screen, List<String> known) {
     }
   }
   return '';
+}
+
+/// The lines of [ocr] (text read from a picture of the screen) worth
+/// keeping: with a real word in them, not already in the page's own text
+/// on [screen], each once, at most [most].
+List<String> pictureLines(String ocr, ScreenText screen, {int most = 40}) {
+  String key(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  final page = key([...screen.lines, ...screen.alts, screen.title].join(' \n '));
+  final out = <String>[];
+  final seen = <String>{};
+  for (final raw in ocr.split('\n')) {
+    final line = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final k = key(line);
+    if (k.length < 4 || !RegExp(r'[A-Za-z]{3}').hasMatch(line)) continue;
+    if (page.contains(k) || !seen.add(k)) continue;
+    out.add(capText(line, 300));
+    if (out.length >= most) break;
+  }
+  return out;
+}
+
+/// Whether an RGBA picture ([rgba], 4 bytes a pixel) is one colour: a web
+/// view the device cannot draw into a picture comes out blank, and there
+/// is nothing to read.
+bool looksBlank(Uint8List rgba) {
+  if (rgba.length < 8) return true;
+  final pixels = rgba.length ~/ 4;
+  final step = pixels > 4000 ? pixels ~/ 4000 : 1;
+  final data = ByteData.sublistView(rgba);
+  final first = data.getUint32(0);
+  for (var i = step; i < pixels; i += step) {
+    if (data.getUint32(i * 4) != first) return false;
+  }
+  return true;
+}
+
+/// The text in the large pictures on [screen], or none: when it has no
+/// large pictures, reading pictures is not [on], there is no text reader
+/// ([engine] null, or ML Kit not agreed to), or [capture] gives no picture
+/// of the page (the device cannot draw it, or it came out blank). The
+/// picture is read in memory and dropped; only the new lines of text come
+/// back ([pictureLines]). Anything that fails gives none: research mode
+/// goes on with the page text.
+Future<List<String>> readPictureText(
+  ScreenText screen, {
+  required Future<bool> Function() on,
+  required Future<OcrEngine?> Function() engine,
+  required Future<Uint8List?> Function() capture,
+}) async {
+  if (screen.pics == 0) return const [];
+  try {
+    if (!await on()) return const [];
+    final ocr = await engine();
+    if (ocr == null) return const [];
+    final png = await capture();
+    if (png == null) return const [];
+    return pictureLines(await ocr.read(png), screen);
+  } on Object {
+    return const [];
+  }
 }

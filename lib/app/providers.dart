@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../db/database.dart';
+import '../domain/activity.dart' show ActivityBook;
 import '../domain/advisor.dart';
 import '../domain/bluesky.dart';
 import '../domain/career_file_sync.dart';
@@ -487,6 +488,7 @@ class MailSyncController extends Notifier<MailSyncState> {
         added: mail.added + dms.added,
         alerts: [...mail.alerts, ...dms.alerts],
         failed: [...mail.failed, ?bskyProblem],
+        matched: mail.matched,
       );
       state = MailSyncState(
         status: [
@@ -494,6 +496,7 @@ class MailSyncController extends Notifier<MailSyncState> {
             'No new messages from your contacts.'
           else
             '${report.added} new message${report.added == 1 ? '' : 's'}.',
+          ...report.matched,
           ...report.failed,
         ].join('\n'),
       );
@@ -1037,6 +1040,9 @@ final refreshTickerProvider = Provider<void>((ref) {
     workLog().ignore();
     if (!start) scanDocuments();
     snapshotReadiness(ref).ignore();
+    // The problem reports file, when a folder is chosen: written on start
+    // too, with reports another device sent.
+    if (start) ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {}).ignore();
   }
 
   tick(start: true);
@@ -1080,8 +1086,10 @@ final refreshTickerProvider = Provider<void>((ref) {
     } finally {
       running = false;
     }
-    // A sync may have brought a newer work log from Sachiva.
+    // A sync may have brought a newer work log from Sachiva, and problem
+    // reports from another device for the reports file.
     await workLog();
+    await ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {});
   }
 
   ref.listen(revisionProvider, (_, _) {

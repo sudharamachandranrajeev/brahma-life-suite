@@ -115,7 +115,7 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
   ];
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -376,6 +376,17 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
         // so it can run again.
         await m.createTable(careerSkipReasons);
         await customStatement(_v26Index);
+      }
+      if (from < 27) {
+        // A matched confirmation e-mail links to the confirmation page seen
+        // for the same application. Only when missing, so it can run again
+        // (a log made at version 22 already has it).
+        final have = await customSelect('PRAGMA table_info(career_activity)')
+            .map((r) => r.read<String>('name'))
+            .get();
+        if (!have.contains(careerActivity.linkedId.name)) {
+          await m.addColumn(careerActivity, careerActivity.linkedId);
+        }
       }
     },
     // The background refresh opens the same file from another process (or

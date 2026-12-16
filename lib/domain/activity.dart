@@ -5,7 +5,7 @@
 library;
 
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:crypto/crypto.dart' as crypto;
@@ -45,7 +45,8 @@ String activityTime(DateTime t) => t.toIso8601String().substring(0, 19);
 /// The activity log on the candidate's records.
 extension ActivityBook on CareerBook {
   /// Adds a step and returns its id. [id] makes it idempotent (a step for
-  /// something that may be recorded twice); [at] defaults to now.
+  /// something that may be recorded twice); [at] defaults to now;
+  /// [linkedId] is the step this one follows from.
   Future<String> addStep(
     ActivityKind kind,
     String title, {
@@ -54,6 +55,7 @@ extension ActivityBook on CareerBook {
     String? applicationId,
     DateTime? at,
     String? id,
+    String? linkedId,
   }) async {
     final rowId = id ?? newId();
     await save(
@@ -66,6 +68,7 @@ extension ActivityBook on CareerBook {
         title: title.trim(),
         detail: Value(detail.trim()),
         url: Value(url == null || url.trim().isEmpty ? null : url.trim()),
+        linkedId: Value(linkedId),
       ),
       rowId,
     );
@@ -181,6 +184,7 @@ extension ActivityBook on CareerBook {
         ),
         id,
       );
+      await writeProblemReports();
     } on Object {
       // Nothing to do: the queue is best effort.
     }
@@ -192,6 +196,55 @@ extension ActivityBook on CareerBook {
             ..where((r) => r.deleted.not())
             ..orderBy([(r) => OrderingTerm.desc(r.at)]))
           .get();
+
+  /// Writes the queue to [reportsFileName] in [folder] (by default the one
+  /// chosen on this device, [reportsFolderKey]) and returns the file's
+  /// path; null when no folder is chosen. The file holds what the queue
+  /// holds: technical facts only.
+  Future<String?> writeProblemReports({String? folder}) async {
+    final dir = (folder ?? await db.localSetting(reportsFolderKey) ?? '').trim();
+    if (dir.isEmpty || !await Directory(dir).exists()) return null;
+    final file = File('$dir${Platform.pathSeparator}$reportsFileName');
+    await file.writeAsString(problemReportsMarkdown(await problemReports()), flush: true);
+    return file.path;
+  }
+
+  /// Clears the queue once its problems are dealt with (on every device),
+  /// and rewrites the file. Returns how many were cleared.
+  Future<int> clearProblemReports() async {
+    final all = await problemReports();
+    for (final r in all) {
+      await remove(db.careerProblemReports, r.id);
+    }
+    await writeProblemReports();
+    return all.length;
+  }
+}
+
+/// Local setting: the folder (such as one a sync tool shares with the
+/// developer's computer) the problem reports are written to.
+const reportsFolderKey = 'udyoga.reports.folder';
+
+/// The file the problem reports are written to in that folder.
+const reportsFileName = 'udyoga-problem-reports.md';
+
+/// The queue as Markdown, one section per report, for the developer to turn
+/// into issues: what failed, when, the error, the version and device type.
+String problemReportsMarkdown(List<ProblemReport> reports) {
+  final b = StringBuffer('# Udyoga problem reports\n\n');
+  if (reports.isEmpty) {
+    b.write('No open reports.\n');
+    return b.toString();
+  }
+  b.write('${reports.length} open ${reports.length == 1 ? 'report' : 'reports'}, newest first.\n');
+  for (final r in reports) {
+    b.write('\n## ${r.what}\n\n');
+    b.write('- Id: ${r.id}\n- Kind: ${r.kind}\n- Last seen: ${r.at}\n- Times that day: ${r.times}\n');
+    if (r.error.isNotEmpty) b.write('- Error: ${r.error}\n');
+    if (r.version.isNotEmpty) b.write('- Version: ${r.version}\n');
+    if (r.platform.isNotEmpty) b.write('- Device: ${r.platform}\n');
+  }
+  return b.toString();
 }
 
 /// The version problem reports carry; main() sets it at start.
