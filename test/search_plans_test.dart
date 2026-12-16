@@ -273,4 +273,34 @@ void main() {
     const plan = SearchPlan(id: 'x', name: 'X', countries: ['GB']);
     expect(plan.areasFor(p).single.place, 'Testford');
   });
+
+  test('picked plans search their places together; none picked means every live plan', () {
+    const a = SearchPlan(
+      id: 'a',
+      name: 'Letchworth',
+      places: [HomeArea(place: 'Letchworth')],
+      radiusMiles: 15,
+    );
+    const b = SearchPlan(
+      id: 'b',
+      name: 'Leeds',
+      places: [
+        HomeArea(place: 'Leeds'),
+        HomeArea(place: 'letchworth'),
+      ],
+    );
+    const c = SearchPlan(
+      id: 'c',
+      name: 'Paused',
+      places: [HomeArea(place: 'York')],
+      paused: true,
+    );
+    final all = [a, b, c];
+    expect(pickedOf(all, {'b', 'gone'}).map((p) => p.id), ['b']);
+    expect(plansToSearch(all, const []).map((p) => p.id), ['a', 'b']);
+    expect(plansToSearch(all, [c]).map((p) => p.id), ['c']);
+    final areas = areasOfPlans([a, b], sampleProfile);
+    expect(areas.map((x) => x.place), ['Letchworth', 'Leeds'], reason: 'each place once');
+    expect(areas.first.radiusMiles, 15);
+  });
 }

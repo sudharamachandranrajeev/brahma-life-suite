@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/providers.dart';
 import '../domain/job_identity.dart';
 import '../domain/occupations.dart';
+import '../domain/profile.dart';
 import '../domain/role_family.dart';
 import '../domain/role_search.dart';
 import '../domain/saved_searches.dart';
+import '../domain/search_plans.dart';
 import 'common.dart';
 import 'eligibility_view.dart';
 import 'jobs_page.dart';
@@ -173,8 +175,17 @@ class RoleSearchViewState extends ConsumerState<RoleSearchView> {
       ],
       notWords: _list(notWords.text),
       notEmployers: _list(notEmployers.text),
-      places: editing?.places ?? const [],
+      places: (editing?.places ?? const []).isNotEmpty ? editing!.places : _planAreas(),
     );
+  }
+
+  /// Where the search plans picked on the Jobs page look (every plan that
+  /// is not paused when none is picked); empty leaves the profile's areas.
+  List<HomeArea> _planAreas() {
+    final plans = ref.read(searchPlansProvider).value ?? const <SearchPlan>[];
+    final profile = ref.read(profileProvider).value;
+    if (plans.isEmpty || profile == null) return const [];
+    return areasOfPlans(plansToSearch(plans, pickedOf(plans, ref.read(pickedPlansProvider))), profile);
   }
 
   /// Fills the search from [s], runs it and marks it looked at, so its

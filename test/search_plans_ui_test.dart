@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,8 +58,30 @@ void main() {
     await app.tap(find.byKey(const ValueKey('plan.near')));
     expect(find.text('Ward Clerk'), findsOneWidget);
     expect(find.text('Medical Secretary'), findsNothing);
-    await app.tap(find.byKey(const Key('plan-all')));
+    expect(find.text('Search this plan now'), findsOneWidget);
+    expect(find.textContaining('Searches use its places: Exampleton.'), findsOneWidget);
+
+    // Search job sites links go to the picked plan's place, not the profile's.
+    await app.tap(find.byIcon(Icons.travel_explore));
+    expect(find.textContaining('Plan: Near home.'), findsOneWidget);
+    expect(find.text('Exampleton'), findsWidgets);
+    await tester.tapAt(const Offset(10, 10));
+    await app.settle();
+
+    // A second plan adds its jobs; the pick is kept on this device.
+    await app.tap(find.byKey(const ValueKey('plan.away')));
+    expect(find.text('Ward Clerk'), findsOneWidget);
     expect(find.text('Medical Secretary'), findsOneWidget);
+    expect(find.text('Search 2 plans now'), findsOneWidget);
+    final kept = await tester.runAsync(() => app.book.db.localSetting(LocalKeys.pickedPlans));
+    expect(jsonDecode(kept!), unorderedEquals(['near', 'away']));
+
+    await app.tap(find.byKey(const ValueKey('plan.near')));
+    expect(find.text('Ward Clerk'), findsNothing);
+    await app.tap(find.byKey(const Key('plan-all')));
+    expect(find.text('Ward Clerk'), findsOneWidget);
+    expect(find.text('Medical Secretary'), findsOneWidget);
+    expect(find.text('Search all now'), findsOneWidget);
 
     // Add a plan, with a commute table.
     await app.tap(find.byKey(const Key('plans-add')));
@@ -110,8 +134,10 @@ void main() {
     );
     await book.importPostings([at('4', 'Other Listed Co', 'GB')], sampleProfile, today: '2026-12-01');
     final jobs = await book.db.select(book.db.jobListings).get();
-    final kept = onPlan(jobs, plan, (e) => e.contains('Listed Co') && !e.contains('Unlisted') ? true : null);
+    final kept = onPlan(jobs, [
+      plan,
+    ], (e) => e.contains('Listed Co') && !e.contains('Unlisted') ? true : null);
     expect(kept.map((j) => j.company), unorderedEquals(['Listed Co', 'Anywhere Co']));
-    expect(onPlan(jobs, null, null), hasLength(4));
+    expect(onPlan(jobs, const [], null), hasLength(4));
   });
 }

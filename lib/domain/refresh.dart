@@ -179,8 +179,8 @@ class Refresher {
   /// as done, so the next tick tries again.
   ///
   /// The job sites are asked once per search plan that is due (see
-  /// search_plans.dart), immediate plans first; [onlyPlan] runs just that
-  /// plan now ("Search now"), and nothing else on the feeds' side.
+  /// search_plans.dart), immediate plans first; [onlyPlans] runs just those
+  /// plans now ("Search now"), and nothing else on the feeds' side.
   /// [watchNow] runs the employer and site watches and the recipes now,
   /// without forcing the feeds (the case study's morning and evening check).
   Future<RefreshReport> run({
@@ -188,7 +188,7 @@ class Refresher {
     bool force = false,
     bool watchNow = false,
     bool ai = false,
-    String? onlyPlan,
+    Set<String>? onlyPlans,
     Progress? onProgress,
   }) async {
     final report = RefreshReport();
@@ -214,8 +214,8 @@ class Refresher {
     // turn after an upgrade follows the old six-hourly check.
     final due = <SearchPlan>[];
     for (final pl in plans) {
-      if (onlyPlan != null) {
-        if (pl.id == onlyPlan) due.add(pl);
+      if (onlyPlans != null) {
+        if (onlyPlans.contains(pl.id)) due.add(pl);
         continue;
       }
       if (pl.paused) continue;
@@ -229,7 +229,7 @@ class Refresher {
     // The employer and site watches and the recipes: on their own clock.
     final extrasChecked = DateTime.tryParse(await db.localSetting(LocalKeys.extrasChecked) ?? '') ?? checked;
     final extrasDue =
-        onlyPlan == null &&
+        onlyPlans == null &&
         (force || watchNow || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
     if (due.isNotEmpty || extrasDue) {
       onProgress?.call('Checking job sites…');
@@ -244,7 +244,7 @@ class Refresher {
           today,
           searches: searches,
           now: now,
-          force: force || onlyPlan != null,
+          force: force || onlyPlans != null,
         );
         added.addAll(r.added);
         if (r.answered) answered = true;
