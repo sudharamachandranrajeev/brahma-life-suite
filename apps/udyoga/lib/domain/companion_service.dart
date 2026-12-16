@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../db/database.dart';
 import 'advisor.dart';
 import 'book.dart';
+import 'career_file.dart' show CareerFile, unknownKeysLine;
 import 'career_file_sync.dart';
 import 'companion.dart';
 import 'companion_book.dart';
@@ -23,8 +24,12 @@ class ScanReport {
     this.waiting = 0,
     this.profileFilled = false,
     this.busy = false,
+    this.unknownKeys = const [],
   });
   final int found, added, read, questions;
+
+  /// Keys in a career file applied in this scan that Udyoga does not use.
+  final List<String> unknownKeys;
 
   /// Documents on this device, not read yet, that this scan did not send
   /// to the AI: Read now sends them.
@@ -34,16 +39,18 @@ class ScanReport {
   /// True when the scan did not run because another one was running.
   final bool busy;
 
-  String get summary => busy
-      ? 'Your folders are already being read'
-      : [
-          '$found documents found',
-          if (added > 0) '$added new',
-          if (read > 0) '$read read',
-          if (profileFilled) 'profile filled in from your CVs',
-          if (questions > 0) '$questions questions to confirm',
-          if (waiting > 0) '$waiting waiting for Read now',
-        ].join(', ');
+  String get summary {
+    if (busy) return 'Your folders are already being read';
+    final done = [
+      '$found documents found',
+      if (added > 0) '$added new',
+      if (read > 0) '$read read',
+      if (profileFilled) 'profile filled in from your CVs',
+      if (questions > 0) '$questions questions to confirm',
+      if (waiting > 0) '$waiting waiting for Read now',
+    ].join(', ');
+    return unknownKeys.isEmpty ? done : '$done. ${unknownKeysLine(unknownKeys)}';
+  }
 }
 
 /// Runs the companion: reads the candidate's documents into the profile,
@@ -108,9 +115,13 @@ class Companion {
     required bool quiet,
   }) async {
     onProgress?.call('Looking through your folders…');
+    var unknownKeys = const <String>[];
     if (!quiet) {
       try {
-        await runCareerFile(book, folders, today: today);
+        // Named on every read while the file has them, not only when it changed.
+        unknownKeys =
+            (await runCareerFile(book, folders, today: today))?.unknownKeys ??
+            await CareerFile.unknownKeysApplied(book);
       } on Object {
         // A broken settings file must not stop the documents being read; the
         // routine refresh reports it.
@@ -129,14 +140,19 @@ class Companion {
         if (!known.contains(f.hash)) (hash: f.hash, name: f.name, content: autoRead ? f.text : ''),
     ], today: today)).toSet();
     final ai = advisor;
-    if (ai == null) return ScanReport(found: byHash.length, added: added.length);
+    if (ai == null) return ScanReport(found: byHash.length, added: added.length, unknownKeys: unknownKeys);
     // Unread documents on this device: Read now sends them all.
     final unread = [
       for (final d in await book.documents())
         if (d.use && d.analysed == null && byHash.containsKey(d.hash)) d,
     ];
     if (quiet && (added.isEmpty || !autoRead)) {
-      return ScanReport(found: byHash.length, added: added.length, waiting: unread.length);
+      return ScanReport(
+        found: byHash.length,
+        added: added.length,
+        waiting: unread.length,
+        unknownKeys: unknownKeys,
+      );
     }
 
     // Read what has not been read yet, and is on this device to read; the
@@ -200,6 +216,7 @@ class Companion {
       questions: asked,
       waiting: unread.length - waiting.length,
       profileFilled: filled,
+      unknownKeys: unknownKeys,
     );
   }
 

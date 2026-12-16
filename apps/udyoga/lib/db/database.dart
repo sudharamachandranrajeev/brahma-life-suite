@@ -43,6 +43,17 @@ part 'database.g.dart';
     PostcodePoints,
     CareerEmployerStances,
     CareerSocialLeads,
+    CareerActivity,
+    CareerProblemReports,
+    CareerFormQuestions,
+    CareerFormAnswers,
+    CareerAnswerUses,
+    CareerEmployerNotes,
+    CareerSections,
+    CareerSectionItems,
+    CareerInterviewAnswers,
+    CareerEvidenceLines,
+    CareerSkipReasons,
     Prefs,
     Outbox,
     SyncCursors,
@@ -89,11 +100,22 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     'career_switch_paths',
     'career_employer_stances',
     'career_social_leads',
+    'career_activity',
+    'career_problem_reports',
+    'career_form_questions',
+    'career_form_answers',
+    'career_answer_uses',
+    'career_employer_notes',
+    'career_sections',
+    'career_section_items',
+    'career_interview_answers',
+    'career_evidence_lines',
+    'career_skip_reasons',
     'prefs',
   ];
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -311,6 +333,61 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
           if (!have.contains(c.name)) await m.addColumn(jobListings, c);
         }
       }
+      if (from < 22) {
+        // The activity log and the problem report queue (both synced).
+        // CREATE TABLE IF NOT EXISTS, so it can run again.
+        await m.createTable(careerActivity);
+        await m.createTable(careerProblemReports);
+        await customStatement(_v22Index);
+      }
+      if (from < 23) {
+        // Apply inside Udyoga: the question inventory (questions, answer
+        // wordings and where each was used) and the employer brief and
+        // research notes (all synced). CREATE TABLE IF NOT EXISTS, so it can
+        // run again.
+        await m.createTable(careerFormQuestions);
+        await m.createTable(careerFormAnswers);
+        await m.createTable(careerAnswerUses);
+        await m.createTable(careerEmployerNotes);
+        for (final sql in _v23Indexes) {
+          await customStatement(sql);
+        }
+      }
+      if (from < 24) {
+        // Custom sections and their items (both synced). CREATE TABLE IF
+        // NOT EXISTS, so it can run again.
+        await m.createTable(careerSections);
+        await m.createTable(careerSectionItems);
+        for (final sql in _v24Indexes) {
+          await customStatement(sql);
+        }
+      }
+      if (from < 25) {
+        // The profile interview: answers and evidence lines (both synced).
+        // CREATE TABLE IF NOT EXISTS, so it can run again.
+        await m.createTable(careerInterviewAnswers);
+        await m.createTable(careerEvidenceLines);
+        for (final sql in _v25Indexes) {
+          await customStatement(sql);
+        }
+      }
+      if (from < 26) {
+        // Why the person did not apply (synced). CREATE TABLE IF NOT EXISTS,
+        // so it can run again.
+        await m.createTable(careerSkipReasons);
+        await customStatement(_v26Index);
+      }
+      if (from < 27) {
+        // A matched confirmation e-mail links to the confirmation page seen
+        // for the same application. Only when missing, so it can run again
+        // (a log made at version 22 already has it).
+        final have = await customSelect('PRAGMA table_info(career_activity)')
+            .map((r) => r.read<String>('name'))
+            .get();
+        if (!have.contains(careerActivity.linkedId.name)) {
+          await m.addColumn(careerActivity, careerActivity.linkedId);
+        }
+      }
     },
     // The background refresh opens the same file from another process (or
     // isolate) while the app may be open: wait for the other's write to end
@@ -331,7 +408,40 @@ class AppDatabase extends _$AppDatabase with SyncedDatabase {
     _v14Index,
     ..._v16Indexes,
     _v18Index,
+    _v22Index,
+    ..._v23Indexes,
+    ..._v24Indexes,
+    ..._v25Indexes,
+    _v26Index,
   ];
+
+  /// Added in schema 26 (why the person did not apply).
+  static const _v26Index =
+      'CREATE INDEX IF NOT EXISTS career_skip_reasons_job ON career_skip_reasons (job_id)';
+
+  /// Added in schema 25 (the profile interview).
+  static const _v25Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_interview_answers_question ON career_interview_answers (question_id, subject)',
+    'CREATE INDEX IF NOT EXISTS career_evidence_lines_answer ON career_evidence_lines (answer_id)',
+  ];
+
+  /// Added in schema 24 (custom sections).
+  static const _v24Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_sections_application ON career_sections (application_id)',
+    'CREATE INDEX IF NOT EXISTS career_section_items_section ON career_section_items (section_id, position)',
+  ];
+
+  /// Added in schema 23 (question inventory, employer notes).
+  static const _v23Indexes = [
+    'CREATE INDEX IF NOT EXISTS career_form_questions_group ON career_form_questions (group_id)',
+    'CREATE INDEX IF NOT EXISTS career_form_answers_group ON career_form_answers (group_id)',
+    'CREATE INDEX IF NOT EXISTS career_answer_uses_answer ON career_answer_uses (answer_id)',
+    'CREATE INDEX IF NOT EXISTS career_employer_notes_employer ON career_employer_notes (employer_key, seen)',
+  ];
+
+  /// Added in schema 22 (the activity log).
+  static const _v22Index =
+      'CREATE INDEX IF NOT EXISTS career_activity_application ON career_activity (application_id, at)';
 
   /// Added in schema 18 (employer stances).
   static const _v18Index =

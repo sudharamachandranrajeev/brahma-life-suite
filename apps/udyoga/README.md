@@ -55,8 +55,9 @@ or a Claude or ChatGPT plan.
   interview it checks your face is in the picture, head and shoulders fit, the light is in front
   of you, the camera is near eye height and the picture is steady, with a plain tip for each.
   Frames are looked at on your device and dropped; nothing is scored.
-- 🧭 **A career map** – a blunt view of where you stand, and five to eight paths from here with
-  steps, pay and how AI is changing each one.
+- 🧭 **A career map** – a blunt view of where you stand, and up to eight realistic paths from here with
+  steps, pay and how AI is changing each one, ranked by your own priorities. Keep one map for your
+  whole profile, each search plan and each target role, and look back at past versions.
 - 💼 **LinkedIn helper** – profile score, posts, comments and connection notes, all drafted for
   you to post yourself. Nothing is automated on your account.
 - 💬 **Every conversation in one place** – e-mail, LinkedIn, Bluesky, calls and meetings as chat
@@ -89,7 +90,7 @@ or a Claude or ChatGPT plan.
 | Find people | Connections at your target employers (from the LinkedIn ZIP), search links by role, employer and place, named contacts from adverts, Bluesky search, a list of NHS and digital-health communities |
 | Posts | A weekly post plan with reminders; you post on LinkedIn yourself, and on Bluesky when you press Post |
 | Interview | Mixed, competency (STAR), technical, toughest panel, and AI and change rounds; live measures of length, speaking time, filler words, "I" against "we", figures and STAR coverage; seven-part AI review; spoken rounds with on-device voice and transcripts |
-| Career | Assessment, career map of five to eight paths, redone monthly when the AI routine is on |
+| Career | Assessment, career map of up to eight paths, redone monthly when the AI routine is on |
 | Growth | Certifications, courses and experience to get; *Ideas and wins* notes the AI reads in every request; LinkedIn data import (the ZIP LinkedIn sends you) |
 | LinkedIn studio | Eleven tools: profile score and rewrite, posts, comments, connection notes and follow-ups, inbox triage, replies, week plan, post audit, carousel PDF, repurposing; a five-check "sounds human" score |
 | Leads (optional) | Your own [n8n](https://n8n.io) workflow finds contacts from public search results: [docs/n8n](docs/n8n/README.md) |

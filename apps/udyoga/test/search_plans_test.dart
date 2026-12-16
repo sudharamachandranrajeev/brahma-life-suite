@@ -122,6 +122,18 @@ void main() {
       ]);
       expect(order.map((p) => p.id), ['i', 'b', 'c']);
     });
+
+    test('plans of the same priority keep their order, not the alphabet; unordered ones come last', () {
+      final order = inRunOrder(const [
+        SearchPlan(id: 'old', name: 'Aardvark (stored before plans had an order)'),
+        SearchPlan(id: 'z', name: 'Zed', order: 0),
+        SearchPlan(id: 'mine', name: 'Apple', order: userPlanOrder),
+        SearchPlan(id: 'a', name: 'Alpha', order: 1),
+        SearchPlan(id: 'i', name: 'Yak', priority: PlanPriority.immediate, order: 5),
+      ]);
+      expect(order.map((p) => p.id), ['i', 'z', 'a', 'mine', 'old']);
+      expect(SearchPlan.fromJson(order[1].toJson()).order, 0, reason: 'the order is stored');
+    });
   });
 
   group('commute limit', () {
@@ -260,5 +272,35 @@ void main() {
     );
     const plan = SearchPlan(id: 'x', name: 'X', countries: ['GB']);
     expect(plan.areasFor(p).single.place, 'Testford');
+  });
+
+  test('picked plans search their places together; none picked means every live plan', () {
+    const a = SearchPlan(
+      id: 'a',
+      name: 'Letchworth',
+      places: [HomeArea(place: 'Letchworth')],
+      radiusMiles: 15,
+    );
+    const b = SearchPlan(
+      id: 'b',
+      name: 'Leeds',
+      places: [
+        HomeArea(place: 'Leeds'),
+        HomeArea(place: 'letchworth'),
+      ],
+    );
+    const c = SearchPlan(
+      id: 'c',
+      name: 'Paused',
+      places: [HomeArea(place: 'York')],
+      paused: true,
+    );
+    final all = [a, b, c];
+    expect(pickedOf(all, {'b', 'gone'}).map((p) => p.id), ['b']);
+    expect(plansToSearch(all, const []).map((p) => p.id), ['a', 'b']);
+    expect(plansToSearch(all, [c]).map((p) => p.id), ['c']);
+    final areas = areasOfPlans([a, b], sampleProfile);
+    expect(areas.map((x) => x.place), ['Letchworth', 'Leeds'], reason: 'each place once');
+    expect(areas.first.radiusMiles, 15);
   });
 }

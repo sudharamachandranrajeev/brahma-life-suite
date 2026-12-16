@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -9,10 +10,12 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../db/database.dart';
+import '../domain/activity.dart' show ActivityBook;
 import '../domain/advisor.dart';
 import '../domain/bluesky.dart';
 import '../domain/career_file_sync.dart';
 import '../domain/career_handoff.dart';
+import '../domain/career_maps.dart';
 import '../domain/helper_drafts.dart';
 import '../domain/helper_posts.dart';
 import '../domain/book.dart';
@@ -32,6 +35,7 @@ import '../domain/expiry.dart';
 import '../domain/feeds.dart';
 import '../domain/gemini.dart';
 import '../domain/insights.dart';
+import '../domain/json.dart' show decodeList;
 import '../domain/linkedin_messages.dart';
 import '../domain/mail.dart';
 import '../domain/mail_sync.dart';
@@ -52,6 +56,7 @@ import '../domain/employer_finder.dart';
 import '../domain/postcodes.dart';
 import '../domain/social_advert.dart';
 import '../domain/employer_check.dart';
+import '../domain/learn_use.dart' show LearnUseBook;
 import '../domain/licence_watch.dart';
 import '../domain/occupations.dart' show loadSocIndex, socMatches;
 import '../domain/polite.dart';
@@ -66,6 +71,7 @@ import '../ui/hints.dart';
 import 'mail_alerts.dart';
 import 'security_checks.dart';
 import 'background.dart' show platformNotify;
+import 'case_checks.dart';
 import 'session.dart';
 
 /// The open session; main() overrides this before the first frame.
@@ -94,8 +100,15 @@ final updateAskedProvider = NotifierProvider<UpdateAsked, bool>(UpdateAsked.new)
 final updateProvider = FutureProvider<Release?>((ref) async {
   final updater = ref.watch(updaterProvider);
   if (updater == null) return null;
-  if (!ref.watch(updateAskedProvider) && !await ref.read(sessionProvider).book.updateOnStart()) return null;
-  return updater.check();
+  final book = ref.read(sessionProvider).book;
+  if (!ref.watch(updateAskedProvider) && !await book.updateOnStart()) return null;
+  return updater.check(channel: await book.updateChannel());
+});
+
+/// Whether this device takes test builds (Settings > Updates).
+final updateChannelProvider = FutureProvider<UpdateChannel>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.updateChannel();
 });
 
 /// The CLIs that run the user's subscriptions, by service.
@@ -128,6 +141,18 @@ extension Mutate on WidgetRef {
   Future<T> mutate<T>(Future<T> Function(AppSession s) write) async {
     final result = await write(read(sessionProvider));
     changed();
+    return result;
+  }
+}
+
+extension MutateContainer on ProviderContainer {
+  /// [Mutate.mutate] for work that outlives the widget that started it (a
+  /// Today row goes once its job is marked): take the container with
+  /// `ProviderScope.containerOf` before the first await.
+  Future<T> mutate<T>(Future<T> Function(AppSession s) write) async {
+    final result = await write(read(sessionProvider));
+    read(revisionProvider.notifier).bump();
+    read(syncProvider.notifier).soon();
     return result;
   }
 }
@@ -178,6 +203,12 @@ final eventsProvider = _rows<$JobEventsTable, JobEvent>(
 );
 
 final checksProvider = _rows<$JobChecksTable, JobCheck>((db) => db.jobChecks);
+
+/// Why the person did not apply (domain/skip_reasons.dart), newest first.
+final skipsProvider = _rows<$CareerSkipReasonsTable, SkipRow>(
+  (db) => db.careerSkipReasons,
+  orderBy: [(s) => OrderingTerm.desc(s.created)],
+);
 
 final archiveProvider = _rows<$JobArchiveTable, Archived>(
   (db) => db.jobArchive,
@@ -460,6 +491,7 @@ class MailSyncController extends Notifier<MailSyncState> {
         added: mail.added + dms.added,
         alerts: [...mail.alerts, ...dms.alerts],
         failed: [...mail.failed, ?bskyProblem],
+        matched: mail.matched,
       );
       state = MailSyncState(
         status: [
@@ -467,6 +499,7 @@ class MailSyncController extends Notifier<MailSyncState> {
             'No new messages from your contacts.'
           else
             '${report.added} new message${report.added == 1 ? '' : 's'}.',
+          ...report.matched,
           ...report.failed,
         ].join('\n'),
       );
@@ -565,6 +598,12 @@ final latestReportProvider = FutureProvider.family<Report?, String>((ref, kind) 
   return ref.watch(sessionProvider).book.latestReport(kind);
 });
 
+/// Every kept career map, newest first (lib/domain/career_maps.dart).
+final careerMapsProvider = FutureProvider<List<Report>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.careerMaps();
+});
+
 /// The latest research on an employer, by name.
 final employerBriefProvider = FutureProvider.family<EmployerBrief?, String>((ref, employer) {
   ref.watch(revisionProvider);
@@ -626,8 +665,14 @@ class RefreshController extends Notifier<RefreshState> {
   @override
   RefreshState build() => const RefreshState();
 
-  /// [plan] runs just that search plan now ("Search now").
-  Future<RefreshReport?> run({bool force = false, bool ai = false, String? plan}) async {
+  /// [plans] runs just those search plans now ("Search now"); [watch] runs
+  /// the employer and site watches now (the case study's checks).
+  Future<RefreshReport?> run({
+    bool force = false,
+    bool ai = false,
+    Set<String>? plans,
+    bool watch = false,
+  }) async {
     if (state.running) return null;
     state = RefreshState(running: true, status: 'Starting…', last: state.last);
     // The background refresh may be running in another process.
@@ -658,8 +703,9 @@ class RefreshController extends Notifier<RefreshState> {
           ).run(
             today: today(),
             force: force,
+            watchNow: watch,
             ai: ai,
-            onlyPlan: plan,
+            onlyPlans: plans,
             onProgress: (m) {
               lock?.renew().ignore();
               state = RefreshState(running: true, status: m, last: state.last);
@@ -691,6 +737,35 @@ final refreshProvider = NotifierProvider<RefreshController, RefreshState>(Refres
 final jobAlertProvider = Provider<Notify?>(
   (ref) => Platform.environment.containsKey('FLUTTER_TEST') ? null : platformNotify(),
 );
+
+/// The ids of the search plans picked on the Jobs page, kept on this
+/// device. Empty means none is picked: the list shows every plan's jobs.
+class PickedPlans extends Notifier<Set<String>> {
+  var _changed = false;
+
+  @override
+  Set<String> build() {
+    unawaited(_load());
+    return const {};
+  }
+
+  Future<void> _load() async {
+    final raw = await ref.read(sessionProvider).book.db.localSetting(LocalKeys.pickedPlans);
+    if (_changed || raw == null) return;
+    state = decodeList(raw).whereType<String>().toSet();
+  }
+
+  Future<void> set(Set<String> ids) async {
+    _changed = true;
+    state = Set.unmodifiable(ids);
+    await ref.read(sessionProvider).book.db.setLocalSetting(LocalKeys.pickedPlans, jsonEncode([...ids]));
+  }
+
+  /// Picks plan [id], or unpicks it when picked.
+  Future<void> toggle(String id) => set(state.contains(id) ? ({...state}..remove(id)) : {...state, id});
+}
+
+final pickedPlansProvider = NotifierProvider<PickedPlans, Set<String>>(PickedPlans.new);
 
 /// The search plans in force (lib/domain/search_plans.dart).
 final searchPlansProvider = FutureProvider<List<SearchPlan>>((ref) {
@@ -986,13 +1061,38 @@ final refreshTickerProvider = Provider<void>((ref) {
     }
   }
 
+  // A to-do when an employer's stated wait for news has passed (plan L3).
+  Future<void> waitReminders() async {
+    try {
+      if (await ref.read(sessionProvider).book.addWaitReminders(today: today()) > 0) {
+        ref.read(revisionProvider.notifier).bump();
+        ref.read(syncProvider.notifier).soon();
+      }
+    } on Object {
+      // The next hourly tick tries again.
+    }
+  }
+
   void tick({bool start = false}) {
     ref.read(refreshProvider.notifier).run().catchError((_) => null).ignore();
-    ref.read(mailSyncProvider.notifier).run().catchError((_) => null).ignore();
+    waitReminders().ignore();
+    // The case study notes each hourly mail check while it runs.
+    ref
+        .read(mailSyncProvider.notifier)
+        .run()
+        .then(
+          (r) => ref.read(caseCheckProvider.notifier).mailChecked(r),
+          onError: (Object _) => ref.read(caseCheckProvider.notifier).mailChecked(null, failed: true),
+        )
+        .catchError((_) => null)
+        .ignore();
     ref.read(handoffProvider.notifier).run().catchError((_) => null).ignore();
     workLog().ignore();
     if (!start) scanDocuments();
     snapshotReadiness(ref).ignore();
+    // The problem reports file, when a folder is chosen: written on start
+    // too, with reports another device sent.
+    if (start) ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {}).ignore();
   }
 
   tick(start: true);
@@ -1003,6 +1103,9 @@ final refreshTickerProvider = Provider<void>((ref) {
   // Search plans on a short clock: every few minutes, a refresh when a plan
   // is due (each plan's own timing decides; nothing else is fetched early).
   final plans = Timer.periodic(planTick, (_) async {
+    // The case study's morning and evening checks, when it runs and one is
+    // due (nothing when paused or ended).
+    ref.read(caseCheckProvider.notifier).runIfDue().catchError((_) {}).ignore();
     try {
       if (await anyPlanDue(ref.read(sessionProvider).book)) {
         await ref.read(refreshProvider.notifier).run();
@@ -1033,8 +1136,10 @@ final refreshTickerProvider = Provider<void>((ref) {
     } finally {
       running = false;
     }
-    // A sync may have brought a newer work log from Sachiva.
+    // A sync may have brought a newer work log from Sachiva, and problem
+    // reports from another device for the reports file.
     await workLog();
+    await ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {});
   }
 
   ref.listen(revisionProvider, (_, _) {

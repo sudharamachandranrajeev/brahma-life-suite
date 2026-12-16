@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/db/database.dart';
 
 /// Today's schema version.
-const latest = 21;
+const latest = 27;
 
 /// What each version added, read from AppDatabase.migration's onUpgrade.
 ({Map<int, List<String>> tables, Map<int, Map<String, List<String>>> columns}) added(AppDatabase db) => (
@@ -41,6 +41,16 @@ const latest = 21;
       db.careerSocialLeads.actualTableName,
     ],
     20: [db.bridgeWorkLog.actualTableName],
+    22: [db.careerActivity.actualTableName, db.careerProblemReports.actualTableName],
+    23: [
+      db.careerFormQuestions.actualTableName,
+      db.careerFormAnswers.actualTableName,
+      db.careerAnswerUses.actualTableName,
+      db.careerEmployerNotes.actualTableName,
+    ],
+    24: [db.careerSections.actualTableName, db.careerSectionItems.actualTableName],
+    25: [db.careerInterviewAnswers.actualTableName, db.careerEvidenceLines.actualTableName],
+    26: [db.careerSkipReasons.actualTableName],
   },
   columns: {
     4: {
@@ -99,6 +109,9 @@ const latest = 21;
         db.jobListings.viewed.name,
         db.jobListings.restored.name,
       ],
+    },
+    27: {
+      db.careerActivity.actualTableName: [db.careerActivity.linkedId.name],
     },
   },
 );
@@ -238,6 +251,183 @@ void main() {
       await db.close();
     });
   }
+
+  test('a database from version 21 gains an empty activity log and report queue, synced', () async {
+    final file = File('${dir.path}/activity.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('DROP TABLE career_activity');
+    await db.customStatement('DROP TABLE career_problem_reports');
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Care Assistant', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 21');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Care Assistant');
+    expect(await db.select(db.careerActivity).get(), isEmpty);
+    expect(await db.select(db.careerProblemReports).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_activity', 'career_problem_reports']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'career_activity_application'",
+        )
+        .get();
+    expect(indexes, hasLength(1));
+    await db.close();
+  });
+
+  test('a database from version 22 gains an empty question inventory and employer brief, synced', () async {
+    final file = File('${dir.path}/inventory.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in [
+      'career_form_questions',
+      'career_form_answers',
+      'career_answer_uses',
+      'career_employer_notes',
+    ]) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Ward Clerk', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 22');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Ward Clerk');
+    expect(await db.select(db.careerFormQuestions).get(), isEmpty);
+    expect(await db.select(db.careerFormAnswers).get(), isEmpty);
+    expect(await db.select(db.careerAnswerUses).get(), isEmpty);
+    expect(await db.select(db.careerEmployerNotes).get(), isEmpty);
+    expect(
+      db.syncedTables,
+      containsAll([
+        'career_form_questions',
+        'career_form_answers',
+        'career_answer_uses',
+        'career_employer_notes',
+      ]),
+    );
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'career_%' AND sql IS NOT NULL",
+        )
+        .get();
+    expect(
+      indexes.map((r) => r.data['name']),
+      containsAll([
+        'career_form_questions_group',
+        'career_form_answers_group',
+        'career_answer_uses_answer',
+        'career_employer_notes_employer',
+      ]),
+    );
+    await db.close();
+  });
+
+  test('a database from version 23 gains empty custom sections, synced', () async {
+    final file = File('${dir.path}/sections.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in ['career_sections', 'career_section_items']) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO job_applications (id, title, updated) VALUES ('a1', 'Ward Clerk', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 23');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.jobApplications).getSingle()).title, 'Ward Clerk');
+    expect(await db.select(db.careerSections).get(), isEmpty);
+    expect(await db.select(db.careerSectionItems).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_sections', 'career_section_items']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'career_section%' AND sql IS NOT NULL",
+        )
+        .get();
+    expect(
+      indexes.map((r) => r.data['name']),
+      containsAll(['career_sections_application', 'career_section_items_section']),
+    );
+    await db.close();
+  });
+
+  test('a database from version 24 gains an empty profile interview, synced', () async {
+    final file = File('${dir.path}/interview.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    for (final t in ['career_interview_answers', 'career_evidence_lines']) {
+      await db.customStatement('DROP TABLE $t');
+    }
+    await db.customStatement(
+      "INSERT INTO career_questions (id, topic, question, asked) VALUES ('q1', 'Start date', 'When did you start?', '2026-12-01')",
+    );
+    await db.customStatement('PRAGMA user_version = 24');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    expect((await db.select(db.careerQuestions).getSingle()).question, 'When did you start?');
+    expect(await db.select(db.careerInterviewAnswers).get(), isEmpty);
+    expect(await db.select(db.careerEvidenceLines).get(), isEmpty);
+    expect(db.syncedTables, containsAll(['career_interview_answers', 'career_evidence_lines']));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN "
+          "('career_interview_answers_question', 'career_evidence_lines_answer')",
+        )
+        .get();
+    expect(indexes.length, 2);
+    await db.close();
+  });
+
+  test('a database from version 25 gains empty reasons for not applying, synced', () async {
+    final file = File('${dir.path}/skips.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('DROP TABLE career_skip_reasons');
+    await db.customStatement(
+      "INSERT INTO job_listings (id, title, found, status) VALUES ('j1', 'Ward Clerk', '2026-12-01', 'dismissed')",
+    );
+    await db.customStatement('PRAGMA user_version = 25');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    final job = await db.select(db.jobListings).getSingle();
+    expect((job.title, job.status), ('Ward Clerk', 'dismissed'));
+    expect(await db.select(db.careerSkipReasons).get(), isEmpty);
+    expect(db.syncedTables, contains('career_skip_reasons'));
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'career_skip_reasons_job'",
+        )
+        .get();
+    expect(indexes, hasLength(1));
+    await db.close();
+  });
+
+  test('a database from version 26 keeps its journal and gains step links', () async {
+    final file = File('${dir.path}/links.db');
+    var db = AppDatabase(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement('ALTER TABLE career_activity DROP COLUMN linked_id');
+    await db.customStatement(
+      "INSERT INTO career_activity (id, at, kind, title) VALUES ('s1', '2026-12-01T09:00:00', 'submitSeen', 'Thank you')",
+    );
+    await db.customStatement('PRAGMA user_version = 26');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    final step = await db.select(db.careerActivity).getSingle();
+    expect((step.title, step.kind, step.linkedId), ('Thank you', 'submitSeen', null));
+    expect(db.syncedTables, contains('career_activity'));
+    await db.close();
+  });
 
   test('a story from before version 14 reads with no tags, no date and no uses', () async {
     final file = File('${dir.path}/stories.db');

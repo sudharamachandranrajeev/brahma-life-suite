@@ -10,10 +10,12 @@ import '../domain/book.dart';
 import '../domain/eligibility.dart';
 import '../domain/employer_check.dart';
 import '../domain/feeds.dart';
+import '../domain/interview_help.dart' show HelpPoint, helpIdForEligibility;
 import '../domain/matching.dart';
 import '../domain/profile.dart';
 import '../domain/sponsors.dart';
 import 'common.dart';
+import 'help_me.dart' show HelpMeButton;
 import 'kit/kit.dart';
 
 // ---- eligibility, worked out once per job and profile ----
@@ -128,6 +130,17 @@ class EligibilityCard extends ConsumerWidget {
                   const SizedBox(height: 4),
                   SelectableText('"${f.quote}"', style: t.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
                   if (f.note.isNotEmpty) Text(f.note, style: t.bodySmall?.copyWith(color: muted)),
+                  if (helpIdForEligibility(f.kind) case final help?)
+                    HelpMeButton(
+                      HelpPoint(
+                        help,
+                        asks: f.title,
+                        detail: '"${f.quote}"',
+                        jobTitle: job.title,
+                        employer: job.company,
+                        advert: job.description,
+                      ),
+                    ),
                 ],
               ),
             ),

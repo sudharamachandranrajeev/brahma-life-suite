@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:udyoga/domain/ai.dart';
@@ -122,6 +125,37 @@ void main() {
       );
       expect(missing, isNull);
     });
+
+    test('Tesseract reads the picture in memory, through its input: no file is written', () async {
+      final p = _FakeProcess(exit: 0, out: 'Ward Clerk wanted');
+      late List<String> args;
+      final ocr = TesseractOcr(
+        'tesseract',
+        start: (_, a) async {
+          args = a;
+          return p;
+        },
+      );
+      expect(await ocr.read(Uint8List.fromList([1, 2, 3])), 'Ward Clerk wanted');
+      expect(args.take(2), ['stdin', 'stdout']);
+      expect(p.input, [1, 2, 3]);
+    });
+
+    test('Tesseract that fails says why; one that hangs is stopped', () async {
+      final bad = TesseractOcr('tesseract', start: (_, _) async => _FakeProcess(exit: 1, err: 'bad image'));
+      await expectLater(
+        bad.read(Uint8List(1)),
+        throwsA(isA<OcrException>().having((e) => e.message, 'message', contains('bad image'))),
+      );
+      final hung = _FakeProcess();
+      final slow = TesseractOcr(
+        'tesseract',
+        timeout: const Duration(milliseconds: 20),
+        start: (_, _) async => hung,
+      );
+      await expectLater(slow.read(Uint8List(1)), throwsA(isA<OcrException>()));
+      expect(hung.killed, isTrue);
+    });
   });
 
   group('AI vision', () {
@@ -150,4 +184,35 @@ void main() {
       expect(r.single.from, 'AI');
     });
   });
+}
+
+/// A Tesseract run in memory: what it was given, what it says, and whether
+/// it was stopped. With no exit code it never ends.
+class _FakeProcess implements Process {
+  _FakeProcess({this.exit, this.out = '', this.err = ''}) {
+    _sink.stream.listen(input.addAll);
+  }
+  final int? exit;
+  final String out, err;
+  final input = <int>[];
+  var killed = false;
+  final _sink = StreamController<List<int>>();
+  final _done = Completer<int>();
+
+  @override
+  IOSink get stdin => IOSink(_sink);
+  @override
+  Stream<List<int>> get stdout => Stream.value(utf8.encode(out));
+  @override
+  Stream<List<int>> get stderr => Stream.value(utf8.encode(err));
+  @override
+  Future<int> get exitCode => exit == null ? _done.future : Future.value(exit);
+  @override
+  int get pid => 1;
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killed = true;
+    if (!_done.isCompleted) _done.complete(-1);
+    return true;
+  }
 }

@@ -4,10 +4,12 @@ import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, che
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:http/http.dart' as http;
 
+import 'activity.dart';
 import 'advisor.dart';
 import 'ats.dart';
 import 'book.dart';
 import 'career_file_sync.dart';
+import 'career_maps.dart';
 import 'cqc.dart';
 import 'employers.dart';
 import 'feeds.dart';
@@ -177,13 +179,16 @@ class Refresher {
   /// as done, so the next tick tries again.
   ///
   /// The job sites are asked once per search plan that is due (see
-  /// search_plans.dart), immediate plans first; [onlyPlan] runs just that
-  /// plan now ("Search now"), and nothing else on the feeds' side.
+  /// search_plans.dart), immediate plans first; [onlyPlans] runs just those
+  /// plans now ("Search now"), and nothing else on the feeds' side.
+  /// [watchNow] runs the employer and site watches and the recipes now,
+  /// without forcing the feeds (the case study's morning and evening check).
   Future<RefreshReport> run({
     required String today,
     bool force = false,
+    bool watchNow = false,
     bool ai = false,
-    String? onlyPlan,
+    Set<String>? onlyPlans,
     Progress? onProgress,
   }) async {
     final report = RefreshReport();
@@ -209,8 +214,8 @@ class Refresher {
     // turn after an upgrade follows the old six-hourly check.
     final due = <SearchPlan>[];
     for (final pl in plans) {
-      if (onlyPlan != null) {
-        if (pl.id == onlyPlan) due.add(pl);
+      if (onlyPlans != null) {
+        if (onlyPlans.contains(pl.id)) due.add(pl);
         continue;
       }
       if (pl.paused) continue;
@@ -224,8 +229,8 @@ class Refresher {
     // The employer and site watches and the recipes: on their own clock.
     final extrasChecked = DateTime.tryParse(await db.localSetting(LocalKeys.extrasChecked) ?? '') ?? checked;
     final extrasDue =
-        onlyPlan == null &&
-        (force || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
+        onlyPlans == null &&
+        (force || watchNow || extrasChecked == null || now.difference(extrasChecked) >= extrasEvery(plans));
     if (due.isNotEmpty || extrasDue) {
       onProgress?.call('Checking job sites…');
       final added = <String>[];
@@ -239,7 +244,7 @@ class Refresher {
           today,
           searches: searches,
           now: now,
-          force: force || onlyPlan != null,
+          force: force || onlyPlans != null,
         );
         added.addAll(r.added);
         if (r.answered) answered = true;
@@ -272,6 +277,15 @@ class Refresher {
             report
               ..found += s.postings.length
               ..problems.addAll(s.problems);
+            // Site names and technical errors only; the rules' names are the person's own.
+            for (final problem in s.problems) {
+              await book.reportProblem(
+                'siteWatch',
+                'A watched job site could not be read',
+                problem,
+                personal: [for (final r in rules) r.name],
+              );
+            }
             final fresh = await book.importPostings(s.postings, p, today: today);
             for (final id in fresh) {
               final j = await book.job(id);
@@ -740,20 +754,53 @@ class Refresher {
     }
   }
 
+  /// The monthly map refresh: the whole-profile map (built when there is
+  /// none) and the maps of immediate search plans that already have one,
+  /// each when its newest version is [mapAgeDays] days old or more (by
+  /// date, not time of day). The whole-profile map is also rebuilt when the
+  /// priorities changed since it was made, at most once a week. Paused
+  /// plans, backup plans' and target roles' maps are refreshed by hand
+  /// only, to keep the AI cost down.
   Future<void> _map(CandidateProfile p, RefreshReport report, String today, Progress? onProgress) async {
-    final last = await book.latestReport('career_map');
-    if (last != null && last.created.compareTo(addDays(today, -mapAgeDays)) > 0) return;
-    try {
-      final a = await book.latestReport('assessment');
-      final r = await advisor!.careerMap(
-        p,
-        assessment: a == null ? null : Assessment(decodeObject(a.content)),
-        onProgress: onProgress,
-      );
-      await book.saveReport('career_map', r.data, r.sources, at: today);
-      report.mapRefreshed = true;
-    } on Object catch (e) {
-      report.problems.add('Career map: ${describeError(e)}');
+    final plans = await book.searchPlans();
+    final paused = {for (final pl in plans) 'plan:${pl.id}': pl.paused};
+    final latest = {for (final e in mapsByObjective(await book.careerMaps()).entries) e.key: e.value.first};
+    bool olderThan(String created, int days) =>
+        created.substring(0, 10).compareTo(addDays(today, -days)) <= 0;
+    final due = [
+      for (final o in mapObjectives(p, plans))
+        if (o.isWhole ||
+            (o.kind == 'plan' &&
+                o.priority == PlanPriority.immediate &&
+                paused[o.key] != true &&
+                latest.containsKey(o.key)))
+          if (latest[o.key] case final last
+              when last == null ||
+                  olderThan(last.created, mapAgeDays) ||
+                  (o.isWhole &&
+                      olderThan(last.created, 7) &&
+                      MapBrief.of(o, p, plans).changedSince(decodeObject(last.content))))
+            o,
+    ];
+    if (due.isEmpty) return;
+    final a = await book.latestReport('assessment');
+    for (final o in due) {
+      try {
+        final brief = MapBrief.of(o, p, plans);
+        final r = await advisor!.careerMap(
+          p,
+          assessment: a == null ? null : Assessment(decodeObject(a.content)),
+          brief: brief,
+          onProgress: onProgress,
+        );
+        await book.saveCareerMap(r, brief, at: '${today}T${_clock()}');
+        report.mapRefreshed = true;
+      } on Object catch (e) {
+        report.problems.add('Career map (${o.label}): ${describeError(e)}');
+      }
     }
   }
+
+  /// Local HH:mm:ss now.
+  static String _clock() => DateTime.now().toIso8601String().substring(11, 19);
 }

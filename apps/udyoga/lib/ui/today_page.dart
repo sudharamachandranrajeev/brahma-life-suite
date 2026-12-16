@@ -15,6 +15,11 @@ import '../domain/pipeline.dart';
 import '../domain/profile.dart';
 import '../domain/visa_clock.dart';
 import 'applications_page.dart';
+import 'case_study_page.dart' show CaseWeekCard;
+import 'sections_ui.dart' show SectionDueTile, sectionItemsProvider, sectionsProvider;
+import '../domain/sections.dart' show sectionItemsDue;
+import '../domain/skip_reasons.dart' show closedUntouched, triageDays;
+import 'skip_reasons_ui.dart' show TriageTile, markAllNotLooked;
 import 'coach_page.dart';
 import 'archive_page.dart';
 import 'common.dart';
@@ -25,6 +30,7 @@ import 'jobs_page.dart';
 import 'kit/kit.dart';
 import 'look.dart' hide Pace;
 import 'offer_checks.dart';
+import 'profile_interview_page.dart' show InterviewTodayCard, openProfileInterview;
 import 'today_hero.dart';
 import 'todos.dart';
 import 'vidya_practice_ui.dart' show pendingPractiseProvider;
@@ -220,6 +226,13 @@ class TodayPage extends ConsumerWidget {
         ),
     ]..sort((a, b) => a.date.compareTo(b.date));
     final next = deadlines.firstOrNull;
+    // Items of your sections not done and due within two days (or overdue).
+    final sectionDue = sectionItemsDue(
+      ref.watch(sectionsProvider).value ?? const <SectionRow>[],
+      ref.watch(sectionItemsProvider).value ?? const <SectionItemRow>[],
+      addDays(now, 2),
+      applications: ref.watch(applicationsProvider).hasValue ? {for (final a in apps) a.id} : null,
+    );
     // Threads where they wrote last, or that are marked replied.
     final replies = filterThreads(
       ref.watch(threadRowsProvider).value ?? const <ThreadRow>[],
@@ -237,6 +250,17 @@ class TodayPage extends ConsumerWidget {
     final switches = (ref.watch(switchPlansProvider).value ?? const <SwitchPlan>[])
         .where((p) => p.blocked || switchDue(p, now).isNotEmpty)
         .toList();
+    // Jobs that closed in the last two weeks with nothing done or said.
+    // Archived ones count too, so it reads every job, not only live ones.
+    final skips = ref.watch(skipsProvider);
+    final triage = skips.hasValue && ref.watch(applicationsProvider).hasValue
+        ? closedUntouched(
+            notExcluded(ref.watch(jobsProvider).value ?? const <Job>[], ref.watch(profileProvider).value),
+            applications: apps,
+            skips: skips.value!,
+            today: now,
+          )
+        : const <Job>[];
     final pace = ref.watch(paceProvider).value;
     final sent = apps.where((a) => a.applied != null).length;
     // Heard back: shortlisted or further, up to accepted.
@@ -425,13 +449,48 @@ class TodayPage extends ConsumerWidget {
                   for (final w in watched) JobTile(w.job, list: 'watched'),
                 ]),
               ),
+            if (sectionDue.isNotEmpty)
+              SectionCard(
+                title: 'Section items due',
+                child: _FirstFew('Section items due', [for (final d in sectionDue) SectionDueTile(d)]),
+              ),
             if (closing.isNotEmpty)
               SectionCard(
                 title: 'Closing this week',
                 child: _FirstFew('Closing this week', [for (final j in closing) JobTile(j, list: 'closing')]),
               ),
+            if (triage.isNotEmpty)
+              SectionCard(
+                key: const Key('today-triage'),
+                title: 'What happened with these ${triage.length}?',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'They closed in the last $triageDays days and you have not said what happened. '
+                        'A quick mark keeps your records true; reasons are optional.',
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                    _FirstFew('Closed with nothing said', [for (final j in triage) TriageTile(j)]),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const Key('today-triage-all'),
+                        onPressed: () => markAllNotLooked(context, ref, triage),
+                        icon: const Icon(Icons.done_all),
+                        label: const Text("Mark all: Didn't look at it"),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
           count:
+              triage.length +
               replies.length +
               followUps +
               checks.length +
@@ -440,11 +499,13 @@ class TodayPage extends ConsumerWidget {
               visas.length +
               licence.length +
               switches.length +
-              watched.length,
+              watched.length +
+              sectionDue.length,
           pace: pace == null || pace.level == PaceLevel.calm ? null : pace,
           nothingLabel: fresh.isEmpty ? 'Open Jobs' : 'See new matches',
           onNothing: () => goToPage(ref, 'jobs'),
         ),
+        const CaseWeekCard(),
         if ((eveningNow && (checkIn == null || checkIn.entry.isEmpty)) || toConfirm > 0 || fromVidya > 0)
           SectionCard(
             title: 'Your coach',
@@ -478,8 +539,9 @@ class TodayPage extends ConsumerWidget {
                     ),
                     onTap: () => goToPage(ref, 'interview'),
                   ),
-                if (toConfirm > 0) ...[
+                if (toConfirm > 0)
                   ListTile(
+                    key: const ValueKey('today.confirm'),
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.fact_check_outlined),
                     title: Text(
@@ -487,26 +549,13 @@ class TodayPage extends ConsumerWidget {
                           ? '1 question to confirm your profile.'
                           : '$toConfirm questions to confirm your profile.',
                     ),
+                    subtitle: const Text('Answer in the profile interview: they are asked first.'),
+                    onTap: () => openProfileInterview(context),
                   ),
-                  // The first two, answered here as on the Coach page.
-                  for (final q in openQuestions.take(2))
-                    ProfileQuestionTile(q, key: ValueKey('today-${q.id}')),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () =>
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoachPage())),
-                      child: Text(
-                        toConfirm > 2
-                            ? 'See the other ${toConfirm - 2} on the Coach page'
-                            : 'Update your profile on the Coach page',
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
+        const InterviewTodayCard(),
         if (dueTodos == 0 && openTodos.isNotEmpty)
           TodoCard(
             openTodos,

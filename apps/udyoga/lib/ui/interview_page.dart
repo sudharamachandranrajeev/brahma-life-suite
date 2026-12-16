@@ -11,11 +11,15 @@ import '../domain/common_questions.dart';
 import '../domain/insights.dart';
 import '../domain/interview_confidence.dart';
 import '../domain/interview_book.dart';
+import '../domain/interview_help.dart' show HelpPoint;
 import '../domain/json.dart';
+import '../domain/employer_notes.dart';
+import '../domain/learn_use.dart' show employerSays;
 import '../domain/companion_book.dart';
 import '../domain/timed_panel.dart';
 import 'camera_coach_ui.dart';
 import 'common.dart';
+import 'help_me.dart' show HelpMeButton;
 import 'interview_confidence_ui.dart';
 import 'interview_debrief_page.dart';
 import 'interview_device_ui.dart';
@@ -75,6 +79,12 @@ Future<void> startPractice(BuildContext context, WidgetRef ref, {String role = '
     onSave: () async => roleField.text.trim().isEmpty ? 'Enter the role.' : null,
   );
   if (!go || !context.mounted) return;
+  // What the employer's own pages say goes with the job, as its claims.
+  final company = job?.company.trim() ?? '';
+  final says = company.isEmpty
+      ? const <String>[]
+      : employerSays(company, await ref.read(sessionProvider).book.employerNotes(employer: company));
+  if (!context.mounted) return;
   final r = await runAi(
     context,
     title: 'Preparing your interview',
@@ -84,6 +94,7 @@ Future<void> startPractice(BuildContext context, WidgetRef ref, {String role = '
       mode: mode,
       job: job,
       count: count,
+      employerSays: says,
       onProgress: progress,
     ),
   );
@@ -609,7 +620,28 @@ class _PracticePageState extends ConsumerState<PracticePage> {
               label: Text(review == null ? 'Evaluate' : 'Evaluate again'),
             ),
           ),
-          if (review != null) ...[const Divider(height: 32), ReviewView(review)],
+          if (review != null) ...[
+            const Divider(height: 32),
+            ReviewView(review),
+            if (review.improvements.isNotEmpty || review.redFlags.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: HelpMeButton(
+                  HelpPoint(
+                    'help.practice.feedback',
+                    asks: q.question,
+                    detail: [...review.improvements, ...review.redFlags].join(' '),
+                    jobTitle: round.role,
+                  ),
+                  label: 'Help me improve it',
+                  onUse: (p) {
+                    final now = c.text.trim();
+                    c.text = now.isEmpty ? p.text : '$now\n${p.text}';
+                    setState(() {});
+                  },
+                ),
+              ),
+          ],
         ],
       ),
     );

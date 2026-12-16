@@ -9,10 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/navigation.dart';
 import '../app/providers.dart';
 import '../db/database.dart';
+import '../domain/activity.dart';
 import '../domain/calendar.dart';
 import '../domain/pipeline.dart';
+import 'activity_ui.dart';
+import '../domain/sections.dart' show SectionBook;
+import '../domain/skip_reasons.dart';
+import 'sections_ui.dart' show ApplicationSections, SectionsPage;
+import 'skip_reasons_ui.dart' show GaveUpChips, SkipReasonsCard, markNotAppliedAndAsk;
 import 'common.dart';
+import 'company_profile_page.dart';
 import 'handoff_suggestions.dart';
+import 'learn_use_ui.dart' show EmployerTipsCard;
 import 'kit/kit.dart';
 import 'look.dart';
 import 'offer_checks.dart';
@@ -32,6 +40,11 @@ const _eventIcons = {
   'accepted': Icons.handshake_outlined,
   'rejected': Icons.block,
   'withdrawn': Icons.undo,
+  'viewed': Icons.visibility_outlined,
+  'shortlisted_self': Icons.star_outline,
+  'form_started': Icons.edit_document,
+  'form_abandoned': Icons.do_not_disturb_on_outlined,
+  udyogaFailedKind: Icons.bug_report_outlined,
   'note': Icons.sticky_note_2_outlined,
 };
 
@@ -65,6 +78,13 @@ class _ApplicationsPageState extends ConsumerState<ApplicationsPage> {
         icon: Icons.event_available_outlined,
         label: 'Follow-ups to calendar',
         onPressed: () => exportReminders(context, ref),
+      ),
+      IconButton(
+        key: const ValueKey('apps.sections'),
+        tooltip: 'All your sections',
+        icon: const Icon(Icons.checklist),
+        onPressed: () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SectionsPage())),
       ),
     ],
     fab: FloatingActionButton.extended(
@@ -330,10 +350,19 @@ class ApplicationBoard extends ConsumerWidget {
   }
 }
 
-/// Moves [a] to [stage] today, as the stage menu on its page does.
+/// Moves [a] to [stage] today, as the stage menu on its page does, logs
+/// the step and asks how it went.
 Future<void> moveApplication(BuildContext context, WidgetRef ref, JobApplication a, Stage stage) async {
   await ref.mutate((s) => s.book.moveTo(a.id, stage, date: today()));
-  if (context.mounted) showMessage(context, '${a.title}: ${stage.label}.');
+  if (!context.mounted) return;
+  await logFinishedStep(
+    context,
+    ref,
+    ActivityKind.other,
+    'Moved to ${stage.label}',
+    applicationId: a.id,
+    question: '${a.title}: ${stage.label}. How did it go?',
+  );
 }
 
 class _BoardColumn extends ConsumerWidget {
@@ -590,7 +619,18 @@ class ApplicationPage extends ConsumerWidget {
                 label: 'Stage',
                 value: stage,
                 options: {for (final s in Stage.values) s: s.label},
-                onChanged: (s) => ref.mutate((x) => x.book.moveTo(id, s, date: now)),
+                onChanged: (s) async {
+                  await ref.mutate((x) => x.book.moveTo(id, s, date: now));
+                  if (context.mounted) {
+                    await logFinishedStep(
+                      context,
+                      ref,
+                      ActivityKind.other,
+                      'Moved to ${s.label}',
+                      applicationId: id,
+                    );
+                  }
+                },
               ),
               Text(
                 [
@@ -612,6 +652,13 @@ class ApplicationPage extends ConsumerWidget {
                       icon: const Icon(Icons.work_outline),
                       label: const Text('The job'),
                     ),
+                  if (a.company.trim().isNotEmpty)
+                    OutlinedButton.icon(
+                      key: const ValueKey('application.company'),
+                      onPressed: () => openCompanyProfile(context, a.company.trim()),
+                      icon: const Icon(Icons.domain_outlined),
+                      label: const Text('Company profile'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () => _details(context, ref, a),
                     icon: const Icon(Icons.edit_outlined),
@@ -623,6 +670,8 @@ class ApplicationPage extends ConsumerWidget {
           ),
         ),
         if (a.jobId != null) JobReadinessCard(a.jobId!),
+        // What the employer's own pages tell applicants (plan L3).
+        if (stage.open) EmployerTipsCard(a.company),
         // Closed applications keep a reminder too: ask for feedback after a
         // rejection, withdraw the others after accepting.
         if (stage.open || a.followUp != null)
@@ -647,9 +696,20 @@ class ApplicationPage extends ConsumerWidget {
                   runSpacing: 8,
                   children: [
                     FilledButton.tonalIcon(
-                      onPressed: () => ref.mutate(
-                        (s) => s.book.logEvent(id, 'followup', at: nowLocal(), summary: 'Chased up'),
-                      ),
+                      onPressed: () async {
+                        await ref.mutate(
+                          (s) => s.book.logEvent(id, 'followup', at: nowLocal(), summary: 'Chased up'),
+                        );
+                        if (context.mounted) {
+                          await logFinishedStep(
+                            context,
+                            ref,
+                            ActivityKind.followUp,
+                            'Chased it up',
+                            applicationId: id,
+                          );
+                        }
+                      },
                       icon: const Icon(Icons.done),
                       label: const Text('I chased it up'),
                     ),
@@ -681,6 +741,7 @@ class ApplicationPage extends ConsumerWidget {
             ),
           ),
         ChecksSection(a),
+        ApplicationSections(id),
         if (stage == Stage.rejected && hasAi)
           SectionCard(
             title: 'Feedback',
@@ -723,6 +784,8 @@ class ApplicationPage extends ConsumerWidget {
                 ),
         ),
         KeptCopiesSection(id),
+        SkipReasonsCard.gaveUp(id, jobId: a.jobId),
+        ActivitySection(id),
         SectionCard(
           title: 'Timeline',
           child: events.isEmpty
@@ -744,12 +807,16 @@ class ApplicationPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _log(BuildContext context, WidgetRef ref, JobApplication a) {
+  Future<void> _log(BuildContext context, WidgetRef ref, JobApplication a) async {
     var kind = 'reply';
     var date = today();
     final time = TextEditingController(text: DateTime.now().toIso8601String().substring(11, 16));
     final summary = TextEditingController();
-    return showFormDialog(
+    // "Gave up on the form": why, from the "Can't apply" reasons.
+    var reasons = <String>{};
+    // "Udyoga didn't work": what went wrong.
+    var problems = <String>{};
+    final saved = await showFormDialog(
       context,
       title: 'Log what happened',
       fields: (setState) => [
@@ -759,28 +826,116 @@ class ApplicationPage extends ConsumerWidget {
           options: {for (final e in eventKinds.entries) e.key: e.value.$1},
           onChanged: (v) => setState(() => kind = v),
         ),
-        DateField(
-          value: date,
-          label: kind == 'interview' ? 'Interview date' : 'Date',
-          onChanged: (v) => setState(() => date = v),
-        ),
-        const SizedBox(height: 12),
-        Field(time, 'Time', hint: '14:30'),
-        Field(
-          summary,
-          'Details',
-          lines: 2,
-          hint: kind == 'interview' ? 'Panel interview, 45 minutes, Teams' : 'What they said',
-        ),
+        if (notAppliedKinds.contains(kind))
+          Text(switch (kind) {
+            neverLookedKind =>
+              'Closes this application and records the job as Didn\'t apply, because you '
+                  'didn\'t look at it. The job leaves your lists.',
+            neverAppliedKind =>
+              'Closes this application and records the job as Didn\'t apply. The job leaves '
+                  'your lists. You can add reasons later from Why you didn\'t apply.',
+            _ =>
+              'Closes this application and records the job as Didn\'t apply, then asks why. Picking '
+                  'reasons is optional.',
+          })
+        else ...[
+          DateField(
+            value: date,
+            label: kind == 'interview' ? 'Interview date' : 'Date',
+            onChanged: (v) => setState(() => date = v),
+          ),
+          const SizedBox(height: 12),
+          Field(time, 'Time', hint: '14:30'),
+          if (kind == gaveUpEventKind)
+            GaveUpChips(picked: reasons, onChanged: (v) => setState(() => reasons = v)),
+          if (kind == udyogaFailedKind) ...[
+            const Text(
+              'Sorry it let you down. Tick what went wrong: it is noted on this application and kept '
+              'as a problem report (Settings > Problem reports) so it can be fixed. The report keeps '
+              "the site's name and what you write here, not the job or employer.",
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in udyogaProblems)
+                  FilterChip(
+                    key: ValueKey('problem-${p.code}'),
+                    label: Text(p.label),
+                    selected: problems.contains(p.code),
+                    onSelected: (on) => setState(() => on ? problems.add(p.code) : problems.remove(p.code)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          Field(
+            summary,
+            kind == gaveUpEventKind
+                ? 'Note (optional)'
+                : kind == udyogaFailedKind
+                ? 'What happened (optional)'
+                : 'Details',
+            lines: 2,
+            hint: switch (kind) {
+              'interview' => 'Panel interview, 45 minutes, Teams',
+              gaveUpEventKind => 'What stopped you',
+              udyogaFailedKind => 'The Apply button did nothing',
+              'viewed' || 'shortlisted_self' || 'form_started' => 'What happened',
+              _ => 'What they said',
+            },
+          ),
+        ],
       ],
       onSave: () async {
+        // Marked after this form closes: it may ask to confirm, then why.
+        if (notAppliedKinds.contains(kind)) return null;
         final t = time.text.trim();
         if (t.isNotEmpty && !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(t)) return 'Time as 14:30';
         final at = t.isEmpty ? '${date}T09:00' : '${date}T${t.padLeft(5, '0')}';
-        await ref.mutate((s) => s.book.logEvent(a.id, kind, at: at, summary: summary.text.trim()));
+        if (kind == udyogaFailedKind && problems.isEmpty && summary.text.trim().isEmpty) {
+          return 'Tick what went wrong, or say what happened';
+        }
+        await ref.mutate((s) async {
+          if (kind == udyogaFailedKind) {
+            await s.book.logUdyogaFailed(a, problems: problems, note: summary.text.trim(), at: at);
+          } else if (kind == gaveUpEventKind) {
+            // The note stays with the reasons; the timeline says only what
+            // happened and why, in the reasons' words.
+            await s.book.logEvent(
+              a.id,
+              kind,
+              at: at,
+              summary: [
+                eventKinds[kind]!.$1,
+                if (reasons.isNotEmpty)
+                  [
+                    for (final r in gaveUpReasons)
+                      if (reasons.contains(r.code)) r.label,
+                  ].join('; '),
+              ].join(': '),
+            );
+            await s.book.recordGaveUp(
+              a.id,
+              reasons: [
+                for (final r in gaveUpReasons)
+                  if (reasons.contains(r.code)) r.code,
+              ],
+              note: summary.text.trim(),
+              now: DateTime.tryParse(at),
+            );
+          } else {
+            await s.book.logEvent(a.id, kind, at: at, summary: summary.text.trim());
+          }
+        });
         return null;
       },
     );
+    if (!saved || !notAppliedKinds.contains(kind) || !context.mounted) return;
+    if (await markNotAppliedAndAsk(context, ref, a, kind) && context.mounted) {
+      showMessage(context, 'Marked: ${eventKinds[kind]!.$1.split(' – ').first}. The job is off your lists.');
+    }
   }
 
   Future<void> _followUp(BuildContext context, WidgetRef ref, JobApplication a) {
@@ -883,17 +1038,8 @@ class ApplicationPage extends ConsumerWidget {
     final d = await runAi(
       context,
       title: 'Drafting',
-      task: (_) async => (await requireAdvisor(ref)).draft(
-        p,
-        purpose: purpose,
-        context: [
-          'Job: ${a.title}${a.company.isEmpty ? '' : ' at ${a.company}'}',
-          if (a.reference.isNotEmpty) 'Reference: ${a.reference}',
-          if (a.applied != null) 'Applied: ${a.applied}',
-          'Stage: ${stage.label}',
-          for (final e in events.take(8)) '${e.at}: ${eventKinds[e.kind]?.$1 ?? e.kind}: ${e.summary}',
-        ].join('\n'),
-      ),
+      task: (_) async =>
+          (await requireAdvisor(ref)).draft(p, purpose: purpose, context: draftContext(a, events)),
     );
     if (d == null || !context.mounted) return;
     await showDraft(context, d.subject, d.message);
@@ -915,7 +1061,7 @@ class ApplicationPage extends ConsumerWidget {
     if (!await confirm(
       context,
       title: 'Delete this application?',
-      message: 'It and its timeline are removed from every device.',
+      message: 'It, its timeline, its steps and its sections are removed from every device.',
       action: 'Delete',
       destructive: true,
     )) {
@@ -926,11 +1072,29 @@ class ApplicationPage extends ConsumerWidget {
       for (final e in events) {
         await s.book.remove(s.db.jobEvents, e.id);
       }
+      for (final step in await s.book.activity(applicationId: a.id)) {
+        await s.book.remove(s.db.careerActivity, step.id);
+      }
+      await s.book.deleteSectionsOf(a.id);
+      await s.book.deleteGaveUpOf(a.id);
       await s.book.remove(s.db.jobApplications, a.id);
     });
     if (context.mounted) Navigator.of(context).maybePop();
   }
 }
+
+/// What the AI is told when drafting a message to the employer: the job,
+/// its stage and the last eight timeline entries the employer would know of.
+/// The person's own steps (viewed, shortlisted, started or gave up on the
+/// form) are left out.
+String draftContext(JobApplication a, List<JobEvent> events) => [
+  'Job: ${a.title}${a.company.isEmpty ? '' : ' at ${a.company}'}',
+  if (a.reference.isNotEmpty) 'Reference: ${a.reference}',
+  if (a.applied != null) 'Applied: ${a.applied}',
+  'Stage: ${Stage.of(a.stage).label}',
+  for (final e in events.where((e) => !ownEventKinds.contains(e.kind)).take(8))
+    '${e.at}: ${eventKinds[e.kind]?.$1 ?? e.kind}: ${e.summary}',
+].join('\n');
 
 /// A drafted message to copy into e-mail or LinkedIn.
 Future<void> showDraft(BuildContext context, String subject, String message) => showDialog<void>(

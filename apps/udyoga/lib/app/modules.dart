@@ -1,7 +1,10 @@
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter/material.dart';
 
+import '../ui/activity_ui.dart';
+import '../ui/answers_page.dart';
 import '../ui/applications_page.dart';
+import '../ui/case_study_page.dart';
 import '../ui/career_page.dart';
 import '../ui/coach_page.dart';
 import '../ui/contacts_page.dart';
@@ -54,6 +57,35 @@ final applicationsPage = Destination(
   icon: Icons.send_outlined,
   selectedIcon: Icons.send,
   page: (_) => const ApplicationsPage(),
+);
+
+/// The question inventory: every question a form asked, grouped, with the
+/// approved answers in short, medium and full.
+final answersPage = Destination(
+  id: 'answers',
+  label: 'Answers',
+  icon: Icons.question_answer_outlined,
+  selectedIcon: Icons.question_answer,
+  page: (_) => const AnswersPage(),
+);
+
+/// The case-study journal: every step of the search, filtered and exported.
+final journalPage = Destination(
+  id: 'journal',
+  label: 'Journal',
+  icon: Icons.menu_book_outlined,
+  selectedIcon: Icons.menu_book,
+  page: (_) => const JournalPage(),
+);
+
+/// The guided case study: one job search followed step by step, from the
+/// search plan to a placement, with its checks and a weekly summary.
+final caseStudyPage = Destination(
+  id: 'case-study',
+  label: 'Case study',
+  icon: Icons.flag_outlined,
+  selectedIcon: Icons.flag,
+  page: (_) => const CaseStudyPage(),
 );
 
 /// Every conversation with every person, on any channel, as chat threads.
@@ -148,7 +180,7 @@ final pageGroups = <PageGroup>[
     label: 'Jobs',
     icon: Icons.work_outline,
     selectedIcon: Icons.work,
-    pages: [jobsPage, applicationsPage, explorePage],
+    pages: [jobsPage, applicationsPage, answersPage, journalPage, caseStudyPage, explorePage],
   ),
   PageGroup(
     id: 'network',

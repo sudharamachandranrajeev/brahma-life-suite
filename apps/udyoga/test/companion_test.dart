@@ -525,7 +525,7 @@ void main() {
       expect(await book.snapshotReadiness('2026-11-15'), isFalse);
       final h = await book.readinessHistory(today: '2026-11-15');
       expect(h.keys, ['2026-11-15']);
-      expect(h['2026-11-15']!['teamwork'], 25, reason: 'a draft counts half');
+      expect(h['2026-11-15']!['teamwork'], 0, reason: 'a draft counts once checked');
       expect(h['2026-11-15']!['accuracy'], 0);
     });
   });
@@ -548,7 +548,9 @@ void main() {
 
   test('readiness and the weakest competency', () {
     final r = readiness({'teamwork': (confirmed: 1, drafts: 1)});
-    expect((r['teamwork'], r['values']), (75, 0));
+    expect((r['teamwork'], r['values']), (50, 0));
+    // Drafts alone never make a competency ready.
+    expect(readiness({'teamwork': (confirmed: 0, drafts: 4)})['teamwork'], 0);
     expect(readiness({'teamwork': (confirmed: 3, drafts: 0)})['teamwork'], 100);
     expect(readiness({}).keys, competencyNames.keys);
     final all = {for (final c in competencyNames.keys) c: 1}..remove('values');

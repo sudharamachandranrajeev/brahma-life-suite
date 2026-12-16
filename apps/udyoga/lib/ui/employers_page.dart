@@ -12,6 +12,7 @@ import '../domain/profile.dart';
 import 'care_finder_page.dart';
 import 'social_check_page.dart';
 import 'common.dart';
+import 'company_profile_page.dart';
 import 'job_page.dart';
 import 'site_watch_page.dart';
 
@@ -27,6 +28,13 @@ class EmployersPage extends ConsumerWidget {
     return PageScaffold(
       title: 'Employers you watch',
       actions: [
+        IconButton(
+          key: const Key('employers-companies'),
+          tooltip: 'Companies Udyoga has learned about',
+          icon: const Icon(Icons.domain_outlined),
+          onPressed: () =>
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CompaniesPage())),
+        ),
         IconButton(
           tooltip: 'Job sites you watch',
           icon: const Icon(Icons.radar_outlined),

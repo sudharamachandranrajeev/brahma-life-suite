@@ -889,3 +889,350 @@ class CareerSocialLeads extends Table with SyncedRow {
   TextColumn get created => text()();
   TextColumn get updated => text()();
 }
+
+/// One step in the job search, for the activity log and case-study journal
+/// (plan A2): a search, a page opened, a stage change, a follow-up, a
+/// practice round, a call. The person can rate how a finished step went.
+@DataClassName('ActivityStep')
+class CareerActivity extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_activity';
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get at => text()();
+
+  /// The application (job_applications id) it was part of, if any.
+  TextColumn get applicationId => text().nullable()();
+
+  /// An ActivityKind name (domain/activity.dart): search | openPage | fill |
+  /// submitSeen | mailMatched | followUp | practice | feedback | callLogged |
+  /// updateCheck | sectionStep | profileInterview | jobMarked | other.
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+  TextColumn get detail => text().withDefault(const Constant(''))();
+  TextColumn get url => text().nullable()();
+
+  /// How it went, 1 (badly) to 5 (very well), when the person said.
+  IntColumn get feedbackRating => integer().nullable()();
+  TextColumn get feedbackNote => text().withDefault(const Constant(''))();
+
+  /// The step this one follows from: a matched confirmation e-mail points
+  /// to the confirmation page seen for the same application (schema 27).
+  TextColumn get linkedId => text().nullable()();
+}
+
+/// A problem Udyoga ran into (a mail check, a page or site that could not be
+/// read), queued for the developer. Technical facts only: never names,
+/// addresses, links with their queries, job titles or employers (see
+/// domain/activity.dart, reportProblem). Synced, so the queue can be read
+/// from any device.
+@DataClassName('ProblemReport')
+class CareerProblemReports extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_problem_reports';
+
+  /// UTC, ISO 8601: the last time it happened that day.
+  TextColumn get at => text()();
+
+  /// mail | siteWatch | pageReader | browser | other
+  TextColumn get kind => text()();
+  TextColumn get what => text()();
+  TextColumn get error => text().withDefault(const Constant(''))();
+  TextColumn get version => text().withDefault(const Constant(''))();
+  TextColumn get platform => text().withDefault(const Constant(''))();
+
+  /// How many times that day.
+  IntColumn get times => integer().withDefault(const Constant(1))();
+}
+
+/// A question an application form asked (plan A3, question inventory): the
+/// exact words, where it was seen and its limit. Similar questions share a
+/// group, and the group has one master answer.
+@DataClassName('FormQuestion')
+class CareerFormQuestions extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_form_questions';
+
+  /// The question exactly as the form put it.
+  TextColumn get question => text()();
+
+  /// Lower case, punctuation and filler words taken out, for grouping
+  /// (domain/question_inventory.dart, normaliseQuestion).
+  TextColumn get normalised => text()();
+
+  /// The portal's host name, e.g. jobs.example.com.
+  TextColumn get host => text().withDefault(const Constant(''))();
+  TextColumn get employer => text().withDefault(const Constant(''))();
+  TextColumn get jobId => text().nullable()();
+  TextColumn get applicationId => text().nullable()();
+
+  /// The form's limit, when it gives one.
+  IntColumn get wordLimit => integer().nullable()();
+  IntColumn get charLimit => integer().nullable()();
+
+  /// Local time it was first seen, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get firstSeen => text()();
+
+  /// The group of similar questions: the id of the question that started it.
+  TextColumn get groupId => text()();
+}
+
+/// One wording of an answer to a group of similar questions: short, medium
+/// or full. Suggested until the person approves it; the master answer of a
+/// group is the approved wordings marked master (one per length).
+@DataClassName('FormAnswer')
+class CareerFormAnswers extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_form_answers';
+
+  TextColumn get groupId => text()();
+
+  /// short | medium | full
+  TextColumn get length => text()();
+  TextColumn get body => text()();
+
+  /// suggested | approved
+  TextColumn get status => text().withDefault(const Constant('suggested'))();
+  BoolColumn get master => boolean().withDefault(const Constant(false))();
+
+  /// Where the draft came from: you | ai | guide
+  TextColumn get origin => text().withDefault(const Constant('you'))();
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// Which application used which answer wording, so the outcome (shortlisted
+/// or not, read from the application's stage) can be told per wording.
+@DataClassName('AnswerUse')
+class CareerAnswerUses extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_answer_uses';
+
+  TextColumn get answerId => text()();
+  TextColumn get questionId => text()();
+  TextColumn get applicationId => text().nullable()();
+  TextColumn get at => text()();
+}
+
+/// What a page said about an employer (plan A3, employer brief), or what the
+/// person had on screen in research mode (plan A4): one short item with its
+/// source link and date. Only from pages the person opened, or the
+/// employer's own pages Udyoga fetched when asked.
+@DataClassName('EmployerNote')
+class CareerEmployerNotes extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_employer_notes';
+
+  /// The employer as named; '' when the page did not make it clear.
+  TextColumn get employer => text().withDefault(const Constant(''))();
+
+  /// The employer's name in lower case letters and digits only, for lookup.
+  TextColumn get employerKey => text().withDefault(const Constant(''))();
+
+  /// value | word | hiring | tests | interview | tip | benefit | role |
+  /// staff | candidate | redFlag | fact | capture (see NoteKind)
+  TextColumn get kind => text()();
+  TextColumn get body => text()();
+  TextColumn get sourceUrl => text()();
+  TextColumn get sourceTitle => text().withDefault(const Constant(''))();
+
+  /// The date the source gives, yyyy-MM-dd; '' when it gives none.
+  TextColumn get sourceDate => text().withDefault(const Constant(''))();
+
+  /// Local time Udyoga read it, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get seen => text()();
+  TextColumn get jobId => text().nullable()();
+  TextColumn get applicationId => text().nullable()();
+
+  /// A hash of the kind, employer and text, so the same item is kept once.
+  TextColumn get hash => text()();
+}
+
+/// A custom section (plan A5): a list of things to do or keep for an
+/// application, such as pre-employment checks or assessment centre tasks,
+/// or one standing alone. A row marked [template] is a saved template, not
+/// a section in use.
+@DataClassName('SectionRow')
+class CareerSections extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_sections';
+
+  TextColumn get title => text()();
+
+  /// The application (job_applications id) it belongs to; null: standalone.
+  TextColumn get applicationId => text().nullable()();
+
+  /// True for a saved template; [templateName] is what the list calls it.
+  BoolColumn get template => boolean().withDefault(const Constant(false))();
+  TextColumn get templateName => text().withDefault(const Constant(''))();
+
+  /// Where it came from: you | page (proposed from a page) | ai | template
+  TextColumn get origin => text().withDefault(const Constant('you'))();
+
+  /// The page it was proposed from, if any (web addresses only).
+  TextColumn get sourceUrl => text().nullable()();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// One item of a custom section: a note, a date, a choice, a file kept on
+/// the device, or a checklist. Each may have a due date and be done.
+@DataClassName('SectionItemRow')
+class CareerSectionItems extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_section_items';
+
+  TextColumn get sectionId => text()();
+  IntColumn get position => integer().withDefault(const Constant(0))();
+
+  /// text | date | choice | file | checklist (domain/sections.dart).
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+
+  /// What it is for, in plain words, when known (templates, proposals).
+  TextColumn get help => text().withDefault(const Constant(''))();
+
+  /// The value: the text, the date (yyyy-MM-dd), the chosen option, or for
+  /// a file its name and SHA-256 as JSON (the file stays on the device).
+  TextColumn get value => text().withDefault(const Constant(''))();
+
+  /// A choice's options, JSON list of text.
+  TextColumn get options => text().withDefault(const Constant('[]'))();
+
+  /// A checklist's sub-items, JSON list of {"title", "done"}.
+  TextColumn get checklist => text().withDefault(const Constant('[]'))();
+
+  /// yyyy-MM-dd, or null for no due date.
+  TextColumn get due => text().nullable()();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+
+  /// Drafted by Udyoga or the AI and not yet confirmed by the person.
+  BoolColumn get suggested => boolean().withDefault(const Constant(false))();
+  TextColumn get changed => text()();
+}
+
+/// One answer to a profile interview question (profile interview plan,
+/// Release 1): which layer and topic it belongs to, the question from the
+/// built-in library (assets/interview/questions.json) and, for a question
+/// asked once per job, the job it is about. Holds the person's own words,
+/// the follow-ups they answered and the three wordings Udyoga offered.
+@DataClassName('InterviewAnswerRow')
+class CareerInterviewAnswers extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_interview_answers';
+
+  /// past | current (future comes in a later release).
+  TextColumn get layer => text()();
+
+  /// The library topic, e.g. "duties", "wins", "week"; "confirm" for a
+  /// question merged in from the old Confirm your profile list.
+  TextColumn get topic => text()();
+
+  /// The library question id; for a merged old question, its row id.
+  TextColumn get questionId => text()();
+
+  /// What the question is about: a job key for a per-job question, a month
+  /// (yyyy-MM) for the monthly prompt, '' for a question asked once.
+  TextColumn get subject => text().withDefault(const Constant(''))();
+
+  /// The subject as shown ("Ward Clerk, Sample Trust").
+  TextColumn get subjectLabel => text().withDefault(const Constant(''))();
+  TextColumn get answer => text().withDefault(const Constant(''))();
+
+  /// The follow-ups asked and answered, JSON list of {"ask", "answer"}.
+  TextColumn get followUps => text().withDefault(const Constant('[]'))();
+
+  /// said | estimated | suggested (domain/profile_interview.dart).
+  TextColumn get tag => text().withDefault(const Constant('said'))();
+
+  /// Where a picked or pre-filled answer came from: you | cv | document |
+  /// worklog | question | ai.
+  TextColumn get source => text().withDefault(const Constant('you'))();
+
+  /// What the answer rests on, e.g. `question:ID`, `doc:ID`,
+  /// `worklog:2026-12`; '' for the person's own words.
+  TextColumn get sourceLink => text().withDefault(const Constant(''))();
+
+  /// The three wordings, JSON {"plain", "corporate", "cv", "origin"}.
+  TextColumn get wordings => text().withDefault(const Constant('{}'))();
+
+  /// plain | corporate | cv | '' when none was kept.
+  TextColumn get chosen => text().withDefault(const Constant(''))();
+
+  /// answered | later | skipped
+  TextColumn get status => text().withDefault(const Constant('answered'))();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// One line of evidence kept from a profile interview answer: the wording
+/// the person chose, how sure it is (said, estimated or suggested) and the
+/// answer it rests on. A suggested line reaches no CV or form until the
+/// person confirms it.
+@DataClassName('EvidenceLineRow')
+class CareerEvidenceLines extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_evidence_lines';
+
+  /// The career_interview_answers row it came from.
+  TextColumn get answerId => text()();
+  TextColumn get body => text()();
+
+  /// plain | corporate | cv
+  TextColumn get version => text().withDefault(const Constant('plain'))();
+
+  /// said | estimated | suggested
+  TextColumn get tag => text().withDefault(const Constant('said'))();
+
+  /// led | did | supported | fact: how much of it was the person's own.
+  TextColumn get strength => text().withDefault(const Constant('did'))();
+
+  /// What the line rests on, as on its answer.
+  TextColumn get sourceLink => text().withDefault(const Constant(''))();
+
+  /// False until the person confirms a suggested line is true as written.
+  BoolColumn get confirmed => boolean().withDefault(const Constant(true))();
+
+  /// Where it was used: '' or "profile" once added to the profile.
+  TextColumn get used => text().withDefault(const Constant(''))();
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}
+
+/// Why the person did not apply for a job (plan B2): "Didn't apply", "Not
+/// for me" or "Gave up on the form", with the reasons they picked, as
+/// stable codes (domain/skip_reasons.dart), and an optional note. The person
+/// can edit or delete each one. One "Didn't apply" or "Not for me" row per
+/// job (id `skip.<job id>`), so two devices marking the same job write one
+/// row; a "Gave up on the form" row per time it happened.
+@DataClassName('SkipRow')
+class CareerSkipReasons extends Table with SyncedRow {
+  @override
+  String get tableName => 'career_skip_reasons';
+
+  /// The job_listings id; '' for an application with no job.
+  TextColumn get jobId => text().withDefault(const Constant(''))();
+
+  /// The job_applications id, for "Gave up on the form".
+  TextColumn get applicationId => text().nullable()();
+
+  /// didnt_apply | not_for_me | gave_up
+  TextColumn get kind => text()();
+
+  /// The reason codes, as a JSON list ('[]' for none given).
+  TextColumn get reasons => text().withDefault(const Constant('[]'))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// "Will apply later": the day to be reminded (yyyy-MM-dd) and the to-do
+  /// (career_growth id) made for it.
+  TextColumn get laterOn => text().nullable()();
+  TextColumn get todoId => text().nullable()();
+
+  /// Local time, yyyy-MM-ddTHH:mm:ss.
+  TextColumn get created => text()();
+  TextColumn get changed => text()();
+}

@@ -11,12 +11,14 @@ import 'mail.dart';
 // through enough_mail.
 
 /// One fetched message: its UID, the raw text (headers only, or the whole
-/// message) and Gmail's thread id when the server gives one.
+/// message), Gmail's thread id when the server gives one, and its size in
+/// bytes (RFC822.SIZE) when fetched with its headers.
 class FetchedMail {
-  const FetchedMail(this.uid, this.raw, {this.gmailThreadId});
+  const FetchedMail(this.uid, this.raw, {this.gmailThreadId, this.size});
   final int uid;
   final String raw;
   final String? gmailThreadId;
+  final int? size;
 }
 
 /// A mailbox on the server. [sent] comes from SPECIAL-USE (\Sent).
@@ -174,6 +176,7 @@ class _EnoughImap implements ImapSession {
     final what = [
       'UID',
       if (_gmail) 'X-GM-THRID',
+      if (headers) 'RFC822.SIZE',
       headers
           ? 'BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES FROM TO CC SUBJECT DATE)]'
           : 'BODY.PEEK[]',
@@ -184,7 +187,8 @@ class _EnoughImap implements ImapSession {
     );
     return [
       for (final m in r.messages)
-        if (m.uid != null) FetchedMail(m.uid!, m.renderMessage(), gmailThreadId: m.xGmThrid?.toString()),
+        if (m.uid != null)
+          FetchedMail(m.uid!, m.renderMessage(), gmailThreadId: m.xGmThrid?.toString(), size: m.size),
     ];
   }
 

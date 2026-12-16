@@ -14,6 +14,7 @@ import '../domain/resume.dart';
 import '../domain/world.dart';
 import 'common.dart';
 import 'kit/kit.dart';
+import 'profile_interview_page.dart';
 import 'resume_page.dart';
 import 'rights_card.dart';
 
@@ -94,6 +95,7 @@ class ProfilePage extends ConsumerWidget {
                   ],
                 ),
               ),
+              const ProfileInterviewCard(),
               SectionCard(
                 title: 'About you',
                 trailing: TextButton(onPressed: () => _editAbout(context, ref, p), child: const Text('Edit')),
