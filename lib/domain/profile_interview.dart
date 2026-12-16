@@ -52,7 +52,12 @@ enum EvidenceStrength {
 /// The interview's layers, in the order they are asked.
 enum InterviewLayer {
   past('Past'),
-  current('Current');
+  current('Current'),
+
+  /// Release 3: the two-year picture, the gaps against target roles, routes
+  /// not considered and questions for people in those roles. Its answers
+  /// are plans and gaps, never evidence of experience (see `ownEvidence`).
+  future('Future');
 
   const InterviewLayer(this.label);
   final String label;
@@ -60,9 +65,10 @@ enum InterviewLayer {
   static InterviewLayer of(String s) => values.where((v) => v.name == s).firstOrNull ?? past;
 }
 
-/// How often a question is asked: once per job, once, once a month, or
-/// only as the help for a question merged in from Confirm your profile.
-enum QuestionScope { job, once, month, merged }
+/// How often a question is asked: once per job, once, once a month, once
+/// per target role (Release 3), or only as the help for a question merged
+/// in from Confirm your profile.
+enum QuestionScope { job, once, month, target, merged }
 
 /// One entry of the library: the question and its five-part help.
 class LibraryQuestion {
@@ -211,6 +217,84 @@ class WeakSpotGuide {
   );
 }
 
+/// A typical criterion of a target role family (Release 3). [learn] says
+/// whether a course could close it (so Udyoga offers it for Vidya); [build]
+/// is one way to build it at work.
+class TargetCriterion {
+  const TargetCriterion({
+    required this.id,
+    required this.text,
+    this.essential = true,
+    this.learn = false,
+    this.build = '',
+  });
+
+  final String id, text, build;
+  final bool essential, learn;
+
+  factory TargetCriterion.fromJson(Json j) => TargetCriterion(
+    id: str(j['id']),
+    text: str(j['text']),
+    essential: j['essential'] != false,
+    learn: j['learn'] == true,
+    build: str(j['build']),
+  );
+}
+
+/// A role that leads to a target role, and why.
+typedef FeederRoute = ({String role, String why});
+
+/// A family of target roles the Future layer checks the person's evidence
+/// against (Release 3): its typical criteria, the roles that lead to it,
+/// how strong the evidence behind them is, and the sources. [match] is the
+/// pattern of job title words that belong to it.
+class TargetFamily {
+  const TargetFamily({
+    required this.id,
+    required this.title,
+    this.match = '',
+    this.about = '',
+    this.criteria = const [],
+    this.feeders = const [],
+    this.evidence = EvidenceStrength.weak,
+    this.sources = const [],
+  });
+
+  final String id, title, match, about;
+  final List<TargetCriterion> criteria;
+  final List<FeederRoute> feeders;
+  final EvidenceStrength evidence;
+  final List<HelpSource> sources;
+
+  /// Whether the job title [title] belongs to this family.
+  bool matches(String title) =>
+      match.isNotEmpty && title.trim().isNotEmpty && RegExp(match, caseSensitive: false).hasMatch(title);
+
+  factory TargetFamily.fromJson(Json j) => TargetFamily(
+    id: str(j['id']),
+    title: str(j['title']),
+    match: str(j['match']),
+    about: str(j['about']),
+    criteria: [for (final c in objs(j['criteria'])) TargetCriterion.fromJson(c)],
+    feeders: [for (final f in objs(j['feeders'])) (role: str(f['role']), why: str(f['why']))],
+    evidence: EvidenceStrength.of(str(j['evidence'])),
+    sources: [for (final s in objs(j['sources'])) (title: str(s['title']), url: str(s['url']))],
+  );
+}
+
+/// A target role as the interview's queue asks about it: a stable [key]
+/// (the answer's subject), its name, and starts to pick from (its criteria).
+typedef QueueTarget = ({String key, String label, List<String> starts});
+
+/// The key of built-in target family [id]. Keys have no dots, so they are
+/// never taken for a job's key (see [interviewJobs]).
+String familyTargetKey(String id) => 'target:family:$id';
+
+/// The key of a target role the person saved (My preferences or a search
+/// plan), from its title.
+String roleTargetKey(String title) =>
+    'target:role:${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '')}';
+
 /// The library as loaded from the asset.
 class InterviewLibrary {
   const InterviewLibrary({
@@ -219,6 +303,7 @@ class InterviewLibrary {
     this.styleGuides = const {},
     this.help = const [],
     this.weakSpots = const [],
+    this.targets = const [],
   });
   final List<LibraryQuestion> questions;
 
@@ -235,6 +320,9 @@ class InterviewLibrary {
   /// Weak spots and the honest feedback on each.
   final List<WeakSpotGuide> weakSpots;
 
+  /// The target role families the Future layer checks against (Release 3).
+  final List<TargetFamily> targets;
+
   static const assetPath = 'assets/interview/questions.json';
 
   factory InterviewLibrary.parse(String json) {
@@ -247,8 +335,17 @@ class InterviewLibrary {
       },
       help: [for (final q in objs(j['help'])) LibraryQuestion.fromJson(q)],
       weakSpots: [for (final w in objs(j['weakSpots'])) WeakSpotGuide.fromJson(w)],
+      targets: [for (final t in objs(j['targets'])) TargetFamily.fromJson(t)],
     );
   }
+
+  TargetFamily? target(String id) => targets.where((t) => t.id == id).firstOrNull;
+
+  /// The built-in target families as the queue asks about them.
+  List<QueueTarget> get queueTargets => [
+    for (final f in targets)
+      (key: familyTargetKey(f.id), label: f.title, starts: [for (final c in f.criteria) c.text]),
+  ];
 
   LibraryQuestion? byId(String id) => questions.where((q) => q.id == id).firstOrNull;
 
@@ -772,7 +869,9 @@ Wordings builtInWordings(
 
 /// [ai]'s wordings checked against the person's own words: any that would
 /// cross a red line is replaced by Udyoga's own, and the rules it crossed
-/// are listed by version so the screen can say why.
+/// are listed by version so the screen can say why. One that repeats the
+/// mark left where a contact detail was taken out ("[removed]") is
+/// replaced too, without a rule to name.
 ({Wordings wordings, Map<String, List<RedLine>> declined}) checkedAiWordings(
   String source,
   Wordings ai,
@@ -781,7 +880,7 @@ Wordings builtInWordings(
   final declined = <String, List<RedLine>>{};
   String keep(String version) {
     final text = ai.of(version).trim();
-    if (text.isEmpty) return fallback.of(version);
+    if (text.isEmpty || text.contains('[removed]')) return fallback.of(version);
     final crossed = wordingRedLines(source, text);
     if (crossed.isEmpty) return text;
     declined[version] = crossed;
@@ -973,10 +1072,13 @@ String interviewAnswerId(String questionId, String subject) =>
 /// your profile first (they are merged in; those already answered there
 /// count as answered, see [ProfileInterviewBook.mergeOldAnswers]), then the Past layer
 /// (each job's questions, then the questions asked once), then the Current
-/// layer, with this [month]'s prompt last. [workLog] and the profile's own
-/// CV lines, qualifications and certifications give the pick-from starts.
-/// [knownSubjects] (the subjects answers were saved under) keep a job's
-/// answers when its title is edited (see [interviewJobs]).
+/// layer, then the Future layer (its questions asked once, and one about
+/// each of [targets]: the built-in target families when not given), with
+/// this [month]'s prompt last, as it comes back every month. [workLog] and
+/// the profile's own CV lines, qualifications and certifications give the
+/// pick-from starts. [knownSubjects] (the subjects answers were saved
+/// under) keep a job's answers when its title is edited (see
+/// [interviewJobs]).
 List<InterviewItem> interviewQueue(
   InterviewLibrary library, {
   required CandidateProfile profile,
@@ -985,6 +1087,7 @@ List<InterviewItem> interviewQueue(
   List<String> workLogBullets = const [],
   required String month,
   Iterable<String> knownSubjects = const [],
+  List<QueueTarget>? targets,
 }) {
   final merged = library.merged;
   // The work log newest first; lines that say something did not happen are left out.
@@ -1074,21 +1177,36 @@ List<InterviewItem> interviewQueue(
         ),
       );
     }
-    for (final q in inLayer.where((q) => q.scope == QuestionScope.month)) {
-      items.add(
-        InterviewItem(
-          question: q,
-          text: q.question,
-          subject: month,
-          subjectLabel: month,
-          job: jobs.isEmpty ? null : jobs.first.job,
-          prefill: [
-            for (final e in recent.where((e) => e.day.startsWith(month)).take(8))
-              (text: e.text, source: 'worklog', link: 'worklog:${e.day}'),
-          ],
-        ),
-      );
+    for (final q in inLayer.where((q) => q.scope == QuestionScope.target)) {
+      for (final t in targets ?? library.queueTargets) {
+        items.add(
+          InterviewItem(
+            question: q,
+            text: q.question.replaceAll('{target}', t.label),
+            subject: t.key,
+            subjectLabel: t.label,
+            prefill: [for (final s in t.starts) (text: s, source: 'target', link: t.key)],
+          ),
+        );
+      }
     }
+  }
+  // The monthly prompt last: it comes back every month, so it never stands
+  // in front of questions not yet asked.
+  for (final q in library.questions.where((q) => q.scope == QuestionScope.month)) {
+    items.add(
+      InterviewItem(
+        question: q,
+        text: q.question,
+        subject: month,
+        subjectLabel: month,
+        job: jobs.isEmpty ? null : jobs.first.job,
+        prefill: [
+          for (final e in recent.where((e) => e.day.startsWith(month)).take(8))
+            (text: e.text, source: 'worklog', link: 'worklog:${e.day}'),
+        ],
+      ),
+    );
   }
   return items;
 }

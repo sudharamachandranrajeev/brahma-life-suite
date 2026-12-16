@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Releases 1 and 2), with employer style guides, help for stuck points across Udyoga and weak-spot coaching. Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
+  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Releases 1 to 3), with employer style guides, help for stuck points across Udyoga, weak-spot coaching, and typical criteria and feeder routes for the target roles the Future layer checks. Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
   "styles": {
     "nhs": "NHS trust",
     "civil": "Civil Service",
@@ -954,6 +954,173 @@
           "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
         }
       ]
+    },
+    {
+      "id": "future.picture",
+      "layer": "future",
+      "topic": "picture",
+      "per": "once",
+      "kind": "fact",
+      "question": "Where would you like to be in two years: the kind of work, the band or level, and what a good week would look like?",
+      "why": "A clear picture of where you are heading lets Udyoga check your evidence against the right roles, and helps you tell one honest story in each application instead of several.",
+      "how": "Say it in a sentence or two, in your own words. Name the kind of work (for example, coordinating a service, supporting a digital system, keeping a project on track), the band or level if you know it, and one thing you would like to be doing most weeks. It is fine to name two options if you are not sure yet.",
+      "where": [
+        "Your last appraisal or one-to-one notes about your career",
+        "Job adverts you saved because they appealed to you",
+        "Ask your manager or a colleague what they think you would be good at"
+      ],
+      "options": [
+        "In two years I would like to be working at Band 4 or 5, coordinating a service",
+        "In two years I would like to be supporting a digital system such as a patient record system",
+        "In two years I would like to be supporting projects, keeping plans and actions on track",
+        "I am not sure yet; these two directions interest me:"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Panels like to hear why you want this service; keep your two-year picture consistent with that.",
+        "civil": "Link your picture to the role's profession or career framework.",
+        "digital": "Name the systems or kind of digital work you want to grow into.",
+        "private": "Keep it to what the role leads to in that company.",
+        "project": "Say which part of project work you want to grow into: planning, tracking, reporting or coordination."
+      },
+      "evidence": "weak",
+      "framework": "NHS career conversations (Scope for Growth), the GROW coaching model",
+      "sources": [
+        {
+          "title": "NHS Leadership Academy: Scope for Growth overview",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
+        },
+        {
+          "title": "NHS Leadership Academy: Scope for Growth aspirational conversation guide",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/11/Scope-for-growth_Aspirational-Conversation-Facilitation-Guide-v03.pdf"
+        },
+        {
+          "title": "Imperial College London: the GROW model",
+          "url": "https://www.imperial.ac.uk/personal-tutors-guide/developing-students/coaching/the-grow-model/"
+        }
+      ]
+    },
+    {
+      "id": "future.gap",
+      "layer": "future",
+      "topic": "gap",
+      "per": "target",
+      "kind": "list",
+      "question": "For {target}: which of these have you not done yet, or done but never written down?",
+      "why": "Shortlisters score only what is written against the person specification. Knowing which criteria you have not shown yet tells you what to dig for, what to build at work and what to learn, before an advert closes.",
+      "how": "Pick the criteria that apply and add a word after each: 'not done yet', 'done but not written down' or 'not sure'. Be honest: this answer is never sent to the AI; it is synced only like your other records. Udyoga's gap analysis then shows what to do for each one.",
+      "where": [
+        "A real person specification for this kind of role, from NHS Jobs or Civil Service Jobs",
+        "Your evidence lines and earlier interview answers",
+        "Ask someone already in the role which criteria matter most"
+      ],
+      "options": [],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Check each essential criterion in the person specification one at a time.",
+        "civil": "Check the behaviours, experience and technical elements the advert names.",
+        "digital": "Separate what needs a system you have never had access to from what you can show with any system.",
+        "private": "Check the must-haves in the advert first.",
+        "project": "Check tools and methods (trackers, logs, a project method) separately from the coordination itself."
+      },
+      "evidence": "strong",
+      "framework": "Person specification scoring (essential and desirable criteria)",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        }
+      ]
+    },
+    {
+      "id": "future.options",
+      "layer": "future",
+      "topic": "options",
+      "per": "once",
+      "kind": "list",
+      "question": "Which roles or routes have you not considered yet? Is there a role that would lead to the one you want?",
+      "why": "The direct route is not always open. Posters on Mumsnet mention the staff bank as a way into permanent NHS jobs, and a few describe shadowing or a secondment helping them step up. A temporary post or a role a band below is advice from coaches, not from panels: one hiring manager said they would not appoint someone with higher-band experience to a lower band, as they might soon leave. Naming routes early gives you more than one way forward.",
+      "how": "List any routes you have not tried, and say for each whether you would consider it and why. A route that leads to your target, such as a support role in the same team, counts too.",
+      "where": [
+        "The careers pages of the employers you would like to work for",
+        "NHS Health Careers role pages",
+        "Ask your manager about shadowing, a secondment or an apprenticeship"
+      ],
+      "options": [
+        "Working on the trust's staff bank to get known in the service",
+        "A role a band below in the team I want to join",
+        "A temporary or fixed-term post",
+        "Shadowing someone in the role I want",
+        "A secondment or acting-up opportunity",
+        "An apprenticeship"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Ask the named contact on an advert whether the service uses the staff bank or offers shadowing.",
+        "civil": "Look at lateral moves and temporary promotions as well as new posts.",
+        "digital": "Becoming a super-user or digital champion in your own team may give you system evidence; this is advice from coaches, not from panels.",
+        "private": "Look at contract and agency roles in the same field.",
+        "project": "Offering to keep a team's action log or tracker is a small first step."
+      },
+      "evidence": "weak",
+      "framework": "Ways into NHS roles described by posters on Mumsnet (anonymous, unverified)",
+      "sources": [
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        },
+        {
+          "title": "Mumsnet: band 6 non-clinical NHS jobs (shadowing and secondments)",
+          "url": "https://www.mumsnet.com/talk/work/5568549-band-6-non-clinical-nhs-jobs"
+        }
+      ]
+    },
+    {
+      "id": "future.ask",
+      "layer": "future",
+      "topic": "ask",
+      "per": "once",
+      "kind": "list",
+      "question": "What would you ask someone already doing the role you want?",
+      "why": "A short conversation with someone in the role tells you what the job is really like, what helped them get in, and what a panel looks for. It is also a way to be known before you apply.",
+      "how": "Write three to five questions you would ask. Udyoga's starts are common informational-interview questions; pick the ones you would ask and add your own.",
+      "where": [
+        "People in your organisation who do the role, through your manager",
+        "The named contact on an advert",
+        "Professional networks and staff networks"
+      ],
+      "options": [
+        "How did you get into this role?",
+        "What does a typical week look like?",
+        "What best prepared you for it?",
+        "What do you wish you had known before you started?",
+        "Which skills does the team most need?",
+        "What would make an application stand out to you?"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Ask the named contact for an informal chat before you apply; adverts often invite this.",
+        "civil": "Ask which behaviours the team values most in practice.",
+        "digital": "Ask which systems they use and how new staff are trained on them.",
+        "private": "Ask how the role is measured.",
+        "project": "Ask which project method and tools the team uses."
+      },
+      "evidence": "weak",
+      "framework": "Informational interviews",
+      "sources": [
+        {
+          "title": "Coursera: informational interview questions",
+          "url": "https://www.coursera.org/articles/informational-interview-questions"
+        },
+        {
+          "title": "Boston University Center for Career Development: informational interviews",
+          "url": "https://careers.bu.edu/blog/2026/01/13/want-to-change-careers-heres-how-informational-interviews-can-help/"
+        }
+      ]
     }
   ],
   "styleGuides": {
@@ -1473,6 +1640,311 @@
         {
           "title": "Mumsnet: how to get an NHS interview (staff bank)",
           "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "id": "admin",
+      "title": "Band 4 or 5 administration and coordination",
+      "match": "\\b(admin|administrator|administration|administrative|clerk|clerical|receptionist|secretary|secretarial|scheduler|co-?ordinator|co-?ordination|medical records|patient services|pathway (co-?ordinator|navigator|tracker)|(admin|administration|administrative|booking|appointments|records|office|support|clerical) officer)\\b",
+      "about": "Typical criteria drafted by Udyoga, not taken from any one person specification and not checked against panels. A real person specification will differ: open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "admin.qualification",
+          "text": "A level 3 qualification, such as A levels or an NVQ level 3, or experience at that level",
+          "essential": true,
+          "learn": true,
+          "build": "Check the exact wording in a real advert: many accept experience instead of the qualification."
+        },
+        {
+          "id": "admin.office",
+          "text": "Administration experience in a busy office, ideally in healthcare",
+          "essential": true,
+          "learn": false,
+          "build": "Write down the admin parts of the work you do now: records, bookings, letters, queries."
+        },
+        {
+          "id": "admin.it",
+          "text": "Accurate keyboard skills and Microsoft Office: Word, Excel and Outlook",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to keep a shared spreadsheet or tracker for your team."
+        },
+        {
+          "id": "admin.workload",
+          "text": "Organising your own workload to deadlines with little supervision",
+          "essential": true,
+          "learn": false,
+          "build": "Take on one regular task from start to finish and note the deadlines you kept."
+        },
+        {
+          "id": "admin.communication",
+          "text": "Clear, polite communication with patients, staff and the public, in person, on the phone and in writing",
+          "essential": true,
+          "learn": false,
+          "build": "Note a difficult call or query you handled and how it ended."
+        },
+        {
+          "id": "admin.confidentiality",
+          "text": "Keeping information confidential: data protection and information governance",
+          "essential": true,
+          "learn": true,
+          "build": "Keep your information governance training up to date and note when you applied it."
+        },
+        {
+          "id": "admin.coordination",
+          "text": "Coordinating meetings, diaries, rotas or a service for other people",
+          "essential": false,
+          "learn": false,
+          "build": "Offer to arrange a regular meeting or keep a rota for your team."
+        },
+        {
+          "id": "admin.minutes",
+          "text": "Taking and typing up minutes and following up actions",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to take the minutes at a team meeting."
+        },
+        {
+          "id": "admin.system",
+          "text": "Using a patient administration or records system",
+          "essential": false,
+          "learn": false,
+          "build": "Ask to be trained on the system your team uses, or to cover someone who uses it."
+        },
+        {
+          "id": "admin.supervising",
+          "text": "Training, supervising or checking the work of others",
+          "essential": false,
+          "learn": false,
+          "build": "Offer to show a new starter the ropes, and note what you covered."
+        },
+        {
+          "id": "admin.improving",
+          "text": "Spotting a problem in a process and helping to improve it",
+          "essential": false,
+          "learn": true,
+          "build": "Pick one small thing that often goes wrong, suggest a fix to your manager and note what changed."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A Band 3 administration or reception role in the service you want",
+          "why": "Advice from coaches, not from panels. Some hiring managers worry a person from a higher band will soon leave, so say why you want this post."
+        },
+        {
+          "role": "The trust's staff bank, for temporary admin shifts",
+          "why": "Recruiters on Mumsnet mention the staff bank as a way to get known; one says many people get permanent jobs from it."
+        },
+        {
+          "role": "A temporary or fixed-term post, or acting up or a secondment where you are",
+          "why": "A few posters describe shadowing and acting up helping them step up. A temporary post as a way in is unverified."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Mumsnet: is it worth applying for a band 4 role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5463227-is-it-worth-applying-for-a-band-4-nhs-role-when-i-didnt-get-shortlisted-for-a-band-3-role"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    },
+    {
+      "id": "digital",
+      "title": "Epic and NHS digital",
+      "match": "\\b(epic|epr|ehr|informatics|clinical systems?|systems? (support|administrator|officer|trainer|analyst)|it support|super-?user|data quality|configuration analyst|digital (health|support|champion|systems?|transformation|services?|clinical|officer|trainer|analyst|project|lead))\\b",
+      "about": "Typical criteria drafted by Udyoga from a few closed EPR and digital adverts, which could not all be re-checked. This shows a pattern only: open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "digital.office",
+          "text": "Good Microsoft Office skills and confidence learning new IT systems",
+          "essential": true,
+          "learn": true,
+          "build": "Note each new system you learned at work and how quickly you got going."
+        },
+        {
+          "id": "digital.record",
+          "text": "Using a patient record or clinical system in daily work",
+          "essential": true,
+          "learn": false,
+          "build": "Ask to be a super-user or digital champion for the system your team uses."
+        },
+        {
+          "id": "digital.explaining",
+          "text": "Explaining a system or process clearly to someone who is not confident with IT",
+          "essential": true,
+          "learn": false,
+          "build": "Offer to show a colleague how to do something on the system, and note it."
+        },
+        {
+          "id": "digital.data",
+          "text": "Accurate data entry and checking data quality",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to check a report or a list for errors, and note what you found and fixed."
+        },
+        {
+          "id": "digital.issues",
+          "text": "Logging, tracking and following up issues or requests until they are resolved",
+          "essential": true,
+          "learn": false,
+          "build": "Keep a simple log of the IT problems your team reports and follow each one up."
+        },
+        {
+          "id": "digital.epic",
+          "text": "Epic certification or credentials",
+          "essential": false,
+          "learn": false,
+          "build": "Usually only available through an employer that uses Epic: look for adverts that say training is provided."
+        },
+        {
+          "id": "digital.workflows",
+          "text": "Understanding how wards, clinics or outpatients work day to day",
+          "essential": false,
+          "learn": true,
+          "build": "Ask to spend time with a clinic or ward team to see how they use the system."
+        },
+        {
+          "id": "digital.testing",
+          "text": "Testing a system change or supporting a go-live",
+          "essential": false,
+          "learn": false,
+          "build": "Volunteer to test the next system update or help at a go-live."
+        },
+        {
+          "id": "digital.training",
+          "text": "Training or supporting users on a new system",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to run a short how-to for your team on one part of the system."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A Band 4 or 5 EPR or systems support role",
+          "why": "Udyoga's own suggestion from a few closed adverts, not from panels: support roles may be a realistic step before analyst or trainer posts."
+        },
+        {
+          "role": "Super-user or digital champion in your current team",
+          "why": "It gives you real system evidence without changing job."
+        },
+        {
+          "role": "Adverts that say training is provided, or rate Epic credentials as desirable rather than essential",
+          "why": "In the closed adverts Udyoga looked at, some trainer posts required existing credentials and others said training was provided. Check each advert."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Health Careers: digital, data and informatics roles",
+          "url": "https://www.healthcareers.nhs.uk/explore-roles/digital-data-and-informatics/roles-digital-data-informatics"
+        },
+        {
+          "title": "NHS Jobs: a closed EPR advert (could not be re-opened to check; unverified)",
+          "url": "https://www.jobs.nhs.uk/candidate/jobadvert/C9282-26-0326"
+        },
+        {
+          "title": "NHS England: what is digital literacy",
+          "url": "https://digital-transformation.hee.nhs.uk/support-for-organisations/what-is-digital-literacy"
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "title": "Project coordination and support",
+      "match": "\\b(project|programme|pmo|change support|transformation)\\b",
+      "about": "Typical criteria drafted by Udyoga; there is no published NHS method for this. The project method criterion (such as PRINCE2, APM or Agile) is Udyoga's guess and is not backed by research. Open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "project.tracking",
+          "text": "Keeping project plans, logs, action lists and trackers up to date",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to keep the action list or tracker for a piece of work in your team."
+        },
+        {
+          "id": "project.meetings",
+          "text": "Organising meetings, taking minutes and chasing actions",
+          "essential": true,
+          "learn": false,
+          "build": "Offer to arrange and minute a regular meeting, and follow up the actions."
+        },
+        {
+          "id": "project.teams",
+          "text": "Working with several teams or suppliers to deadlines",
+          "essential": true,
+          "learn": false,
+          "build": "Note a time you got several people or teams to deliver something on time."
+        },
+        {
+          "id": "project.office",
+          "text": "Good Microsoft Office skills, especially Excel and PowerPoint",
+          "essential": true,
+          "learn": true,
+          "build": "Build a simple tracker or a short update slide for your team."
+        },
+        {
+          "id": "project.reports",
+          "text": "Writing clear updates and reports for managers",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to write the weekly or monthly update for a piece of work."
+        },
+        {
+          "id": "project.method",
+          "text": "A project qualification or method, such as PRINCE2 Foundation, an APM course or Agile",
+          "essential": false,
+          "learn": true,
+          "build": "Ask whether your employer funds a foundation course."
+        },
+        {
+          "id": "project.risks",
+          "text": "Keeping risk, issue or change logs",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to keep a risk or issue log for a small piece of work."
+        },
+        {
+          "id": "project.rollout",
+          "text": "Supporting a go-live, a rollout or an office move",
+          "essential": false,
+          "learn": false,
+          "build": "Volunteer to help with the next rollout or move in your area."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A project support or project administrator role",
+          "why": "Support roles build the tracking and reporting evidence coordinator posts ask for."
+        },
+        {
+          "role": "An administration role in a team that runs projects",
+          "why": "Keeping the team's action log or tracker gives you project evidence where you are."
+        },
+        {
+          "role": "Coordinating a small improvement project at work",
+          "why": "It gives one complete example from start to finish."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        },
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
         }
       ]
     }
