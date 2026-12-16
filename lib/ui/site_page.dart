@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
@@ -412,29 +413,31 @@ class _SitePageState extends ConsumerState<SitePage> {
   /// ML Kit has not been agreed to), or the device cannot draw the page
   /// into a picture. The picture stays in memory and is dropped here.
   Future<List<String>> _pictureText(_Tab t, ScreenText screen) async {
-    if (screen.pics == 0) return const [];
-    try {
-      final db = ref.read(sessionProvider).db;
-      if (await db.localSetting(researchOcrKey) == 'off') return const [];
-      final ocr = await ref.read(ocrProvider.future);
-      if (ocr == null) return const [];
-      // ML Kit only once the person agreed to it (for Read this page).
-      if (ocr is MlKitOcr && await db.localSetting(mlKitConsentKey) != 'yes') return const [];
-      final boundary = t.shot.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary || !boundary.hasSize) return const [];
-      final image = await boundary.toImage();
-      try {
-        final rgba = await image.toByteData();
-        if (rgba == null || looksBlank(rgba.buffer.asUint8List())) return const [];
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (png == null) return const [];
-        return pictureLines(await ocr.read(png.buffer.asUint8List()), screen);
-      } finally {
-        image.dispose();
-      }
-    } on Object {
-      return const [];
-    }
+    final db = ref.read(sessionProvider).db;
+    // At most twice the screen's size in pixels: enough to read, not more.
+    final ratio = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
+    return readPictureText(
+      screen,
+      on: () async => await db.localSetting(researchOcrKey) != 'off',
+      engine: () async {
+        final ocr = await ref.read(ocrProvider.future);
+        // ML Kit only once the person agreed to it (for Read this page).
+        if (ocr is MlKitOcr && await db.localSetting(mlKitConsentKey) != 'yes') return null;
+        return ocr;
+      },
+      capture: () async {
+        final boundary = t.shot.currentContext?.findRenderObject();
+        if (boundary is! RenderRepaintBoundary || !boundary.hasSize) return null;
+        final image = await boundary.toImage(pixelRatio: ratio);
+        try {
+          final rgba = await image.toByteData();
+          if (rgba == null || looksBlank(rgba.buffer.asUint8List())) return null;
+          return (await image.toByteData(format: ui.ImageByteFormat.png))?.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      },
+    );
   }
 
   /// Research mode: keeps what is new on the screen the person stopped at.

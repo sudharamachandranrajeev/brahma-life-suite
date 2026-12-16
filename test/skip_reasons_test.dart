@@ -267,6 +267,18 @@ void main() {
       expect(step.detail, isNot(contains('Private')));
     });
 
+    test('reasons given before are kept, with the first date', () async {
+      final j = await addJob('n4');
+      final appId = await book.applyFor(j, today: '2026-12-10');
+      final m = await book.markJob(j, SkipKind.didntApply);
+      await book.editSkip(m.id, reasons: const ['too_far'], today: '2026-12-11');
+      final before = (await book.skips(jobId: 'n4')).single;
+      await book.markNotApplied(appId, neverLookedKind, now: DateTime(2026, 12, 20, 9));
+      final r = (await book.skips(jobId: 'n4')).single;
+      expect(reasonCodes(r), containsAll(['too_far', notLookedCode]));
+      expect(r.created, before.created);
+    });
+
     test('an application with no job keeps its own row, deleted with the application', () async {
       await book.save(
         book.db.jobApplications,

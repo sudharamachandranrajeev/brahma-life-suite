@@ -421,7 +421,15 @@ extension SkipBook on CareerBook {
     final a = await application(applicationId);
     final t = now ?? DateTime.now();
     final at = activityTime(t);
-    final codes = _clean([if (eventKind == neverLookedKind) notLookedCode, ...reasons]);
+    final job = a.jobId == null ? null : await _job(a.jobId!);
+    final id = job == null ? 'skip.app.${a.id}' : decisionId(job.id);
+    final before = await skip(id);
+    // Reasons already given for this job are kept, with the new ones.
+    final codes = _clean([
+      if (before != null) ...reasonCodes(before).where((c) => c != applyLaterCode),
+      if (eventKind == neverLookedKind) notLookedCode,
+      ...reasons,
+    ]);
     final eventId = 'event.notApplied.${newId()}';
     await moveTo(
       a.id,
@@ -439,9 +447,6 @@ extension SkipBook on CareerBook {
       moved.copyWith(applied: const Value(null), followUp: const Value(null), followUpNote: ''),
       a.id,
     );
-    final job = a.jobId == null ? null : await _job(a.jobId!);
-    final id = job == null ? 'skip.app.${a.id}' : decisionId(job.id);
-    final before = await skip(id);
     if (before?.todoId != null) await _dropTodo(before!.todoId!);
     await save(
       db.careerSkipReasons,
@@ -454,7 +459,7 @@ extension SkipBook on CareerBook {
         note: Value(before?.note ?? ''),
         laterOn: const Value(null),
         todoId: const Value(null),
-        created: at,
+        created: before?.created ?? at,
         changed: at,
         deleted: const Value(false),
       ),

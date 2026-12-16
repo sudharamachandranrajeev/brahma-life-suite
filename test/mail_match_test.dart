@@ -44,6 +44,7 @@ MailItem item({
   String subject = 'Thank you for your application',
   String body = '',
   String id = '<m1@jobs.example.org>',
+  String authResults = '',
 }) => MailItem(
   messageId: id,
   from: from,
@@ -52,6 +53,7 @@ MailItem item({
   subject: subject,
   body: body,
   date: DateTime.utc(2026, 12, 10, 9),
+  authResults: authResults,
 );
 
 Future<void> keep(CareerBook book, JobApplication a) =>
@@ -79,6 +81,40 @@ void main() {
       expect(looksLikeConfirmation('Team update', 'Rota for next week'), isFalse);
     });
 
+    test('interview invitations and rejections are not confirmations', () {
+      for (final body in [
+        'Thank you for your application. We would like to invite you to attend an interview.',
+        'Thank you for your application. We are inviting you to an assessment day.',
+        'Thank you for your application. We will not be taking your application forward.',
+        'Thank you for applying. You have not been selected for interview.',
+        'Thank you for your application. We have decided not to progress your application.',
+        'Thank you for your application. We will not be progressing it further.',
+      ]) {
+        expect(looksLikeConfirmation('Your application', body), isFalse, reason: body);
+      }
+      expect(looksLikeConfirmation('Hello', 'We have received your CV.'), isFalse);
+      expect(looksLikeConfirmation('Hello', 'We have received your application.'), isTrue);
+    });
+
+    test('a bare "thank you" subject is not worth reading', () {
+      expect(mightConfirm('Thank you'), isFalse);
+      expect(mightConfirm('Thanks for your order'), isFalse);
+      expect(mightConfirm('Thank you for your application'), isTrue);
+    });
+
+    test('shared job sites, and each GOV.UK service as a site of its own', () {
+      expect(isSharedPortal('noreply@jobs.nhs.uk'), isTrue);
+      expect(isSharedPortal('noreply@notifications.service.gov.uk'), isTrue);
+      expect(isSharedPortal('acme.wd3.myworkdayjobs.com'), isTrue);
+      expect(isSharedPortal('noreply@jobs.example.org'), isFalse);
+      expect(siteOf('noreply@notifications.service.gov.uk'), 'notifications.service.gov.uk');
+      expect(siteOf('apply.civil-service-jobs.service.gov.uk'), 'civil-service-jobs.service.gov.uk');
+    });
+
+    test('a broken character code in an HTML mail is kept as written, never an error', () {
+      expect(htmlToText('<p>A &#99999999; B &#55296; C &#65;</p>'), 'A &#99999999; B &#55296; C A');
+    });
+
     test('the site of an address or host', () {
       expect(siteOf('noreply@jobs.example.org'), 'example.org');
       expect(siteOf('www.jobs.nhs.uk'), 'jobs.nhs.uk');
@@ -97,7 +133,7 @@ void main() {
       expect(m.because.first, 'it quotes your reference REF-4471');
     });
 
-    test('by job title with the employer or the site it was applied on', () {
+    test('by job title with the employer (a suggestion) or the site it was applied on (sure)', () {
       final byEmployer = matchConfirmation(
         item(
           from: 'recruit@mail.example.net',
@@ -106,6 +142,7 @@ void main() {
         [app('a1', url: '')],
       );
       expect(byEmployer!.because, ['it names the job, Ward Clerk', 'it names the employer, Example Health']);
+      expect(byEmployer.sure, isFalse, reason: 'names in a mail can be forged');
       final bySite = matchConfirmation(item(subject: 'Application received: Ward Clerk', fromName: ''), [
         app('a1', company: 'Another Employer'),
       ]);
@@ -113,6 +150,105 @@ void main() {
         'it names the job, Ward Clerk',
         'it came from example.org, the site you applied on',
       ]);
+      expect(bySite.sure, isTrue);
+    });
+
+    test("the employer's own site counts; a checked sender adds a reason", () {
+      final m = matchConfirmation(
+        item(
+          from: 'noreply@careers.example-health.org',
+          fromName: '',
+          subject: 'Application received: Ward Clerk',
+          authResults: 'mx.example; dkim=pass header.d=example-health.org; spf=pass smtp.mailfrom=careers.example-health.org',
+        ),
+        [app('a1', company: 'Another Employer', url: 'https://www.jobs.nhs.uk/apply/1')],
+        employerSites: {
+          'a1': {'example-health.org'},
+        },
+      );
+      expect(m!.sure, isTrue);
+      expect(m.because, contains("it came from example-health.org, the employer's own site"));
+      expect(m.because, contains('the mail server checked that it really came from example-health.org'));
+    });
+
+    test('a forged sender name and body never move it: a suggestion at most', () {
+      final m = matchConfirmation(
+        item(
+          from: 'jobs@attacker.example',
+          fromName: 'Example Health Trust',
+          subject: 'Application received: Ward Clerk',
+          body: 'Thank you for applying to Example Health Trust. Reference REF.',
+        ),
+        [app('a1', reference: 'REF')],
+      );
+      expect(m!.sure, isFalse);
+    });
+
+    test('short references, or ones with no digit, do not match alone', () {
+      final elsewhere = item(from: 'x@elsewhere.example', fromName: '', subject: 'Application received');
+      for (final ref in ['AB12', 'ABCDEF']) {
+        expect(
+          matchConfirmation(item(from: 'x@elsewhere.example', fromName: '', body: 'Reference: $ref'), [
+            app('a1', reference: ref, company: 'Other Employer'),
+          ]),
+          isNull,
+          reason: ref,
+        );
+      }
+      expect(
+        matchConfirmation(item(from: elsewhere.from, fromName: '', body: 'Reference: REF-4471'), [
+          app('a1', reference: 'REF-4471', company: 'Other Employer'),
+        ])!.sure,
+        isTrue,
+      );
+    });
+
+    test('on a job site many employers share, the employer or reference must be named', () {
+      final nhs = app('a1', url: 'https://www.jobs.nhs.uk/apply/1');
+      expect(
+        matchConfirmation(
+          item(from: 'noreply@jobs.nhs.uk', fromName: 'NHS Jobs', subject: 'Received: Ward Clerk'),
+          [nhs],
+        ),
+        isNull,
+      );
+      final m = matchConfirmation(
+        item(
+          from: 'noreply@jobs.nhs.uk',
+          fromName: 'NHS Jobs',
+          subject: 'Received: Ward Clerk',
+          body: 'Your application to Example Health Trust has been received.',
+        ),
+        [nhs],
+      );
+      expect(m!.sure, isFalse);
+      expect(
+        m.because,
+        contains('it came from jobs.nhs.uk, the job site you applied on (many employers use it)'),
+      );
+    });
+
+    test('a mail naming another employer, or a longer job title, is not matched', () {
+      expect(
+        matchConfirmation(
+          item(
+            subject: 'Application received: Ward Clerk',
+            body: 'Thank you for applying to Other Hospital.',
+          ),
+          [app('a1')],
+          knownEmployers: ['Other Hospital', 'Example Health Trust'],
+        ),
+        isNull,
+      );
+      expect(
+        matchConfirmation(item(subject: 'Application received: Senior Ward Clerk'), [app('a1')]),
+        isNull,
+      );
+      final m = matchConfirmation(item(subject: 'Application received: Ward Clerk Receptionist'), [
+        app('a1'),
+        app('a2', title: 'Ward Clerk Receptionist'),
+      ]);
+      expect(m!.application.id, 'a2');
     });
 
     test('never guesses: a job title alone, two equal fits, or nothing in common', () {
@@ -150,7 +286,9 @@ void main() {
       expect(step.applicationId, 'a1');
       expect(step.linkedId, page);
       expect(step.detail, contains('Matched because it names the job, Ward Clerk;'));
-      expect(step.detail, contains('From: noreply@jobs.example.org'));
+      expect(step.detail, contains('From: example.org'));
+      expect(step.detail, isNot(contains('noreply@')));
+      expect(step.detail, isNot(contains('Subject')));
       expect(step.detail, contains('Confirms the confirmation page you saw on'));
       var a = await book.application('a1');
       expect((a.stage, a.applied), ('applied', '2026-12-10'));
@@ -181,6 +319,55 @@ void main() {
       expect(await book.undoMailMatch(step.id), isFalse);
       expect((await book.application('a1')).stage, 'interview');
       expect(await book.matchConfirmationMails([item(subject: 'Received: Porter', id: '<m2@x>')]), isEmpty);
+    });
+
+    test('undo keeps the Applied event once the application has moved on', () async {
+      await keep(book, app('a1'));
+      await book.matchConfirmationMails([item(subject: 'Application received: Ward Clerk')]);
+      final step = (await book.activity(kind: ActivityKind.mailMatched)).single;
+      await book.moveTo('a1', Stage.interview, date: '2026-12-14');
+      expect(await book.undoMailMatch(step.id), isFalse);
+      expect((await book.application('a1')).stage, 'interview');
+      final e = await (book.db.select(
+        book.db.jobEvents,
+      )..where((x) => x.id.equals(mailMatchEventId(step.id)))).getSingle();
+      expect(e.deleted, isFalse);
+    });
+
+    test('a suggestion waits: Yes, I applied moves it; Not this one drops it', () async {
+      await keep(book, app('a1', url: ''));
+      final forged = item(
+        from: 'jobs@attacker.example',
+        fromName: 'Example Health Trust',
+        subject: 'Application received: Ward Clerk',
+      );
+      final lines = await book.matchConfirmationMails([forged]);
+      expect(lines.single, contains('may confirm'));
+      expect((await book.application('a1')).stage, 'preparing', reason: 'nothing moves on its own');
+      var step = (await book.activity(kind: ActivityKind.mailMatched)).single;
+      expect(isMailSuggestion(step), isTrue);
+      expect(step.detail, contains('From: attacker.example'));
+
+      expect(await book.confirmMailMatch(step.id), isTrue);
+      expect((await book.application('a1')).stage, 'applied');
+      step = (await book.activity(kind: ActivityKind.mailMatched)).single;
+      expect(isMailSuggestion(step), isFalse);
+      expect(step.title, 'Confirmation e-mail: Ward Clerk');
+      expect(step.detail, contains('You confirmed it.'));
+
+      await keep(book, app('a2', title: 'Porter', url: ''));
+      await book.matchConfirmationMails([
+        item(
+          from: forged.from,
+          fromName: forged.fromName,
+          subject: 'Application received: Porter',
+          id: '<m3@x>',
+        ),
+      ]);
+      final porter = (await book.activity(kind: ActivityKind.mailMatched)).firstWhere(isMailSuggestion);
+      expect(await book.undoMailMatch(porter.id), isFalse);
+      expect((await book.application('a2')).stage, 'preparing');
+      expect((await book.activity(kind: ActivityKind.mailMatched)).where(isMailSuggestion), isEmpty);
     });
   });
 
@@ -231,6 +418,70 @@ void main() {
     expect(step.detail, contains('it quotes your reference HSC-123'));
     expect(step.detail, isNot(contains('Thank you for your application')));
   });
+
+  test(
+    'the mail check reads at most 30, from the sites applied on first, none too big, past a bad one',
+    () async {
+      final book = CareerBook(await Store.open(memoryDatabase()));
+      addTearDown(book.db.close);
+      final server = FakeMailServer();
+      final service = MailService(
+        book,
+        MemorySecretStore(),
+        server,
+        clock: () => DateTime.utc(2026, 12, 12, 9),
+      );
+      await service.saveAccount(ChannelAccount.preset('gmail', me), password: server.password);
+      await keep(book, app('a1', reference: 'HSC-123'));
+      String raw(String id, String from, String subject, String body, {bool html = false}) => [
+        'From: $from',
+        'To: $me',
+        'Subject: $subject',
+        'Date: Thu, 10 Dec 2026 09:00:00 +0000',
+        'Message-ID: $id',
+        'MIME-Version: 1.0',
+        'Content-Type: text/${html ? 'html' : 'plain'}; charset=utf-8',
+        '',
+        body,
+        '',
+      ].join('\r\n');
+      // The oldest is from the site applied on; 35 newer ones are not.
+      server.inbox.add(
+        1,
+        raw(
+          '<c1@jobs.example.org>',
+          'noreply@jobs.example.org',
+          'Application received',
+          'Reference: HSC-123.',
+        ),
+      );
+      for (var u = 2; u <= 36; u++) {
+        server.inbox.add(u, raw('<o$u@shop.example>', 'news@shop.example', 'Order confirmed', 'Thanks'));
+      }
+      // Too big to read in full, and an HTML mail with a broken character code.
+      server.inbox.add(
+        37,
+        raw('<big@jobs.example.org>', 'noreply@jobs.example.org', 'Application received', 'x' * 1000100),
+      );
+      server.inbox.add(
+        38,
+        raw(
+          '<bad@jobs.example.org>',
+          'noreply@jobs.example.org',
+          'Application received',
+          '<p>&#99999999;</p>',
+          html: true,
+        ),
+      );
+      final r = await service.syncDue(force: true);
+      expect(server.fullyRead, hasLength(maxConfirmationReads));
+      expect(server.fullyRead, contains(1));
+      expect(server.fullyRead, contains(38));
+      expect(server.fullyRead, isNot(contains(37)));
+      expect(r.matched.single, contains('Ward Clerk'));
+      expect((await book.application('a1')).stage, Stage.applied.id);
+    },
+  );
 
   test('with no open application, no mail is read in full', () async {
     final book = CareerBook(await Store.open(memoryDatabase()));

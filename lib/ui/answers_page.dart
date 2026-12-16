@@ -23,6 +23,14 @@ final notSameQuestionsProvider = FutureProvider<Set<String>>((ref) {
   return ref.watch(sessionProvider).book.notSameQuestions();
 });
 
+/// Groups whose words are alike ([maybeSameGroups]), worked out once per
+/// change to the groups or the "not the same" answers, not on every redraw.
+final maybeSameProvider = FutureProvider<List<SameQuestionHint>>((ref) async {
+  final groups = await ref.watch(questionGroupsProvider.future);
+  final dismissed = await ref.watch(notSameQuestionsProvider.future);
+  return maybeSameGroups(groups, dismissed: dismissed);
+});
+
 /// How each answer wording has done, by answer id.
 final wordingRecordsProvider = FutureProvider<Map<String, WordingRecord>>((ref) {
   ref.watch(revisionProvider);
@@ -112,7 +120,7 @@ class _SameQuestionsCardState extends ConsumerState<_SameQuestionsCard> {
   Widget build(BuildContext context) {
     final dismissed = ref.watch(notSameQuestionsProvider).value ?? const <String>{};
     final byId = {for (final g in widget.groups) g.id: g};
-    final hints = maybeSameGroups(widget.groups, dismissed: dismissed);
+    final hints = [...?ref.watch(maybeSameProvider).value];
     final seen = {for (final h in hints) h.key};
     for (final (a, b) in _ai) {
       final ga = byId[a], gb = byId[b];

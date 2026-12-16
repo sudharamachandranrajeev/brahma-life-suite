@@ -231,26 +231,64 @@ class ActivityTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final kind = ActivityKind.of(step.kind);
+    final suggestion = isMailSuggestion(step);
+    final text = Text(
+      [
+        [
+          kind.label,
+          niceDateTime(step.at),
+          if (step.feedbackRating != null) '${step.feedbackRating} of 5',
+          ?application,
+        ].join(' · '),
+        if (step.detail.isNotEmpty) step.detail,
+        if (step.feedbackNote.isNotEmpty) step.feedbackNote,
+      ].join('\n'),
+    );
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(activityIcons[kind]),
       title: Text(step.title),
-      subtitle: Text(
-        [
-          [
-            kind.label,
-            niceDateTime(step.at),
-            if (step.feedbackRating != null) '${step.feedbackRating} of 5',
-            ?application,
-          ].join(' · '),
-          if (step.detail.isNotEmpty) step.detail,
-          if (step.feedbackNote.isNotEmpty) step.feedbackNote,
-        ].join('\n'),
-      ),
+      subtitle: !suggestion
+          ? text
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                text,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonal(
+                      key: ValueKey('activity.confirmMatch.${step.id}'),
+                      onPressed: () async {
+                        final moved = await ref.mutate((s) => s.book.confirmMailMatch(step.id));
+                        if (context.mounted) {
+                          showMessage(
+                            context,
+                            moved ? 'Moved to Applied.' : 'Kept as a confirmation e-mail.',
+                          );
+                        }
+                      },
+                      child: const Text('Yes, I applied'),
+                    ),
+                    TextButton(
+                      key: ValueKey('activity.rejectMatch.${step.id}'),
+                      onPressed: () async {
+                        await ref.mutate((s) => s.book.undoMailMatch(step.id));
+                        if (context.mounted) {
+                          showMessage(context, 'Dropped. This e-mail is not matched again.');
+                        }
+                      },
+                      child: const Text('Not this one'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (kind == ActivityKind.mailMatched)
+          if (kind == ActivityKind.mailMatched && !suggestion)
             IconButton(
               key: ValueKey('activity.undoMatch.${step.id}'),
               tooltip: 'Not this application: undo the match',
@@ -441,11 +479,23 @@ final reportsFolderProvider = FutureProvider<String>((ref) async {
 /// Settings > Problem reports: what Udyoga noted for a fix (technical facts
 /// only), the folder they are written to for the developer, and Clear once
 /// they are fixed.
-class ProblemReportsCard extends ConsumerWidget {
+class ProblemReportsCard extends ConsumerStatefulWidget {
   const ProblemReportsCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProblemReportsCard> createState() => _ProblemReportsCardState();
+}
+
+class _ProblemReportsCardState extends ConsumerState<ProblemReportsCard> {
+  @override
+  void initState() {
+    super.initState();
+    // Opening Settings brings the file up to date (when a folder is set).
+    ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {}).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final reports = ref.watch(problemReportsProvider).value ?? const <ProblemReport>[];
     final folder = ref.watch(reportsFolderProvider).value ?? '';
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);

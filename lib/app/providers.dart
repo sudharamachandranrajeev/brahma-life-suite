@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../db/database.dart';
+import '../domain/activity.dart' show ActivityBook;
 import '../domain/advisor.dart';
 import '../domain/bluesky.dart';
 import '../domain/career_file_sync.dart';
@@ -1039,6 +1040,9 @@ final refreshTickerProvider = Provider<void>((ref) {
     workLog().ignore();
     if (!start) scanDocuments();
     snapshotReadiness(ref).ignore();
+    // The problem reports file, when a folder is chosen: written on start
+    // too, with reports another device sent.
+    if (start) ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {}).ignore();
   }
 
   tick(start: true);
@@ -1082,8 +1086,10 @@ final refreshTickerProvider = Provider<void>((ref) {
     } finally {
       running = false;
     }
-    // A sync may have brought a newer work log from Sachiva.
+    // A sync may have brought a newer work log from Sachiva, and problem
+    // reports from another device for the reports file.
     await workLog();
+    await ref.read(sessionProvider).book.writeProblemReports().then((_) {}, onError: (_) {});
   }
 
   ref.listen(revisionProvider, (_, _) {

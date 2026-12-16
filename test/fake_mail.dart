@@ -50,7 +50,12 @@ class FakeImap implements ImapSession {
       if (_open!.messages[u] case final m?)
         () {
           if (!headers) server.fullyRead.add(u);
-          return FetchedMail(u, headers ? m.raw.split('\r\n\r\n').first : m.raw, gmailThreadId: m.thread);
+          return FetchedMail(
+            u,
+            headers ? m.raw.split('\r\n\r\n').first : m.raw,
+            gmailThreadId: m.thread,
+            size: headers ? m.raw.length : null,
+          );
         }(),
   ];
 

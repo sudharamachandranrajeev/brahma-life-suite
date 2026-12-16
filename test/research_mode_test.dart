@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/domain/ocr.dart';
 import 'package:udyoga/domain/research_mode.dart';
 
 import 'support.dart';
@@ -158,6 +159,40 @@ void main() {
       expect(c.offer(screen, pictures: ['Open day on 3 March']), isNull);
     });
 
+    test(
+      'picture text is read only when every guard allows, and nothing that fails stops research',
+      () async {
+        final png = Uint8List.fromList([1, 2]);
+        final reader = _Ocr('We are hiring 12 Ward Clerks');
+        var captured = 0;
+        Future<List<String>> read(ScreenText s, {bool on = true, OcrEngine? engine, bool drawn = true}) =>
+            readPictureText(
+              s,
+              on: () async => on,
+              engine: () async => engine,
+              capture: () async {
+                captured++;
+                return drawn ? png : null;
+              },
+            );
+        const withPics = ScreenText(
+          url: 'https://www.linkedin.com/feed/',
+          title: 'Feed',
+          lines: ['Hi'],
+          pics: 1,
+        );
+        expect(await read(screen, engine: reader), isEmpty, reason: 'no large pictures');
+        expect(captured, 0);
+        expect(await read(withPics, on: false, engine: reader), isEmpty, reason: 'turned off');
+        expect(await read(withPics), isEmpty, reason: 'no text reader, or ML Kit not agreed to');
+        expect(captured, 0, reason: 'nothing is captured without a reader');
+        expect(await read(withPics, engine: reader, drawn: false), isEmpty, reason: 'blank or not drawn');
+        expect(await read(withPics, engine: _Ocr(null)), isEmpty, reason: 'the reader failed');
+        expect(await read(withPics, engine: reader), ['We are hiring 12 Ward Clerks']);
+        expect(reader.read1, same(png));
+      },
+    );
+
     test('reading pictures is on unless turned off, and stays on this device', () async {
       final store = await Store.open(memoryDatabase());
       addTearDown(store.db.close);
@@ -166,4 +201,18 @@ void main() {
       expect((await store.db.customSelect('SELECT COUNT(*) AS n FROM outbox').getSingle()).read<int>('n'), 0);
     });
   });
+}
+
+/// A text reader that gives [text], or fails when it is null.
+class _Ocr implements OcrEngine {
+  _Ocr(this.text);
+  final String? text;
+  Uint8List? read1;
+  @override
+  String get name => 'test';
+  @override
+  Future<String> read(Uint8List image) async {
+    read1 = image;
+    return text ?? (throw OcrException('could not read'));
+  }
 }

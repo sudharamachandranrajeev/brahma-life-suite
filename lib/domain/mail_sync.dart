@@ -34,6 +34,10 @@ typedef MailSyncReport = ({int added, List<MailAlert> alerts, List<String> faile
 /// The most confirmation-like mails read in full in one sync.
 const maxConfirmationReads = 30;
 
+/// A possible confirmation bigger than this (bytes) is not read in full:
+/// confirmations are short, and a big mail costs time and data.
+const maxConfirmationBytes = 1000000;
+
 /// Gmail's Sent folder, and the usual names elsewhere, for servers without
 /// SPECIAL-USE.
 const _sentNames = ['[Gmail]/Sent Mail', 'Sent', 'Sent Items', 'Sent Messages', 'INBOX.Sent'];
@@ -153,8 +157,10 @@ class MailService {
     final kept = <({MailItem item, String? thread})>[];
     final confirmations = <MailItem>[];
     final state = {...a.folders};
-    // Confirmations are looked for only while an application is open.
+    // Confirmations are looked for only while an application is open, from
+    // the sites linked to them first.
     final applying = (await book.openApplications()).isNotEmpty;
+    final likely = applying ? await book.confirmationSites() : const <String>{};
     try {
       final folders = await session.folders();
       final inbox = folders.where((f) => f.inbox).firstOrNull?.path ?? 'INBOX';
@@ -170,15 +176,19 @@ class MailService {
             : await session.uidsSince(clock().subtract(Duration(days: days)));
         if (uids.isEmpty) continue;
         final wanted = <int>[];
-        final confirming = <int>[];
+        final confirming = <({int uid, bool likely})>[];
         for (var i = 0; i < uids.length; i += 100) {
           for (final f in await session.fetch(
             uids.sublist(i, (i + 100).clamp(0, uids.length)),
             headers: true,
           )) {
             final head = parseMail(f.raw);
-            if (applying && path == inbox && head.from != me && mightConfirm(head.subject)) {
-              confirming.add(f.uid);
+            if (applying &&
+                path == inbox &&
+                head.from != me &&
+                (f.size ?? 0) <= maxConfirmationBytes &&
+                mightConfirm(head.subject)) {
+              confirming.add((uid: f.uid, likely: likely.contains(siteOf(head.from))));
             }
             if (!_wanted(head, f.gmailThreadId, me, known)) continue;
             wanted.add(f.uid);
@@ -192,18 +202,29 @@ class MailService {
         }
         for (var i = 0; i < wanted.length; i += 25) {
           for (final f in await session.fetch(wanted.sublist(i, (i + 25).clamp(0, wanted.length)))) {
-            final item = parseMail(f.raw);
+            final MailItem item;
+            try {
+              item = parseMail(f.raw);
+            } on Object {
+              // One mail that cannot be read never stops the mail check.
+              continue;
+            }
             if (_wanted(item, f.gmailThreadId, me, known)) kept.add((item: item, thread: f.gmailThreadId));
           }
         }
-        // The newest few that may be confirmations, read in full to match
-        // them; nothing of them is stored here.
-        final recent = confirming.length > maxConfirmationReads
-            ? confirming.sublist(confirming.length - maxConfirmationReads)
-            : confirming;
+        // A few that may be confirmations, read in full to match them:
+        // those from sites linked to open applications first, then the
+        // newest. Nothing of them is stored here, and one that cannot be
+        // read is skipped.
+        confirming.sort((x, y) => x.likely != y.likely ? (x.likely ? -1 : 1) : y.uid.compareTo(x.uid));
+        final recent = [for (final c in confirming.take(maxConfirmationReads)) c.uid]..sort();
         if (recent.isNotEmpty) {
           for (final f in await session.fetch(recent)) {
-            confirmations.add(parseMail(f.raw));
+            try {
+              confirmations.add(parseMail(f.raw));
+            } on Object {
+              continue;
+            }
           }
         }
         state[path] = (validity: validity, uid: uids.reduce((x, y) => x > y ? x : y));

@@ -18,6 +18,7 @@ import 'dart:typed_data';
 
 import 'employer_notes.dart' show isSocialSite;
 import 'form_fill.dart' show capText, maxLabel, safeWebUrl;
+import 'ocr.dart' show OcrEngine;
 
 /// Local setting: 'on' when research mode is on, on this device.
 const researchModeKey = 'udyoga.research.mode';
@@ -253,4 +254,30 @@ bool looksBlank(Uint8List rgba) {
     if (data.getUint32(i * 4) != first) return false;
   }
   return true;
+}
+
+/// The text in the large pictures on [screen], or none: when it has no
+/// large pictures, reading pictures is not [on], there is no text reader
+/// ([engine] null, or ML Kit not agreed to), or [capture] gives no picture
+/// of the page (the device cannot draw it, or it came out blank). The
+/// picture is read in memory and dropped; only the new lines of text come
+/// back ([pictureLines]). Anything that fails gives none: research mode
+/// goes on with the page text.
+Future<List<String>> readPictureText(
+  ScreenText screen, {
+  required Future<bool> Function() on,
+  required Future<OcrEngine?> Function() engine,
+  required Future<Uint8List?> Function() capture,
+}) async {
+  if (screen.pics == 0) return const [];
+  try {
+    if (!await on()) return const [];
+    final ocr = await engine();
+    if (ocr == null) return const [];
+    final png = await capture();
+    if (png == null) return const [];
+    return pictureLines(await ocr.read(png), screen);
+  } on Object {
+    return const [];
+  }
 }

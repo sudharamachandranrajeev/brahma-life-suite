@@ -233,6 +233,7 @@ class MailItem {
     this.subject = '',
     this.date,
     this.body = '',
+    this.authResults = '',
   });
 
   /// Message-ID, In-Reply-To and References, each as `<id@host>`.
@@ -250,6 +251,10 @@ class MailItem {
 
   /// Plain text, without the quoted reply below it.
   final String body;
+
+  /// The topmost Authentication-Results header (added by the receiving
+  /// mail server: whether the sender's DKIM and SPF checks passed), or ''.
+  final String authResults;
 
   /// Every message this one answers, nearest first.
   List<String> get ancestors => [if (inReplyTo.isNotEmpty) inReplyTo, ...references.reversed];
@@ -280,6 +285,10 @@ MailItem parseMail(String raw) {
     subject: (m.decodeSubject() ?? '').trim(),
     date: m.decodeDate(),
     body: trimQuoted(text),
+    authResults: () {
+      final v = (m.getHeaderValue('authentication-results') ?? '').trim();
+      return v.length > 2000 ? v.substring(0, 2000) : v;
+    }(),
   );
 }
 
@@ -297,7 +306,12 @@ String htmlToText(String html) {
   for (final e in entities.entries) {
     s = s.replaceAll(e.key, e.value);
   }
-  s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m.group(1)!)));
+  // A number past the last code point, or a surrogate, is left as written:
+  // one odd mail must never stop the mail check.
+  s = s.replaceAllMapped(RegExp(r'&#(\d{1,7});'), (m) {
+    final c = int.tryParse(m.group(1)!);
+    return c == null || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF) ? m.group(0)! : String.fromCharCode(c);
+  });
   s = s.replaceAll('&amp;', '&');
   return s
       .split('\n')
