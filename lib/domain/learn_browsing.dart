@@ -174,8 +174,15 @@ List<String> _identityWords(String name) => [
 /// are set aside, the same letters with the spaces taken out, or one
 /// name's words found whole in the other's ("Example Health" in "Example
 /// Health Systems"). Used where a wrong match must be refused, so it errs
-/// towards a match.
+/// towards a match, and is never narrower than the key notes are kept
+/// under: the same [employerKeyOf], or the same letters once spaces are
+/// taken out, always resembles, even for a name made only of words such
+/// as "The" or "Co".
 bool resemblesEmployer(String a, String b) {
+  final ka = employerKeyOf(a);
+  if (ka.isNotEmpty && ka == employerKeyOf(b)) return true;
+  final na = normaliseEmployer(a).replaceAll(' ', '');
+  if (na.isNotEmpty && na == normaliseEmployer(b).replaceAll(' ', '')) return true;
   final x = _identityWords(a), y = _identityWords(b);
   if (x.isEmpty || y.isEmpty) return false;
   if (x.join() == y.join()) return true;

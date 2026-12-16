@@ -313,6 +313,17 @@ void main() {
       expect(name(markup: 'Brand New Employer'), 'Brand New Employer');
     });
 
+    test('a name made only of common words is checked on its key', () {
+      expect(
+        learnEmployerName(url: fake, markup: 'thejobsco', existing: const ['The Jobs Co']),
+        'Fake Careers',
+      );
+      expect(
+        learnEmployerName(url: fake, markup: 'The  Jobs  Co', existing: const ['TheJobsCo']),
+        'Fake Careers',
+      );
+    });
+
     test('a variant spelling of an employer you have is refused too', () {
       for (final variant in [
         'Example Health Systems Ltd',
@@ -325,6 +336,18 @@ void main() {
         expect(resemblesEmployer(variant, 'Example Health Systems'), isTrue, reason: variant);
       }
       expect(resemblesEmployer('Example Trust', 'Example Health Systems'), isFalse);
+      // Never narrower than the key notes are kept under.
+      for (final (a, b) in [
+        ('Example Health Group', 'examplehealth'),
+        ('The Jobs Co', 'thejobsco'),
+        ('The Jobs Co', 'THE JOBS CO.'),
+        ('Example  Health', 'Ex ample Health'),
+        ('ExampleHealth', 'Example Health'),
+        ('Co', 'co'),
+      ]) {
+        expect(resemblesEmployer(a, b), isTrue, reason: '$a / $b');
+        expect(resemblesEmployer(b, a), isTrue, reason: '$b / $a');
+      }
       expect(resemblesEmployer('Ltd', 'Example Ltd'), isFalse);
       // On the employer's own site a variant is still fine.
       expect(
