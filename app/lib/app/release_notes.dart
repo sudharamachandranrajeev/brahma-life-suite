@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.12.0';
+const latestReleaseVersion = '1.13.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.13.0',
+    date: '2026-12-16',
+    highlights: [
+      'Refreshed in-app Help & FAQ: added plain-English searchable guides for encrypted backups & cross-device transfers, Sentinel snooze manager & posture history, settings profiles, diagnostics bundles, keyboard shortcuts (Ctrl+1..9, Ctrl+/, ?), What\'s new, and uninstall data safety.',
+    ],
+  ),
   ReleaseNote(
     version: '1.12.0',
     date: '2026-12-16',

@@ -50,8 +50,21 @@ const brahmaHelpArticles = <HelpArticle>[
     body:
         'Tap the search icon at the top of the Home screen, or press Ctrl+K on Windows/Linux '
         '(Cmd+K on macOS). Type any part of an app name or setting — such as "Artha", '
-        '"Sentinel", "Manage apps", or "Storage" — and press Enter to jump straight there.',
-    keywords: ['shortcut', 'keyboard', 'command palette', 'ctrl+k', 'search', 'jump'],
+        '"Sentinel", "Backup", or "Diagnostics" — and press Enter to jump straight there. '
+        'Quick Search remembers your last 6 searches as tappable chips with a Clear button. '
+        'On Home you can also press Ctrl+1 through Ctrl+9 (Cmd+1..9 on macOS) to launch pinned '
+        'apps, or press Ctrl+/ or ? to open the Keyboard shortcuts cheat sheet.',
+    keywords: [
+      'shortcut',
+      'keyboard',
+      'command palette',
+      'ctrl+k',
+      'ctrl+1',
+      'ctrl+/',
+      'recent',
+      'search',
+      'jump',
+    ],
   ),
   HelpArticle(
     id: 'start.theme',
@@ -164,6 +177,76 @@ const brahmaHelpArticles = <HelpArticle>[
         'pill. Tap a card to open its download page, or hide any card under Manage apps.',
     keywords: ['kosha', 'sachiva', 'samriddhi', 'nidhi', 'paattu', 'chithram', 'vastra', 'arogya'],
   ),
+  HelpArticle(
+    id: 'start.settings-profile',
+    category: 'Getting started',
+    title: 'How do I export or import my Brahma Suite settings?',
+    body:
+        'Open Settings → Settings profile and tap "Export settings" to save a plain JSON file '
+        '(brahma-suite-profile/v1) containing your theme, pinned/hidden/ordered apps, Sentinel '
+        'digest schedule, and backup reminder interval. On another device, tap "Import settings…" '
+        'to preview and apply it. Settings profiles never include keys, tokens, or app data.',
+    keywords: ['settings profile', 'export', 'import', 'json', 'preferences', 'layout'],
+  ),
+  HelpArticle(
+    id: 'start.whats-new',
+    category: 'Getting started',
+    title: 'Where can I see what changed in each update?',
+    body:
+        'After Brahma updates to a newer version, a dismissible "What\'s new" banner appears once '
+        'on Home. You can also read the full plain-English release history any time under '
+        'Settings → What\'s new or by searching "What\'s new" in Quick Search (Ctrl+K).',
+    keywords: ['whats new', 'changelog', 'release notes', 'update', 'version'],
+  ),
+  HelpArticle(
+    id: 'security.sentinel-snooze',
+    category: 'Security',
+    title: 'How do I manage snoozed Sentinel alerts, history, and reports?',
+    body:
+        'Open Sentinel → Settings → Snoozed & muted checks to see every snoozed alert with its '
+        'expiry date, restore a single check with "Restore", or bring all checks back with '
+        '"Restore all". Sentinel also tracks up to 90 privacy-safe snapshots under Posture '
+        'history, offers a Daily or Weekly Scheduled security digest, and lets you export a '
+        'redacted Markdown or JSON security report.',
+    keywords: ['snooze', 'snoozed', 'muted', 'restore', 'history', 'digest', 'export report', 'audit'],
+  ),
+  HelpArticle(
+    id: 'storage.backup',
+    category: 'Storage',
+    title: 'How do I create, verify, or restore an encrypted backup?',
+    body:
+        'Open Settings → Backup & restore and tap "Create encrypted backup" with a strong '
+        'passphrase (Argon2id + XChaCha20-Poly1305). Keep "Include database key (portable across '
+        'devices)" on to move data to another device, and tap "Save a copy to another folder" '
+        '(save icon) to copy the .brahma-backup file to USB or another drive. Use "Import from '
+        'file…", "Verify", or "Restore" (which snapshots your current files first). You can also '
+        'set automated backup reminders (7, 14, or 30 days).',
+    keywords: ['backup', 'restore', 'verify', 'portable', 'passphrase', 'reminder', 'usb', 'transfer'],
+  ),
+  HelpArticle(
+    id: 'storage.diagnostics',
+    category: 'Storage',
+    title: 'How do I share a Diagnostics & support bundle safely?',
+    body:
+        'Open Settings → Diagnostics & support bundle (or search "Diagnostics" in Quick Search) '
+        'to tap "Preview", "Copy summary" (Markdown), or "Save JSON…". The bundle includes your '
+        'app version, OS family, theme, app counts, aggregate database/cache sizes, backup '
+        'freshness, Sentinel posture counts, and lock/sync status — automatically redacted so '
+        'keys, tokens, emails, sync URLs, file paths, and personal records are never included.',
+    keywords: ['diagnostics', 'support bundle', 'troubleshoot', 'redacted', 'report', 'copy', 'json'],
+  ),
+  HelpArticle(
+    id: 'storage.uninstall',
+    category: 'Storage',
+    title: 'Where is my data stored, and what happens if I uninstall?',
+    body:
+        'On Windows, Brahma stores encrypted databases under %APPDATA%\\Brahma\\Brahma; the '
+        'interactive uninstaller asks whether to remove local Brahma data (default No) and never '
+        'touches sibling standalone Brahma apps. On Linux, data lives in '
+        '~/.local/share/dev.brahma.app and stays in place when uninstalling. On Android, '
+        'uninstalling removes app storage, so create an encrypted backup or enable sync first.',
+    keywords: ['uninstall', 'data folder', 'appdata', 'where', 'delete', 'android', 'windows', 'linux'],
+  ),
 ];
 
 /// Filters [articles] by [category] (`'All'` matches every category) and [query].
@@ -213,7 +296,7 @@ class _HelpPageState extends State<HelpPage> {
             child: TextField(
               controller: _controller,
               decoration: InputDecoration(
-                hintText: 'Search help topics (e.g. Sentinel, Ctrl+K, storage)…',
+                hintText: 'Search help topics (e.g. Sentinel, backup, Ctrl+K, diagnostics)…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isEmpty
                     ? null
