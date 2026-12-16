@@ -15,6 +15,7 @@ import 'carousel.dart';
 import 'helper_post_card.dart';
 import 'common.dart';
 import 'post_planner.dart';
+import 'site_page.dart';
 import 'kit/kit.dart';
 import 'look.dart' hide Pace;
 
@@ -71,6 +72,39 @@ class LinkedInPage extends ConsumerWidget {
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: voice.isEmpty ? TextStyle(color: muted) : null,
+          ),
+        ),
+        SectionCard(
+          title: 'Browse inside Udyoga',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Open LinkedIn or Facebook here and sign in. You do all the scrolling and clicking. Press Read this '
+                'page to keep the job, post or profile on screen, check your fit or get AI help. Google sign-in does '
+                'not work inside apps: use your e-mail sign-in on the site, or Open in my browser.',
+                style: TextStyle(color: muted),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('linkedin.open'),
+                    onPressed: () =>
+                        openSite(context, url: 'https://www.linkedin.com/feed/', title: 'LinkedIn'),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Open LinkedIn'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => openSite(context, url: 'https://www.facebook.com/', title: 'Facebook'),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Open Facebook'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         const PostPlanner(),

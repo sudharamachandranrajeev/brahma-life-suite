@@ -77,7 +77,10 @@ const udyogaHints = <String, String>{
   'interview.mode': 'The kind of interview to practise.',
   'interview.metrics': 'Measured on this device: length, speaking time, fillers, "I" against "we" and STAR.',
   // Career
-  'career.map': 'Every realistic path from your current role, with timeframes, pay and AI exposure.',
+  'career.map':
+      'Realistic paths from your current role, with timeframes, pay and AI exposure, ranked by your priorities '
+      '(immediate search plans first). Pick what the map is for at the top: your whole profile, a search plan or '
+      'a target role. Each has its own map and past versions.',
   'career.target': 'Adds this path\'s steps as goals and its certifications to Growth.',
   'career.assess': 'A candid assessment of where you stand in today\'s market.',
   // Settings
@@ -126,8 +129,34 @@ const udyogaHints = <String, String>{
   'page.coach':
       'A question at the end of each day turns your real work into interview stories. Udyoga reads your '
       'documents, asks you to confirm anything that disagrees, and shows how ready you are for each competency.',
+  'page.profileInterview':
+      'One question at a time about your jobs, five at a sitting. Stuck? Press "I can\'t answer this" for '
+      'where to look, examples and how to tailor it. Udyoga never adds anything you did not say.',
   'page.profile':
       'Import your CV and the AI fills this in. Everything Udyoga does starts from it, so keep it accurate.',
+  'page.companies':
+      'Employers Udyoga has learned about from the pages you opened in its browser. Open one for how it hires, '
+      'its tests, interviews, values, tips, benefits and role facts.',
+  'page.company':
+      'What this employer\'s own pages say, and what reviews and reports say about it. Each item keeps its link '
+      'and date. Press Remove on anything wrong.',
+  'company.coverage':
+      'The seven things worth knowing before you apply. Open the employer\'s pages in Udyoga\'s browser to fill '
+      'the gaps; Udyoga only reads what you open.',
+  'company.practice':
+      'Questions made from what the employer\'s own pages say: its interview format, values, the role and its '
+      'tests. Each says which page it came from. Press Practise these aloud to answer them out loud; no AI is '
+      'needed.',
+  'company.watchJobs':
+      'New jobs from this employer that the daily check of its careers page or your job feeds found. Open one to '
+      'save it or apply.',
+  'application.tips':
+      'What the employer\'s own pages tell applicants: what to include, what to bring and the tests it uses. Each '
+      'line links to the page that says it.',
+  'companies.patterns':
+      'What is most common across the employers Udyoga has learned about: hiring stages, tests, interview formats '
+      'and values. Tap a line to see the employers and their pages. Your results are shown only for kinds of '
+      'process with at least 3 applications.',
   'network.bluesky':
       'Search Bluesky by topic with your own account. Save someone to keep them, with where you found '
       'them; nothing else is stored.',
@@ -138,7 +167,8 @@ const udyogaHints = <String, String>{
       'Search people and posts by topic, post when you press Post, and see your direct messages with '
       'saved contacts in Conversations.',
   'coach.readiness':
-      'Two confirmed stories make a competency ready. Your check-ins and documents add drafts.',
+      'Two confirmed stories make a competency ready. Your check-ins and documents add drafts; '
+      'they count once you check them in Your stories.',
   'coach.folders':
       'CVs, references, interview notes and applications in these folders are read into your profile. '
       'Files stay on this device; what is read from them syncs with your account.',

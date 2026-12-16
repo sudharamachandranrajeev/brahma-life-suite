@@ -1,6 +1,8 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:brahma_core/brahma_core.dart' hide Release, UpdateException, checksumsName, updaterProvider;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -54,6 +56,9 @@ class AppHarness {
           ...udyogaOverrides(session, client: client ?? quietClient()),
           siteBrowserProvider.overrideWithValue(() => browser),
           backgroundSchedulerProvider.overrideWithValue(scheduler),
+          // The real device checks run system programs with a 15-second
+          // timeout, which outlives a test that opens Settings.
+          deviceFactsProvider.overrideWith((ref) async => const DeviceFacts()),
           ...overrides,
         ],
         retry: (_, _) => null,
@@ -134,15 +139,44 @@ class AppHarness {
   }
 }
 
-/// A site "open" in its own window, showing [current].
+/// A site open inside Udyoga (as on Windows), showing [current]; with
+/// [embed] off, open in a window of its own (as on Linux).
 class FakeSiteBrowser implements SiteBrowser {
   final opened = <String>[];
   ({String url, String title, String text})? current;
+  var embed = true;
+
+  /// What the address bar shows; set by [open], changed by tests.
+  final siteState = ValueNotifier(const SiteState());
+  var backs = 0, forwards = 0, reloads = 0, suspends = 0, resumes = 0;
+
+  /// When set, [open] waits for it, as a slow web view start-up does.
+  Completer<void>? gate;
+
+  @override
+  ValueListenable<SiteState>? get state => embed ? siteState : null;
+
+  @override
+  Future<void> back() async => backs++;
+
+  @override
+  Future<void> forward() async => forwards++;
+
+  @override
+  Future<void> reload() async => reloads++;
+
+  @override
+  Future<void> suspend() async => suspends++;
+
+  @override
+  Future<void> resume() async => resumes++;
 
   @override
   Future<Widget?> open(String url, {required String title}) async {
+    await gate?.future;
     opened.add(url);
-    return null;
+    siteState.value = siteState.value.copyWith(url: url, title: title);
+    return embed ? const SizedBox.expand(key: ValueKey('fake.page')) : null;
   }
 
   @override
@@ -171,8 +205,56 @@ class FakeSiteBrowser implements SiteBrowser {
     return '{"ok": true}';
   }
 
+  /// Each "Fill from my answers" fill, as the boxes and values asked for.
+  final boxFills = <List<({String selector, String value})>>[];
+
+  /// What each read-only script answers, by script; null when not set.
+  final reads = <String, Object?>{};
+
+  /// Every read-only script run, in order.
+  final scripts = <String>[];
+  var focused = 0;
+  var closed = 0;
+
   @override
-  Future<void> close() async {}
+  void Function()? onClosed;
+
+  /// The address the web view itself reports; [current]'s when not set.
+  String? nativeUrl;
+
+  @override
+  Future<String?> currentUrl() async => opened.isEmpty ? null : nativeUrl ?? current?.url;
+
+  /// The origins fills were limited to, in order.
+  final fillOrigins = <String>[];
+
+  @override
+  Future<Object?> fillBoxes(List<({String selector, String value})> items, {required String origin}) async {
+    fillOrigins.add(origin);
+    // Like fillFormScript: nothing is filled once the page is on another site.
+    final at = Uri.tryParse(nativeUrl ?? current?.url ?? '');
+    if (at == null || at.host.isEmpty || at.origin != origin) {
+      return jsonEncode({'pageChanged': true, 'results': []});
+    }
+    boxFills.add(items);
+    return jsonEncode({
+      'results': [
+        for (final i in items) {'s': i.selector, 'ok': true},
+      ],
+    });
+  }
+
+  @override
+  Future<Object?> read(String script) async {
+    scripts.add(script);
+    return reads[script];
+  }
+
+  @override
+  Future<void> focus() async => focused++;
+
+  @override
+  Future<void> close() async => closed++;
 }
 
 /// A background scheduler that only remembers what it was asked.

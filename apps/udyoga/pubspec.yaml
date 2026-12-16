@@ -1,7 +1,7 @@
 name: udyoga
 description: "Udyoga - career and job search: matched openings, tailored CVs, applications, contacts, career paths, learning and interview practice (Linux, Windows, Android). Part of Brahma."
 publish_to: 'none'
-version: 0.11.0+21
+version: 0.12.3+33
 
 environment:
   sdk: ^3.13.5
@@ -54,6 +54,9 @@ dependencies:
   # The device checks in tool/ call sherpa_onnx directly; the app itself
   # gets it through interview_engine.
   sherpa_onnx: ^2.0.2
+  # Windows: job sites inside the Udyoga window (WebView2 drawn into a
+  # texture). Linux keeps desktop_webview_window; Android webview_flutter.
+  webview_windows: ^0.4.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -72,6 +75,8 @@ flutter:
     # UK sponsorship rules per SOC code, made by tool/gen_sponsor_rules.dart
     # from tool/data/uk_sponsor_rules.yaml.
     - assets/rules/uk_sponsor_rules.json
+    # The profile interview question library and its help.
+    - assets/interview/questions.json
     # Census ethnic group counts for the opt-in area profile (England and
     # Wales, Scotland, Northern Ireland; Open Government Licence v3.0), made
     # by tool/gen_area_census.dart.
@@ -107,3 +112,9 @@ hooks:
   user_defines:
     sqlite3:
       source: sqlite3mc
+
+dependency_overrides:
+  # webview_windows 0.4.0 with two changes: no wheel forwarding, new windows
+  # (see third_party/webview_windows/UDYOGA-PATCH.md).
+  webview_windows:
+    path: third_party/webview_windows

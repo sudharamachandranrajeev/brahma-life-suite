@@ -4,6 +4,7 @@
 /// app/ocr.dart).
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -19,9 +20,18 @@ abstract interface class OcrEngine {
 /// Tesseract, run as a program. Found on the PATH, or in its usual Windows
 /// folder.
 class TesseractOcr implements OcrEngine {
-  TesseractOcr(this.exe, {this.language = 'eng'});
+  TesseractOcr(
+    this.exe, {
+    this.language = 'eng',
+    this.timeout = const Duration(seconds: 60),
+    Future<Process> Function(String, List<String>)? start,
+  }) : _start = start ?? Process.start;
   final String exe;
   final String language;
+
+  /// The longest a read may take; then Tesseract is stopped.
+  final Duration timeout;
+  final Future<Process> Function(String, List<String>) _start;
 
   @override
   String get name => 'Tesseract';
@@ -59,20 +69,29 @@ class TesseractOcr implements OcrEngine {
     return null;
   }
 
+  /// Reads [image] in memory: it goes to Tesseract through its input
+  /// ("stdin") and the text comes back on its output ("stdout"); no file
+  /// is written. psm 3 finds the page layout itself.
   @override
   Future<String> read(Uint8List image) async {
-    final dir = await Directory.systemTemp.createTemp('udyoga-ocr-');
+    final p = await _start(exe, ['stdin', 'stdout', '-l', language, '--psm', '3']);
+    final out = p.stdout.transform(const SystemEncoding().decoder).join();
+    final err = p.stderr.transform(const SystemEncoding().decoder).join();
     try {
-      final file = File('${dir.path}${Platform.pathSeparator}page.png');
-      await file.writeAsBytes(image);
-      // "stdout" sends the text back instead of to a file; psm 3 finds the
-      // page layout itself.
-      final r = await Process.run(exe, [file.path, 'stdout', '-l', language, '--psm', '3']);
-      if (r.exitCode != 0) throw OcrException('Tesseract could not read it: ${'${r.stderr}'.trim()}');
-      return '${r.stdout}';
-    } finally {
-      await dir.delete(recursive: true).catchError((_) => dir);
+      p.stdin.add(image);
+      await p.stdin.close();
+    } on Object {
+      // Tesseract stopped early; its exit code says why.
     }
+    final int code;
+    try {
+      code = await p.exitCode.timeout(timeout);
+    } on TimeoutException {
+      p.kill();
+      throw OcrException('Tesseract took too long and was stopped.');
+    }
+    if (code != 0) throw OcrException('Tesseract could not read it: ${(await err).trim()}');
+    return out;
   }
 }
 

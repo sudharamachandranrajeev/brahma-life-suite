@@ -1,7 +1,7 @@
 name: brahma
 description: "Brahma - one app for every part of life the Brahma apps look after: money, property, career, social media and learning (Linux, Windows, Android)."
 publish_to: 'none'
-version: 1.19.0+32
+version: 1.20.0+33
 
 environment:
   sdk: ^3.13.5
@@ -55,6 +55,9 @@ dependency_overrides:
       url: https://github.com/sudharamachandranrajeev/pariksha-interview-kit.git
       path: packages/interview_engine
       ref: v0.5.1
+  # Udyoga's patched webview_windows (no wheel forwarding, new windows).
+  webview_windows:
+    path: ../apps/udyoga/third_party/webview_windows
 
 dev_dependencies:
   flutter_test:

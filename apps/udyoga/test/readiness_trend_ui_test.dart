@@ -20,10 +20,17 @@ void main() {
               action: 'Filled every shift.',
               competencies: ['teamwork'],
             ),
+            const StoryDraft(
+              title: 'Old test story',
+              action: 'Did everything.',
+              competencies: ['values', 'service', 'pressure'],
+            ),
           ],
           source: 'manual',
           today: _daysAgo(0),
         );
+        final rota = (await book.stories()).firstWhere((s) => s.title == 'Weekend rota');
+        await book.saveStory(rota.copyWith(confirmed: true));
         await book.setPref(PrefKeys.readinessHistory, {
           _daysAgo(40): {'teamwork': 100},
           _daysAgo(10): {for (final c in competencyNames.keys) c: 0},
@@ -32,10 +39,12 @@ void main() {
     );
     await app.run(home: const CoachPage());
 
-    // One draft: teamwork 25%, overall 25 / 12 rounded = 2.
-    expect(find.textContaining('Overall 2% ready, up 2 since'), findsOneWidget);
-    expect(find.text('+25'), findsOneWidget);
+    // One confirmed story: teamwork 50%, overall 50 / 12 rounded = 4. The
+    // unchecked draft counts for nothing, and the page says so.
+    expect(find.textContaining('Overall 4% ready, up 4 since'), findsOneWidget);
+    expect(find.text('+50'), findsOneWidget);
     expect(find.text('0'), findsNWidgets(competencyNames.length - 1));
+    expect(find.text('1 draft story is not counted until you check it in Your stories.'), findsOneWidget);
     await app.close();
   });
 

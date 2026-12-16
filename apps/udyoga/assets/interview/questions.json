@@ -1,0 +1,1952 @@
+{
+  "version": 1,
+  "about": "Udyoga's built-in profile interview questions and help (profile interview plan, Releases 1 to 3), with employer style guides, help for stuck points across Udyoga, weak-spot coaching, and typical criteria and feeder routes for the target roles the Future layer checks. Every entry cites where its advice comes from. 'evidence' says how sure that advice is: strong (official guidance and panel accounts agree), moderate (official guidance or several recruiter accounts), weak (advice from coaches and career sites, not from panels), own (Udyoga's own check, with no outside source).",
+  "styles": {
+    "nhs": "NHS trust",
+    "civil": "Civil Service",
+    "digital": "NHS digital and EPR",
+    "private": "Private sector",
+    "project": "Project and programme support"
+  },
+  "questions": [
+    {
+      "id": "confirm.profile",
+      "layer": "past",
+      "topic": "confirm",
+      "per": "merged",
+      "kind": "fact",
+      "question": "A question from Confirm your profile",
+      "why": "Udyoga found two of your documents that say different things, or a detail it could not be sure of. Your CV, forms and references should tell the same story, and your answer is used every time Udyoga writes for you.",
+      "how": "Say which version is right, in a sentence. If both are right (for example, two job titles at the same employer), say so and give the dates for each.",
+      "where": [
+        "Your contract, payslips or P60s for job titles and dates",
+        "Your certificates for qualifications",
+        "Your latest CV, if you have one"
+      ],
+      "options": [],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Use the same dates and job titles on your NHS Jobs form as on your CV.",
+        "civil": "Use the dates and titles your references would give.",
+        "digital": "Keep the same job titles across your CV and any profiles you share.",
+        "private": "Make your CV match your online profiles.",
+        "project": "Use the job title your contract gave you, and describe project roles in the text."
+      },
+      "evidence": "own",
+      "framework": "Udyoga's own check that your documents agree",
+      "sources": []
+    },
+    {
+      "id": "job.duties",
+      "layer": "past",
+      "topic": "duties",
+      "per": "job",
+      "kind": "story",
+      "question": "What did you do day to day as {job}?",
+      "why": "Shortlisters can only score what is written down. Your everyday duties are the raw material for almost every line of your CV and supporting statement, and later questions build on this one.",
+      "how": "List three to five things you did most weeks. Start each with 'I' and an action word: 'I booked', 'I checked', 'I answered'. Say who it was for and roughly how often. Plain words are fine; Udyoga offers more formal wordings afterwards.",
+      "where": [
+        "Your job description or contract",
+        "The advert you applied to for this job, if you kept it",
+        "Your appraisal or supervision notes",
+        "Your calendar or rota for a normal week",
+        "Ask a colleague who did the same job"
+      ],
+      "options": [
+        "I was the first point of contact for phone and e-mail queries",
+        "I kept records up to date on the computer system",
+        "I booked, changed and cancelled appointments",
+        "I typed and sent letters and reports",
+        "I ordered stock and supplies",
+        "I showed new starters how things were done"
+      ],
+      "checks": ["action", "number"],
+      "followUps": {
+        "action": "Which of these did you do yourself, rather than the team? Start that part with 'I'.",
+        "number": "Roughly how many a day or a week? A low figure you could explain is fine."
+      },
+      "tailoring": {
+        "nhs": "Put duties in the order of the person specification, one example per criterion.",
+        "civil": "Duties alone score little; pick the ones that show the advert's behaviours and say what came of them.",
+        "digital": "Name the systems you used and the records you kept accurate.",
+        "private": "Keep each duty to one short line and lead with the busiest or most valuable ones.",
+        "project": "Bring out tracking work: logs, action lists, diaries and deadlines you kept for others."
+      },
+      "evidence": "moderate",
+      "framework": "Achievements, not duties (STAR and CAR)",
+      "sources": [
+        {
+          "title": "Ask a Manager: rewrite your CV around accomplishments, not duties",
+          "url": "https://askamanager.org/2014/02/how-to-rewrite-your-resume-to-focus-on-accomplishments-not-just-job-duties.html"
+        },
+        {
+          "title": "Department for Business and Trade digital blog: what a good application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    },
+    {
+      "id": "job.wins",
+      "layer": "past",
+      "topic": "wins",
+      "per": "job",
+      "kind": "story",
+      "question": "As {job}, what went better because of something you did?",
+      "why": "Panels say the common mistake is listing responsibilities rather than achievements. One clear win per job gives you an interview story and a CV line that sets you apart from others with the same title.",
+      "how": "Use the STAR shape: the situation in one sentence, then most of your words on what you did and what changed. Small wins count: a backlog cleared, a mistake caught, a process made quicker, a patient or customer helped.",
+      "where": [
+        "Thank-you e-mails or cards",
+        "Appraisal notes and objectives you met",
+        "Your Sachiva work log, if you use it",
+        "Before-and-after figures: waiting lists, backlogs, complaints",
+        "Ask your old manager what they would say you did well"
+      ],
+      "options": [
+        "I cleared a backlog of",
+        "I spotted and fixed a mistake in",
+        "I set up a simpler way to",
+        "I covered for a colleague and kept the service running when"
+      ],
+      "checks": ["action", "result", "number"],
+      "followUps": {
+        "action": "What did you do yourself to make that happen? Start with 'I'.",
+        "result": "What changed afterwards: quicker, fewer mistakes, fewer complaints, someone thanked you?",
+        "number": "Can you give a rough size: how many, how much quicker, how long it lasted?"
+      },
+      "tailoring": {
+        "nhs": "Link the win to patient care or safety where it is true, and to the trust's values.",
+        "civil": "About 20% on situation and task, the rest on action and result.",
+        "digital": "Wins with data quality, a system change or a go-live read well here.",
+        "private": "Say what it saved: time, money, customers kept.",
+        "project": "Show a deadline met, a risk you raised early or an action you chased to the end."
+      },
+      "evidence": "strong",
+      "framework": "STAR (Situation, Task, Action, Result)",
+      "sources": [
+        {
+          "title": "National Careers Service: the STAR method",
+          "url": "https://nationalcareers.service.gov.uk/careers-advice/interview-advice/the-star-method"
+        },
+        {
+          "title": "Office for Product Safety and Standards blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        }
+      ]
+    },
+    {
+      "id": "job.numbers",
+      "layer": "past",
+      "topic": "numbers",
+      "per": "job",
+      "kind": "story",
+      "question": "As {job}, how much did you handle: how many calls, records, patients, orders or people?",
+      "why": "A number shows the size of a job in a way words cannot. It must be one you can explain at interview, so Udyoga helps you work out a low figure from what you remember and marks it as your estimate.",
+      "how": "If you do not know the exact figure, think of a quiet day: how many? Then how many days a week you did it. Press 'Work out a number' and Udyoga multiplies it out and rounds down. Say 'about' and be ready to say how you counted.",
+      "where": [
+        "Rotas and timesheets (days worked)",
+        "Reports from the computer system you used",
+        "Your Sachiva work log totals",
+        "Team meeting notes or targets",
+        "Payslips, for the dates you worked"
+      ],
+      "options": [
+        "On a quiet day I handled about",
+        "Each week I processed about",
+        "I looked after a caseload of about"
+      ],
+      "checks": ["number"],
+      "followUps": {
+        "number": "A rough figure is fine: on a quiet day, how many? Press 'Work out a number' if it helps."
+      },
+      "tailoring": {
+        "nhs": "Volumes (clinics, referrals, records) show you can cope with the pace of the role.",
+        "civil": "Use numbers inside an example, not as a list; the panel marks the action.",
+        "digital": "Records checked, tickets closed, users trained, data errors fixed.",
+        "private": "One or two numbers per line; avoid percentages with no starting point.",
+        "project": "Number of workstreams, actions tracked, meetings supported, people coordinated."
+      },
+      "evidence": "weak",
+      "framework": "Honest quantification: estimate low, from volume and frequency",
+      "sources": [
+        {
+          "title": "The Muse: quantify your CV when you do not work with numbers",
+          "url": "https://www.themuse.com/advice/how-to-quantify-your-resume-bullets-when-you-dont-work-with-numbers"
+        },
+        {
+          "title": "Jobscan: you do not need numbers for every accomplishment",
+          "url": "https://www.jobscan.co/blog/dont-need-numbers-accomplishments-resume/"
+        }
+      ]
+    },
+    {
+      "id": "job.people",
+      "layer": "past",
+      "topic": "people",
+      "per": "job",
+      "kind": "story",
+      "question": "As {job}, who did you work with or look after, and how did you deal with someone who was upset or difficult?",
+      "why": "Communication with patients, customers and colleagues is asked about at almost every interview, often as a distressed-caller or complaint question. A real example now saves you inventing one under pressure.",
+      "how": "Name the kinds of people (patients, families, consultants, suppliers, the public), then one time it was hard: what they needed, what you said or did, and how it ended. Leave out names and anything that could identify them.",
+      "where": [
+        "Complaints or compliments you handled",
+        "Incidents you reported or helped resolve",
+        "Feedback in your appraisal",
+        "Ask a colleague who saw it happen"
+      ],
+      "options": [
+        "I calmed an upset caller by",
+        "I explained a delay to a patient or customer and",
+        "I worked with other teams to sort out"
+      ],
+      "checks": ["action", "result"],
+      "followUps": {
+        "action": "What exactly did you say or do? Start with 'I'.",
+        "result": "How did it end: was the person helped, did they thank you, was a complaint avoided?"
+      },
+      "tailoring": {
+        "nhs": "Bring in confidentiality and the trust's values; panels for admin posts often ask about a distressed caller.",
+        "civil": "Fits the behaviours 'Communicating and influencing' and 'Working together'.",
+        "digital": "Supporting users who struggle with a new system is a strong example here.",
+        "private": "Customer service, keeping a customer, handling a complaint.",
+        "project": "Stakeholders: chasing updates, handling a disagreement over a deadline."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Communication and relationship skills",
+      "sources": [
+        {
+          "title": "Health Careers: identifying transferable skills",
+          "url": "https://www.healthcareers.nhs.uk/career-planning/identifying-transferable-skills"
+        },
+        {
+          "title": "Civil Service Success Profiles: behaviours",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-civil-service-behaviours"
+        }
+      ]
+    },
+    {
+      "id": "job.tools",
+      "layer": "past",
+      "topic": "tools",
+      "per": "job",
+      "kind": "list",
+      "question": "As {job}, which computer systems, software or equipment did you use, and how well?",
+      "why": "Adverts often ask for named systems, and digital roles score them directly. Saying honestly how well you know each one (used daily, trained others, basic) is what a panel will test.",
+      "how": "List each system with how often you used it and what you did in it: 'Used the patient administration system daily to book and update appointments'. Only say 'expert' or 'super user' if that was your actual role.",
+      "where": [
+        "Training certificates and e-learning records",
+        "Log-in names you were given",
+        "Your job description",
+        "Ask IT or a colleague what the systems were called"
+      ],
+      "options": [
+        "I used Microsoft Word, Excel and Outlook every day",
+        "I used an electronic patient record system to",
+        "I was a super user and helped colleagues with",
+        "I used a booking or rota system to"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Name the type of system (patient administration, e-rostering) even if each trust calls it something else.",
+        "civil": "Put systems under the Technical element only when the advert asks for them.",
+        "digital": "Say what you did in the system: booked, built, tested, trained, reported.",
+        "private": "Name the software as the advert names it, where you used it.",
+        "project": "Planning and tracking tools: spreadsheets, shared trackers, minutes and action logs."
+      },
+      "evidence": "moderate",
+      "framework": "Government Digital and Data Capability Framework; NHS digital literacy",
+      "sources": [
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        },
+        {
+          "title": "NHS England: what is digital literacy",
+          "url": "https://digital-transformation.hee.nhs.uk/support-for-organisations/what-is-digital-literacy"
+        }
+      ]
+    },
+    {
+      "id": "job.problem",
+      "layer": "past",
+      "topic": "problem",
+      "per": "job",
+      "kind": "story",
+      "question": "As {job}, tell Udyoga about a problem you noticed and sorted out, or raised with someone who could.",
+      "why": "Recruiters say they look for people who recognise a problem, find a solution and see it through. It is also the kind of evidence that supports applying a band up.",
+      "how": "What was going wrong, how you noticed, what you did (or who you told and why), and what happened next. Raising a problem properly counts; you do not need to have fixed it alone.",
+      "where": [
+        "Incident or error reports",
+        "E-mails where you suggested a change",
+        "Team meeting minutes",
+        "Audits you took part in"
+      ],
+      "options": [
+        "I noticed that appointments were being double-booked and",
+        "I found errors in a list and",
+        "I suggested a change to how we"
+      ],
+      "checks": ["action", "result"],
+      "followUps": {
+        "action": "What was your own part: noticing it, suggesting the fix, doing it?",
+        "result": "What happened after: did it stop, get quicker, get escalated?"
+      },
+      "tailoring": {
+        "nhs": "Audit or improvement work and acting without being told are said to help when applying a band up.",
+        "civil": "Fits 'Making effective decisions' and 'Delivering at pace'.",
+        "digital": "Data quality issues, a workaround you reported, a system fault you logged well.",
+        "private": "Say what the problem cost and what fixing it saved.",
+        "project": "A risk or issue you logged and followed up."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Analytical and judgemental skills",
+      "sources": [
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        },
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        }
+      ]
+    },
+    {
+      "id": "job.feedback",
+      "layer": "past",
+      "topic": "feedback",
+      "per": "job",
+      "kind": "story",
+      "question": "As {job}, what did your manager, colleagues or the people you served say you did well?",
+      "why": "Other people's words are evidence you did not make up, and they give you a fallback when there is no number. They also tell you what to lead with.",
+      "how": "Quote or paraphrase what was said, who said it (their role, not their name) and about what. Written feedback is strongest.",
+      "where": [
+        "Appraisal and probation reviews",
+        "Thank-you cards and e-mails",
+        "References you have seen",
+        "Patient or customer surveys that named you"
+      ],
+      "options": [
+        "My manager said in my appraisal that I",
+        "A patient or customer wrote to thank me for",
+        "Colleagues often asked me to help with"
+      ],
+      "checks": ["action"],
+      "followUps": {
+        "action": "What had you done that led to that feedback?"
+      },
+      "tailoring": {
+        "nhs": "Feedback that matches the trust's values is worth quoting in a supporting statement.",
+        "civil": "Use it inside an example; on its own it scores little.",
+        "digital": "Feedback from users of a system you supported.",
+        "private": "Customer feedback and repeat business.",
+        "project": "Feedback from a project lead or sponsor."
+      },
+      "evidence": "weak",
+      "framework": "Non-numeric proof: feedback received",
+      "sources": [
+        {
+          "title": "Jobscan: you do not need numbers for every accomplishment",
+          "url": "https://www.jobscan.co/blog/dont-need-numbers-accomplishments-resume/"
+        },
+        {
+          "title": "WGU Career Services: create awesome accomplishments",
+          "url": "https://careers.wgu.edu/resources/create-awesome-accomplishments/"
+        }
+      ]
+    },
+    {
+      "id": "job.learning",
+      "layer": "past",
+      "topic": "learning",
+      "per": "job",
+      "kind": "story",
+      "question": "What did you learn as {job} that you still use?",
+      "why": "Transferable skills are what most non-clinical NHS and public sector roles ask for. Naming what you learned links an old job, even in another field, to the role you want.",
+      "how": "Name the skill, where you learned it, and one time you used it since. Accuracy, safety checks, time pressure, dealing with the public and teamwork all transfer.",
+      "where": [
+        "Training records",
+        "Your appraisal objectives",
+        "Think of the first month in your next job: what did you already know?"
+      ],
+      "options": [
+        "I learned to check my work carefully because",
+        "I learned to work to tight deadlines when",
+        "I learned to keep calm with the public when"
+      ],
+      "checks": ["action"],
+      "followUps": {
+        "action": "When did you use that skill since? One short example."
+      },
+      "tailoring": {
+        "nhs": "Map each skill to a person specification line in your own words.",
+        "civil": "Experience and Strengths elements both reward this.",
+        "digital": "Learning a new system fast, or teaching it, is worth naming.",
+        "private": "Keep it to skills the advert lists.",
+        "project": "Organising, record keeping and follow-through."
+      },
+      "evidence": "moderate",
+      "framework": "Transferable skills",
+      "sources": [
+        {
+          "title": "Health Careers: identifying transferable skills",
+          "url": "https://www.healthcareers.nhs.uk/career-planning/identifying-transferable-skills"
+        },
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        }
+      ]
+    },
+    {
+      "id": "job.moved",
+      "layer": "past",
+      "topic": "moved",
+      "per": "job",
+      "kind": "fact",
+      "question": "Why did you move on from {job}, or why do you want to move on now?",
+      "why": "Interviewers often ask, and some worry that people moving between fields will leave soon. A short, true reason that points forward answers both.",
+      "how": "One or two sentences. Say the real reason in neutral words (the contract ended, you moved area, you wanted work closer to patient care, you were ready for more responsibility), then what you want next. Do not criticise a former employer.",
+      "where": [
+        "Your resignation or end-of-contract letter",
+        "Your own notes from the time"
+      ],
+      "options": [
+        "The contract came to an end",
+        "I moved to a new area",
+        "I wanted work that supports patient care more directly",
+        "I was ready for more responsibility"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Show you want to stay and grow in this kind of role.",
+        "civil": "Keep it brief; the marks are for your examples.",
+        "digital": "A move towards systems and data work reads as a clear direction.",
+        "private": "Keep it short and positive.",
+        "project": "A wish to work across teams and deadlines fits project support."
+      },
+      "evidence": "weak",
+      "framework": "Career-change and leaving reasons",
+      "sources": [
+        {
+          "title": "Coursera: career change cover letter",
+          "url": "https://www.coursera.org/articles/career-change-cover-letter"
+        }
+      ]
+    },
+    {
+      "id": "past.qualifications",
+      "layer": "past",
+      "topic": "qualifications",
+      "per": "once",
+      "kind": "fact",
+      "question": "Which qualifications do you hold, with the year and where you studied?",
+      "why": "'Qualifications' is a required part of NHS applications, and a missing essential qualification is one of the main reasons applications are not shortlisted. It must be exactly right, because employers check certificates.",
+      "how": "Give each one as it is on the certificate: its name, the awarding body or university, the country and the year. For a qualification from outside the UK, give its own name and the country. Do not call it a UK degree or say it is equivalent unless a UK ENIC statement says so.",
+      "where": [
+        "Your certificates and transcripts",
+        "The awarding body's or university's records office",
+        "A UK ENIC Statement of Comparability, if you have one"
+      ],
+      "options": [
+        "GCSEs including English and Maths",
+        "A levels",
+        "An NVQ or apprenticeship",
+        "A degree from outside the UK"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Check the person specification for 'or equivalent experience': many admin posts accept experience instead of a degree.",
+        "civil": "Many posts do not ask for qualifications at all; read the advert.",
+        "digital": "Add any system or IT certificates you hold.",
+        "private": "Put the most relevant first.",
+        "project": "Project qualifications only if you hold them."
+      },
+      "evidence": "moderate",
+      "framework": "NHS Jobs mandatory fields; UK ENIC Statement of Comparability",
+      "sources": [
+        {
+          "title": "UK ENIC: Statement of Comparability",
+          "url": "https://www.enic.org.uk/qualifications/soc"
+        },
+        {
+          "title": "GRB: explaining international qualifications to UK employers",
+          "url": "https://www.grb.uk.com/career-advice/international-graduate-careers/how-to-explain-international-qualifications-to-uk-employers/"
+        }
+      ]
+    },
+    {
+      "id": "past.training",
+      "layer": "past",
+      "topic": "training",
+      "per": "once",
+      "kind": "list",
+      "question": "What training or courses have you done, at work or on your own?",
+      "why": "Short courses and mandatory training show you keep learning and can fill a gap in the essentials. They are easy to forget and quick to list.",
+      "how": "Name each course, who ran it and the year. Include mandatory training (information governance, safeguarding, fire safety), e-learning and anything you did in your own time.",
+      "where": [
+        "Your employer's training record or e-learning account",
+        "Certificates in your e-mail",
+        "Vidya, if you learn there"
+      ],
+      "options": [
+        "Information governance or data protection training",
+        "Safeguarding training",
+        "Customer service training",
+        "An online course in Excel"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Information governance and safeguarding are worth naming for any NHS post.",
+        "civil": "Training fits the Experience element when it links to the role.",
+        "digital": "System training and any credentials.",
+        "private": "Only what is relevant to the advert.",
+        "project": "Any course in planning, project support or spreadsheets."
+      },
+      "evidence": "weak",
+      "framework": "Training record",
+      "sources": [
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills in your application",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        }
+      ]
+    },
+    {
+      "id": "past.projects",
+      "layer": "past",
+      "topic": "projects",
+      "per": "once",
+      "kind": "story",
+      "question": "Have you been part of a project, a new system going live or a change to how things were done? What was your part?",
+      "why": "Go-lives and projects are strong evidence for digital, EPR and project support roles, and they show you can cope with change. Your exact part matters: panels ask what you did yourself.",
+      "how": "Name the change, when it was, and your part in your own words: tested, trained others, updated records, kept the action log, answered queries. Use 'helped' or 'supported' if that was your part; it is honest and still counts.",
+      "where": [
+        "E-mails or newsletters about the change",
+        "Training you gave or received for it",
+        "Project or meeting notes",
+        "Ask the project lead what your role was recorded as"
+      ],
+      "options": [
+        "I helped test a new system before it went live",
+        "I trained colleagues to use a new system",
+        "I kept the action log for a project",
+        "I moved paper records onto a new system"
+      ],
+      "checks": ["action", "result"],
+      "followUps": {
+        "action": "What was your own part, in a sentence starting with 'I'?",
+        "result": "How did the go-live or change go, and what did your part help with?"
+      },
+      "tailoring": {
+        "nhs": "Link it to safer or quicker care where that is true.",
+        "civil": "Fits 'Changing and improving'.",
+        "digital": "This is the core evidence for EPR support and trainer roles: name the system type and your part.",
+        "private": "What the change saved or improved.",
+        "project": "Plans, logs, risks and actions you handled."
+      },
+      "evidence": "moderate",
+      "framework": "STAR; Government Digital and Data framework",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        },
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        }
+      ]
+    },
+    {
+      "id": "past.gaps",
+      "layer": "past",
+      "topic": "gaps",
+      "per": "once",
+      "kind": "fact",
+      "question": "Were there times you were not in paid work? When, and what were you doing?",
+      "why": "Gaps are noticed. Explaining one briefly and truthfully is far better than leaving the panel to guess, and hiding one so the dates become false can cost you the job later.",
+      "how": "Give the dates, the reason in a sentence (caring, illness, moving country, study, looking for work) and anything you did in that time: volunteering, courses, caring duties, family business. You do not have to give private medical details.",
+      "where": [
+        "Your P60s, payslips or tax records for the dates",
+        "Your passport or travel dates, if you moved",
+        "Certificates from courses you did"
+      ],
+      "options": [
+        "I was caring for a family member",
+        "I moved to the UK and was settling in",
+        "I was studying",
+        "I was looking for work and volunteering"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Raise it briefly yourself, then return to why you fit the role.",
+        "civil": "One sentence is enough; spend your words on examples.",
+        "digital": "Mention any learning you did in that time.",
+        "private": "Keep it short and forward-looking.",
+        "project": "Organising, caring and volunteering all build planning skills; say so only where it is true."
+      },
+      "evidence": "weak",
+      "framework": "Explaining gaps honestly",
+      "sources": [
+        {
+          "title": "Workable: how to explain a job gap in an interview",
+          "url": "https://resources.workable.com/career-center/how-to-explain-a-job-gap-in-an-interview"
+        }
+      ]
+    },
+    {
+      "id": "past.change",
+      "layer": "past",
+      "topic": "change",
+      "per": "once",
+      "kind": "story",
+      "question": "Have you changed field or type of work? What carried over, and what did you do to prepare?",
+      "why": "Recruiters say many people are hired from outside the NHS, but generic claims fail. A short, honest reason for the change plus what carried over turns a different background into a strength.",
+      "how": "One sentence on the reason, without apology. Then two or three things that carried over (accuracy, safety records, working with the public, coordinating with others), each with an example, and what you did to prepare (a course, volunteering, bank work).",
+      "where": [
+        "Your old job descriptions",
+        "Courses you did since",
+        "Ask someone in the new field which of your skills they would value"
+      ],
+      "options": [
+        "Accuracy and safety records carried over from my previous work",
+        "Working with the public carried over",
+        "I prepared by doing a course in",
+        "I prepared by working on the staff bank"
+      ],
+      "checks": ["action"],
+      "followUps": {
+        "action": "Give one example of using that skill, starting with 'I'."
+      },
+      "tailoring": {
+        "nhs": "Map each carried-over skill to a person specification line.",
+        "civil": "Experience element: show how it meets each criterion; titles alone tell them nothing.",
+        "digital": "Systems, records and process discipline are the common thread.",
+        "private": "Lead with results from the old field.",
+        "project": "Coordinating trades, rotas or suppliers maps well to project support."
+      },
+      "evidence": "weak",
+      "framework": "Career-change narrative",
+      "sources": [
+        {
+          "title": "Coursera: career change cover letter",
+          "url": "https://www.coursera.org/articles/career-change-cover-letter"
+        },
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        }
+      ]
+    },
+    {
+      "id": "current.week",
+      "layer": "current",
+      "topic": "week",
+      "per": "once",
+      "kind": "story",
+      "question": "Walk Udyoga through a typical week in your current or most recent job.",
+      "why": "A typical week shows what you can do now, which is what a new employer is buying. It often surfaces duties you no longer notice because they are routine.",
+      "how": "Go day by day or task by task: regular meetings, lists you work through, systems you use, people you deal with, and anything only you do. Rough times are fine ('Mondays: the weekend's referrals').",
+      "where": [
+        "Your calendar for last week",
+        "Your rota or timesheet",
+        "Your Sachiva work log for the last week"
+      ],
+      "options": [
+        "Every morning I start by",
+        "Each week I am responsible for",
+        "I am the person people ask about"
+      ],
+      "checks": ["action", "number"],
+      "followUps": {
+        "action": "Which of those tasks are yours alone, rather than the team's?",
+        "number": "Roughly how many of the main task in a week?"
+      },
+      "tailoring": {
+        "nhs": "Match the week to the job description headings of the post you want.",
+        "civil": "Pick the parts that show the advert's behaviours.",
+        "digital": "Highlight the systems and data parts of your week.",
+        "private": "Lead with the parts that bring in or save money.",
+        "project": "Highlight scheduling, tracking and follow-up."
+      },
+      "evidence": "moderate",
+      "framework": "NHS Leadership Academy: Scope for Growth career conversations",
+      "sources": [
+        {
+          "title": "NHS Leadership Academy: Scope for Growth overview",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
+        }
+      ]
+    },
+    {
+      "id": "current.communication",
+      "layer": "current",
+      "topic": "communication",
+      "per": "once",
+      "kind": "story",
+      "question": "In your current work, what information do you pass on, to whom, and when is it hard to get across?",
+      "why": "Communication and relationship skills is one of the factors NHS jobs are banded on. A job that handles harder information (sensitive, complex, unwelcome) scores higher on this factor.",
+      "how": "Say who you communicate with, how (phone, letter, face to face, e-mail), and one example where the information was sensitive or difficult to explain, and what you did.",
+      "where": [
+        "Your job description's communication section",
+        "Letters or e-mails you sent",
+        "Your appraisal"
+      ],
+      "options": [
+        "I explain appointment changes to patients",
+        "I pass messages between clinicians and patients",
+        "I answer queries from the public by phone and e-mail"
+      ],
+      "checks": ["action"],
+      "followUps": {
+        "action": "One time it was hard to get across: what did you do?"
+      },
+      "tailoring": {
+        "nhs": "Use the factor's own words: 'routine information', 'sensitive information', 'barriers to understanding'.",
+        "civil": "Fits 'Communicating and influencing'.",
+        "digital": "Explaining a system change to users who are anxious about it.",
+        "private": "Customer communication.",
+        "project": "Updates to stakeholders and minutes."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Communication and relationship skills",
+      "sources": [
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        }
+      ]
+    },
+    {
+      "id": "current.knowledge",
+      "layer": "current",
+      "topic": "knowledge",
+      "per": "once",
+      "kind": "list",
+      "question": "What do you need to know to do your current job well: procedures, systems, rules?",
+      "why": "Knowledge, training and experience carries the most weight when NHS jobs are banded. Naming what you know shows the level you already work at.",
+      "how": "List the procedures, policies, systems and rules you use without looking them up, and how you learned them. Include things you teach to new starters.",
+      "where": [
+        "Your team's procedures or standard operating procedures",
+        "Training records",
+        "What you would put in a handover note for a new starter"
+      ],
+      "options": [
+        "I know the booking rules for",
+        "I know the confidentiality rules for patient information",
+        "I know how to use the system to"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Mention procedures and policies by type; the panel knows the names differ by trust.",
+        "civil": "Technical element, where the advert has one.",
+        "digital": "Systems knowledge, data standards and information governance.",
+        "private": "Product and process knowledge.",
+        "project": "Governance: approvals, risks, version control."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Knowledge, training and experience",
+      "sources": [
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        }
+      ]
+    },
+    {
+      "id": "current.analysis",
+      "layer": "current",
+      "topic": "analysis",
+      "per": "once",
+      "kind": "story",
+      "question": "When something does not fit the usual rules at work, how do you decide what to do?",
+      "why": "Analytical and judgemental skills is a banding factor. A job that needs more complex judgement scores higher on this factor, so a clear example of yours is worth giving.",
+      "how": "Give one situation that needed judgement: what the options were, what you checked, who you asked if anyone, what you chose and why, and how it turned out.",
+      "where": [
+        "Times you had to escalate or make a call",
+        "E-mails asking you to sort something unusual"
+      ],
+      "options": [
+        "When two requests clash I decide by",
+        "When information does not match I check",
+        "I know when to escalate because"
+      ],
+      "checks": ["action", "result"],
+      "followUps": {
+        "action": "What did you check or weigh up before deciding?",
+        "result": "How did it turn out?"
+      },
+      "tailoring": {
+        "nhs": "Use the factor's words: 'a range of facts', 'comparing options'.",
+        "civil": "Fits 'Making effective decisions'.",
+        "digital": "Data that does not match, a system fault, a workaround.",
+        "private": "Decisions that saved time or money.",
+        "project": "Prioritising competing deadlines."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Analytical and judgemental skills",
+      "sources": [
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        },
+        {
+          "title": "Civil Service Success Profiles: behaviours",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-civil-service-behaviours"
+        }
+      ]
+    },
+    {
+      "id": "current.planning",
+      "layer": "current",
+      "topic": "planning",
+      "per": "once",
+      "kind": "story",
+      "question": "What do you plan or organise in your current work: your own day, other people's diaries, events, rotas?",
+      "why": "Planning and organisational skills is a banding factor. A job that plans for others, or over weeks rather than a day, scores higher on this factor.",
+      "how": "Say what you plan, for whom, how far ahead, and what happens when plans change. One example of re-planning at short notice is useful.",
+      "where": [
+        "Diaries or rotas you manage",
+        "Meetings or events you arranged"
+      ],
+      "options": [
+        "I manage the diary for",
+        "I arrange meetings and book rooms for",
+        "I plan the clinic or rota a week ahead"
+      ],
+      "checks": ["action", "number"],
+      "followUps": {
+        "action": "One time a plan changed at short notice: what did you do?",
+        "number": "For how many people, or how far ahead?"
+      },
+      "tailoring": {
+        "nhs": "Use the factor's words: 'plans own workload', 'organises activities for others'.",
+        "civil": "Fits 'Delivering at pace'.",
+        "digital": "Planning training sessions or go-live support rotas.",
+        "private": "Scheduling and logistics.",
+        "project": "This is central to project support: plans, schedules and milestones."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: Planning and organisational skills",
+      "sources": [
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        }
+      ]
+    },
+    {
+      "id": "current.responsibility",
+      "layer": "current",
+      "topic": "responsibility",
+      "per": "once",
+      "kind": "story",
+      "question": "What are you responsible for in your current work: records, systems, money, stock, other people's work?",
+      "why": "Responsibility for information, systems, resources and staff are banding factors. Saying exactly what you are accountable for, and no more, is both honest and persuasive.",
+      "how": "List what you look after and what happens if it goes wrong. Say whether you are responsible for it or help someone who is. Include training or checking others' work.",
+      "where": [
+        "Your job description's responsibility section",
+        "Audits or checks you are named on",
+        "Budgets or orders you sign off"
+      ],
+      "options": [
+        "I am responsible for keeping records accurate in",
+        "I check other people's work before it goes out",
+        "I look after petty cash or ordering"
+      ],
+      "checks": ["action"],
+      "followUps": {
+        "action": "Is that your own responsibility, or do you help someone who holds it?"
+      },
+      "tailoring": {
+        "nhs": "Use the factor's words: 'responsibility for information resources', 'for financial and physical resources'.",
+        "civil": "Fits 'Managing a quality service'.",
+        "digital": "Data quality, access rights, system records.",
+        "private": "Accountability for money or stock.",
+        "project": "Owning the risk log or action tracker."
+      },
+      "evidence": "moderate",
+      "framework": "Agenda for Change: responsibility factors",
+      "sources": [
+        {
+          "title": "NHS Job Evaluation Handbook (second edition, gov.scot)",
+          "url": "https://www.gov.scot/publications/nhs-job-evaluation-handbook-second-edition/pages/5/"
+        }
+      ]
+    },
+    {
+      "id": "current.worklog",
+      "layer": "current",
+      "topic": "worklog",
+      "per": "once",
+      "kind": "story",
+      "question": "Which entries from your Sachiva work log show your work best?",
+      "why": "Your work log already records what you did and how much. Using it means your evidence is written at the time, not remembered months later.",
+      "how": "Under 'If true for you, start with one', press a line from your work log to add it to your answer, then edit it into your own words. Nothing from the log is used until you press it.",
+      "where": [
+        "Your Sachiva work log: on the Coach page, the card 'From your Sachiva work log'",
+        "Your own notes or diary"
+      ],
+      "options": [],
+      "checks": ["result"],
+      "followUps": {
+        "result": "What came of that work: who did it help, what changed?"
+      },
+      "tailoring": {
+        "nhs": "Pick lines that match the person specification.",
+        "civil": "Pick lines that can become full examples.",
+        "digital": "Pick system and data lines.",
+        "private": "Pick lines with results.",
+        "project": "Pick lines about tracking and coordination."
+      },
+      "evidence": "weak",
+      "framework": "Evidence written at the time",
+      "sources": [
+        {
+          "title": "Jobscan: gather your own material first, then use AI",
+          "url": "https://www.jobscan.co/blog/the-order-of-operations-problem-why-ai-writes-resumes-students-cant-defend/"
+        }
+      ]
+    },
+    {
+      "id": "current.month",
+      "layer": "current",
+      "topic": "month",
+      "per": "month",
+      "kind": "story",
+      "question": "What did you do this month that you would want on your CV?",
+      "why": "Wins are forgotten within weeks. Two minutes once a month keeps your evidence fresh, so you are never starting from a blank page when an advert closes in three days.",
+      "how": "One thing you handled, improved, learned or were thanked for this month. What you did and what came of it.",
+      "where": [
+        "Your calendar and sent e-mails for the month",
+        "Your Sachiva work log",
+        "Thank-you messages"
+      ],
+      "options": [
+        "This month I sorted out",
+        "This month I learned",
+        "This month I was thanked for"
+      ],
+      "checks": ["action", "result"],
+      "followUps": {
+        "action": "What did you do yourself?",
+        "result": "What came of it?"
+      },
+      "tailoring": {
+        "nhs": "Note which value or criterion it shows.",
+        "civil": "Note which behaviour it shows.",
+        "digital": "Note any system or data part.",
+        "private": "Note what it saved or earned.",
+        "project": "Note any deadline or action it closed."
+      },
+      "evidence": "weak",
+      "framework": "Regular reflection",
+      "sources": [
+        {
+          "title": "NHS Leadership Academy: Scope for Growth overview",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
+        }
+      ]
+    },
+    {
+      "id": "future.picture",
+      "layer": "future",
+      "topic": "picture",
+      "per": "once",
+      "kind": "fact",
+      "question": "Where would you like to be in two years: the kind of work, the band or level, and what a good week would look like?",
+      "why": "A clear picture of where you are heading lets Udyoga check your evidence against the right roles, and helps you tell one honest story in each application instead of several.",
+      "how": "Say it in a sentence or two, in your own words. Name the kind of work (for example, coordinating a service, supporting a digital system, keeping a project on track), the band or level if you know it, and one thing you would like to be doing most weeks. It is fine to name two options if you are not sure yet.",
+      "where": [
+        "Your last appraisal or one-to-one notes about your career",
+        "Job adverts you saved because they appealed to you",
+        "Ask your manager or a colleague what they think you would be good at"
+      ],
+      "options": [
+        "In two years I would like to be working at Band 4 or 5, coordinating a service",
+        "In two years I would like to be supporting a digital system such as a patient record system",
+        "In two years I would like to be supporting projects, keeping plans and actions on track",
+        "I am not sure yet; these two directions interest me:"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Panels like to hear why you want this service; keep your two-year picture consistent with that.",
+        "civil": "Link your picture to the role's profession or career framework.",
+        "digital": "Name the systems or kind of digital work you want to grow into.",
+        "private": "Keep it to what the role leads to in that company.",
+        "project": "Say which part of project work you want to grow into: planning, tracking, reporting or coordination."
+      },
+      "evidence": "weak",
+      "framework": "NHS career conversations (Scope for Growth), the GROW coaching model",
+      "sources": [
+        {
+          "title": "NHS Leadership Academy: Scope for Growth overview",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/12/Overview-Guidance-to-Scope-for-Growth_Copy.pdf"
+        },
+        {
+          "title": "NHS Leadership Academy: Scope for Growth aspirational conversation guide",
+          "url": "https://www.leadershipacademy.nhs.uk/wp-content/uploads/2024/11/Scope-for-growth_Aspirational-Conversation-Facilitation-Guide-v03.pdf"
+        },
+        {
+          "title": "Imperial College London: the GROW model",
+          "url": "https://www.imperial.ac.uk/personal-tutors-guide/developing-students/coaching/the-grow-model/"
+        }
+      ]
+    },
+    {
+      "id": "future.gap",
+      "layer": "future",
+      "topic": "gap",
+      "per": "target",
+      "kind": "list",
+      "question": "For {target}: which of these have you not done yet, or done but never written down?",
+      "why": "Shortlisters score only what is written against the person specification. Knowing which criteria you have not shown yet tells you what to dig for, what to build at work and what to learn, before an advert closes.",
+      "how": "Pick the criteria that apply and add a word after each: 'not done yet', 'done but not written down' or 'not sure'. Be honest: this answer is never sent to the AI; it is synced only like your other records. Udyoga's gap analysis then shows what to do for each one.",
+      "where": [
+        "A real person specification for this kind of role, from NHS Jobs or Civil Service Jobs",
+        "Your evidence lines and earlier interview answers",
+        "Ask someone already in the role which criteria matter most"
+      ],
+      "options": [],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Check each essential criterion in the person specification one at a time.",
+        "civil": "Check the behaviours, experience and technical elements the advert names.",
+        "digital": "Separate what needs a system you have never had access to from what you can show with any system.",
+        "private": "Check the must-haves in the advert first.",
+        "project": "Check tools and methods (trackers, logs, a project method) separately from the coordination itself."
+      },
+      "evidence": "strong",
+      "framework": "Person specification scoring (essential and desirable criteria)",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        }
+      ]
+    },
+    {
+      "id": "future.options",
+      "layer": "future",
+      "topic": "options",
+      "per": "once",
+      "kind": "list",
+      "question": "Which roles or routes have you not considered yet? Is there a role that would lead to the one you want?",
+      "why": "The direct route is not always open. Posters on Mumsnet mention the staff bank as a way into permanent NHS jobs, and a few describe shadowing or a secondment helping them step up. A temporary post or a role a band below is advice from coaches, not from panels: one hiring manager said they would not appoint someone with higher-band experience to a lower band, as they might soon leave. Naming routes early gives you more than one way forward.",
+      "how": "List any routes you have not tried, and say for each whether you would consider it and why. A route that leads to your target, such as a support role in the same team, counts too.",
+      "where": [
+        "The careers pages of the employers you would like to work for",
+        "NHS Health Careers role pages",
+        "Ask your manager about shadowing, a secondment or an apprenticeship"
+      ],
+      "options": [
+        "Working on the trust's staff bank to get known in the service",
+        "A role a band below in the team I want to join",
+        "A temporary or fixed-term post",
+        "Shadowing someone in the role I want",
+        "A secondment or acting-up opportunity",
+        "An apprenticeship"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Ask the named contact on an advert whether the service uses the staff bank or offers shadowing.",
+        "civil": "Look at lateral moves and temporary promotions as well as new posts.",
+        "digital": "Becoming a super-user or digital champion in your own team may give you system evidence; this is advice from coaches, not from panels.",
+        "private": "Look at contract and agency roles in the same field.",
+        "project": "Offering to keep a team's action log or tracker is a small first step."
+      },
+      "evidence": "weak",
+      "framework": "Ways into NHS roles described by posters on Mumsnet (anonymous, unverified)",
+      "sources": [
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        },
+        {
+          "title": "Mumsnet: band 6 non-clinical NHS jobs (shadowing and secondments)",
+          "url": "https://www.mumsnet.com/talk/work/5568549-band-6-non-clinical-nhs-jobs"
+        }
+      ]
+    },
+    {
+      "id": "future.ask",
+      "layer": "future",
+      "topic": "ask",
+      "per": "once",
+      "kind": "list",
+      "question": "What would you ask someone already doing the role you want?",
+      "why": "A short conversation with someone in the role tells you what the job is really like, what helped them get in, and what a panel looks for. It is also a way to be known before you apply.",
+      "how": "Write three to five questions you would ask. Udyoga's starts are common informational-interview questions; pick the ones you would ask and add your own.",
+      "where": [
+        "People in your organisation who do the role, through your manager",
+        "The named contact on an advert",
+        "Professional networks and staff networks"
+      ],
+      "options": [
+        "How did you get into this role?",
+        "What does a typical week look like?",
+        "What best prepared you for it?",
+        "What do you wish you had known before you started?",
+        "Which skills does the team most need?",
+        "What would make an application stand out to you?"
+      ],
+      "checks": [],
+      "followUps": {},
+      "tailoring": {
+        "nhs": "Ask the named contact for an informal chat before you apply; adverts often invite this.",
+        "civil": "Ask which behaviours the team values most in practice.",
+        "digital": "Ask which systems they use and how new staff are trained on them.",
+        "private": "Ask how the role is measured.",
+        "project": "Ask which project method and tools the team uses."
+      },
+      "evidence": "weak",
+      "framework": "Informational interviews",
+      "sources": [
+        {
+          "title": "Coursera: informational interview questions",
+          "url": "https://www.coursera.org/articles/informational-interview-questions"
+        },
+        {
+          "title": "Boston University Center for Career Development: informational interviews",
+          "url": "https://careers.bu.edu/blog/2026/01/13/want-to-change-careers-heres-how-informational-interviews-can-help/"
+        }
+      ]
+    }
+  ],
+  "styleGuides": {
+    "nhs": {
+      "checklist": [
+        "Answer each criterion of the person specification in its order, under its own heading.",
+        "One example for each criterion: what you did and what came of it (CAR or STAR).",
+        "Say 'I', not 'we', so the panel can see your part.",
+        "Achievements, not a list of duties; covering every criterion matters more than length."
+      ],
+      "evidence": "strong",
+      "framework": "NHS shortlisting against the person specification",
+      "sources": [
+        {
+          "title": "North Bristol NHS Trust: the application process",
+          "url": "https://nbt.nhs.uk/careers/application-process"
+        },
+        {
+          "title": "Oxford Health NHS Foundation Trust: applying (Context, Action, Result)",
+          "url": "https://oxfordhealth.nhs.uk/bucks-talking-therapies/jobs/become-a-pwp/applying/"
+        }
+      ]
+    },
+    "civil": {
+      "checklist": [
+        "Use each essential criterion or behaviour in the advert as a heading.",
+        "STAR examples: about a fifth on the situation and task, the rest on what you did and the result.",
+        "Statements are typically 250 to 1,000 words; leave out anything that does not answer a criterion.",
+        "Panels cannot assume what you did from a job title, so say it."
+      ],
+      "evidence": "strong",
+      "framework": "Civil Service Success Profiles",
+      "sources": [
+        {
+          "title": "GOV.UK: Success Profiles candidate overview",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-candidate-overview"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        },
+        {
+          "title": "Defra Digital blog: how to improve Civil Service job applications",
+          "url": "https://defradigital.blog.gov.uk/2023/04/14/how-to-improve-civil-service-job-applications-and-ace-your-interviews/"
+        }
+      ]
+    },
+    "digital": {
+      "checklist": [
+        "Name the systems you used and the records you kept accurate.",
+        "Show how you learned a new system and helped others use it.",
+        "Answer each criterion of the person specification under its own heading.",
+        "Where an advert says training is provided, show your aptitude with an example instead of claiming the system."
+      ],
+      "evidence": "moderate",
+      "framework": "NHS digital roles and the Government Digital and Data framework",
+      "sources": [
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        },
+        {
+          "title": "NHS Health Careers: digital, data and informatics roles",
+          "url": "https://www.healthcareers.nhs.uk/explore-roles/digital-data-and-informatics/roles-digital-data-informatics"
+        }
+      ]
+    },
+    "private": {
+      "checklist": [
+        "Lead with your results: what you did, measured where you honestly can.",
+        "Keep each line short; one or two figures at most, each one you can explain.",
+        "Match the advert's words where they are true for you."
+      ],
+      "evidence": "weak",
+      "framework": "Achievement lines (action, task, result)",
+      "sources": [
+        {
+          "title": "Ask a Manager: rewrite your CV around accomplishments, not duties",
+          "url": "https://askamanager.org/2014/02/how-to-rewrite-your-resume-to-focus-on-accomplishments-not-just-job-duties.html"
+        }
+      ]
+    },
+    "project": {
+      "checklist": [
+        "Bring out tracking work: logs, action lists, diaries and deadlines you kept for others.",
+        "Say who relied on your work and what happened because of it.",
+        "Answer each criterion of the person specification under its own heading."
+      ],
+      "evidence": "moderate",
+      "framework": "Person specification scoring for project and programme support",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    }
+  },
+  "help": [
+    {
+      "id": "help.fit.gap",
+      "topic": "fit",
+      "kind": "fact",
+      "question": "The job asks for something your profile does not show yet.",
+      "why": "Shortlisters score only what is written against the person specification. A requirement with no evidence usually scores nothing, even if you can do it.",
+      "how": "Look first for a true example you have not written down: at work, in study, volunteering or at home. If you have one, write what you did and what came of it. If you do not, say so in one sentence, name the closest thing you have done, and what you are doing about it. Never stretch an example to fit.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your job descriptions and appraisal notes",
+        "Course and training certificates",
+        "Ask a colleague or manager what they have seen you do"
+      ],
+      "options": [
+        "I have not done [the requirement] directly. The closest I have done is [example], where I [what I did].",
+        "I have started [course or step] to build [the requirement]. So far I have [what you did].",
+        "In my role at [employer] I [what I did], which used the same skills: [skills]."
+      ],
+      "tailoring": {
+        "nhs": "Write the requirement as a heading in your supporting statement and put your example, or your honest partial evidence, under it.",
+        "civil": "Put a STAR example under the criterion or behaviour it belongs to.",
+        "digital": "Name the system and the records; say where you would need training.",
+        "private": "One short line in your cover letter: the closest experience and its result.",
+        "project": "Show tracking work you have done: logs, action lists and deadlines kept for others."
+      },
+      "evidence": "strong",
+      "framework": "Person specification scoring (essential and desirable criteria)",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    },
+    {
+      "id": "help.eligibility.rights",
+      "topic": "eligibility",
+      "kind": "fact",
+      "question": "The advert sets a condition about the right to work, visas, nationality or where you live.",
+      "why": "Employers must check the right to work of the person they appoint before they start. What you write on the form must be true, and the rules depend on your exact visa.",
+      "how": "Answer the form's question truthfully, in its own words. If you have permission to work, say what it is and until when, and that you can give a share code. Do not claim settled status or rights you do not hold. For anything about your own visa, check GOV.UK or ask a regulated immigration adviser: Udyoga does not give immigration advice.",
+      "where": [
+        "Your eVisa or visa documents on GOV.UK",
+        "A share code from the GOV.UK service to prove your right to work",
+        "A regulated immigration adviser or solicitor"
+      ],
+      "options": [
+        "I have permission to work in the UK as [your status], valid until [date]. I can provide a share code."
+      ],
+      "tailoring": {
+        "nhs": "If the advert is unclear about sponsorship, ask the named contact before you apply.",
+        "civil": "Check the nationality rules in the advert; they differ by post.",
+        "digital": "The same rules apply as for the employer's other posts; ask the named contact if unsure.",
+        "private": "If you need sponsorship, ask the recruiter whether the role can offer it.",
+        "project": "The same rules apply as for the employer's other posts; ask if unsure."
+      },
+      "evidence": "moderate",
+      "framework": "Home Office right to work checks",
+      "sources": [
+        {
+          "title": "GOV.UK: employer's guide to right to work checks",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-employers-guide/employers-guide-to-right-to-work-checks-26-june-2025-accessible"
+        },
+        {
+          "title": "GOV.UK: right to work checks, code of practice on avoiding discrimination",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-code-of-practice-on-avoiding-discrimination"
+        },
+        {
+          "title": "NHS Lothian: recruitment FAQ on candidates who need sponsorship",
+          "url": "https://www.nhslothian.scot/errs/?p=869"
+        }
+      ]
+    },
+    {
+      "id": "help.eligibility.condition",
+      "topic": "eligibility",
+      "kind": "fact",
+      "question": "The advert sets a condition you may not meet yet, such as a language, clearance or local experience.",
+      "why": "A condition marked essential is checked before anything else. Knowing where you stand saves you time and shows you what to build.",
+      "how": "Read the sentence it came from. If it is essential and you do not meet it, this application is likely to be scored low: say so plainly to yourself, and look at roles that lead to this one. If it is desirable, or you partly meet it, write your closest true example.",
+      "where": [
+        "The sentence in the advert, shown above",
+        "Your certificates (for example a language test)",
+        "The named contact on the advert, who can say how strict it is"
+      ],
+      "options": [
+        "I meet this in part: [what you have], and I am [what you are doing] to meet it in full.",
+        "I speak [language] at [level]; I use it [where]."
+      ],
+      "tailoring": {
+        "nhs": "Ask the named contact whether it is essential at shortlisting or can be met by the start date.",
+        "civil": "Check the advert's eligibility section; some conditions are fixed by law.",
+        "digital": "Ask whether training is provided for any system named.",
+        "private": "Ask the recruiter how strict it is.",
+        "project": "Ask the hiring manager how strict it is."
+      },
+      "evidence": "own",
+      "framework": "Udyoga's own check of the advert's conditions, with the official guidance on pre-employment checks and English",
+      "sources": [
+        {
+          "title": "NHS Employers: employment check standards",
+          "url": "https://www.nhsemployers.org/articles/employment-checks-new-employees"
+        },
+        {
+          "title": "nidirect: AccessNI pre-employment checks",
+          "url": "https://nidirect.gov.uk/articles/pre-employment-checks"
+        },
+        {
+          "title": "GOV.UK: Skilled Worker visa, knowledge of English",
+          "url": "https://www.gov.uk/skilled-worker-visa/knowledge-of-english"
+        }
+      ]
+    },
+    {
+      "id": "help.practice.feedback",
+      "topic": "practice",
+      "kind": "story",
+      "question": "Your practice answer has points to improve.",
+      "why": "Panels mark what you did and what came of it, usually in STAR form. Practice is where you find the gaps safely, before it counts.",
+      "how": "Pick one point to improve. Use a real example: about a fifth on the situation and task, the rest on what you did ('I', not 'we') and the result. Say it aloud once more.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "Your Sachiva work log"
+      ],
+      "options": [
+        "The situation was [one sentence]. I [what I did, step by step]. As a result, [what changed].",
+        "If I did it again, I would [what you would change], because [reason]."
+      ],
+      "tailoring": {
+        "nhs": "Link the result to patients or colleagues, and to the criterion it shows.",
+        "civil": "Use the behaviour's own words for the action, and finish with the result.",
+        "digital": "Say which system or record changed and how you checked it.",
+        "private": "Finish with what it saved or earned, if you know.",
+        "project": "Finish with the deadline met or the action closed."
+      },
+      "evidence": "strong",
+      "framework": "STAR answers",
+      "sources": [
+        {
+          "title": "GOV.UK: Success Profiles candidate overview",
+          "url": "https://www.gov.uk/government/publications/success-profiles/success-profiles-candidate-overview"
+        },
+        {
+          "title": "National Careers Service: the STAR method",
+          "url": "https://nationalcareers.service.gov.uk/careers-advice/interview-advice/the-star-method"
+        }
+      ]
+    },
+    {
+      "id": "help.form.answer",
+      "topic": "form",
+      "kind": "story",
+      "question": "A question on an application form.",
+      "why": "Each answer is scored on what you write. Panels cannot assume what you did from a job title.",
+      "how": "Answer the question asked, one example for each point, with what you did and what came of it. Keep within the word limit; covering every point matters more than length.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "The advert's person specification"
+      ],
+      "options": [
+        "In my role at [employer] I [what I did]. As a result, [what changed].",
+        "I have not done this in paid work, but [true example from study, volunteering or home]."
+      ],
+      "tailoring": {
+        "nhs": "Use the person specification's words where they are true for you.",
+        "civil": "Treat each question as a behaviour: a STAR example, mostly action and result.",
+        "digital": "Name the systems and what you did with them.",
+        "private": "Short and results first.",
+        "project": "Show the tracking and coordinating you did."
+      },
+      "evidence": "strong",
+      "framework": "Scoring written answers",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        },
+        {
+          "title": "Defra Digital blog: how to improve Civil Service job applications",
+          "url": "https://defradigital.blog.gov.uk/2023/04/14/how-to-improve-civil-service-job-applications-and-ace-your-interviews/"
+        }
+      ]
+    },
+    {
+      "id": "help.advert.criterion",
+      "topic": "advert",
+      "kind": "story",
+      "question": "A criterion in the advert with no written evidence yet.",
+      "why": "Shortlisters score only what is written. A criterion with nothing under it scores nothing, even when you could do it.",
+      "how": "Put the criterion as a heading. Under it, one true example in STAR or CAR form: the situation in a sentence, what you did, and what came of it. If you have no example, say what is closest and what you are doing about it.",
+      "where": [
+        "Your profile interview answers and evidence lines",
+        "Your story bank on the Coach page",
+        "Your job descriptions and appraisal notes"
+      ],
+      "options": [
+        "[Criterion as a heading] In my role at [employer] I [what I did]. As a result, [what changed].",
+        "[Criterion as a heading] I have not done this directly. The closest I have done is [example]."
+      ],
+      "tailoring": {
+        "nhs": "Follow the order of the person specification, one heading per criterion.",
+        "civil": "Use the criterion or behaviour as the heading, with a STAR example under it.",
+        "digital": "Name the systems you used for each criterion.",
+        "private": "One line per criterion in your cover letter.",
+        "project": "Show the tracking work that meets each criterion."
+      },
+      "evidence": "strong",
+      "framework": "One heading per criterion (STAR or CAR)",
+      "sources": [
+        {
+          "title": "Oxford Health NHS Foundation Trust: applying (Context, Action, Result)",
+          "url": "https://oxfordhealth.nhs.uk/bucks-talking-therapies/jobs/become-a-pwp/applying/"
+        },
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        }
+      ]
+    }
+  ],
+  "weakSpots": [
+    {
+      "id": "gap",
+      "title": "A gap in your work history",
+      "spot": "Your work history has a time with no paid work, and the application does not explain it yet.",
+      "panel": "A panel sees dates that do not join up. Left unexplained, a gap invites guesses and questions; explained in a sentence, it is usually passed over.",
+      "alternative": "I was out of paid work from [month year] to [month year] because [short reason]. In that time I [what you did]. I am now ready to work [hours].",
+      "action": "Write one or two sentences for the gap, and give the real dates on every form.",
+      "reach": "The fix is a few true sentences you already know, not new experience.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Workable: how to explain a job gap in an interview",
+          "url": "https://resources.workable.com/career-center/how-to-explain-a-job-gap-in-an-interview"
+        },
+        {
+          "title": "Indeed: how to explain a career gap",
+          "url": "https://ca.indeed.com/career-advice/interviewing/career-gap"
+        }
+      ]
+    },
+    {
+      "id": "careerChange",
+      "title": "A change of field",
+      "spot": "Most of your experience is in a different kind of work from the roles you are aiming at.",
+      "panel": "A panel scoring the person specification cannot give marks for a job title. Generic claims ('I am a quick learner') fail; examples that map to each criterion are scored.",
+      "alternative": "I spent [years] in [field], where [skill such as accuracy, safety records or coordinating others] was a daily requirement. I moved to [new field] because [reason], and I have since [what you did to prepare].",
+      "action": "Pick the two criteria your old work covers best and write one example for each.",
+      "reach": "Recruiters in NHS admin say many of the people they hire come from outside the NHS, when the examples match the criteria.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "NHS Scotland Careers: writing about transferable skills",
+          "url": "https://www.careers.nhs.scot/blog/how-to-write-about-transferable-skills-for-your-nhsscotland-job-application/"
+        },
+        {
+          "title": "Mumsnet: why am I not getting the NHS admin role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5071152-why-am-i-not-getting-the-nhs-admin-role?page=2"
+        }
+      ]
+    },
+    {
+      "id": "noSectorExperience",
+      "title": "No experience in this sector yet",
+      "spot": "Your profile shows no work in health or the public sector yet.",
+      "panel": "Sector experience is often a tie-breaker, not a requirement. Not knowing the department or service is what recruiters say counts against people.",
+      "alternative": "I have not worked in the NHS yet. In [role] I [example that matches a criterion]. I have read about [the department or service] and spoke to [the named contact] about the role.",
+      "action": "Before you apply, find out what the department does and contact the named person on the advert; ask about the trust's staff bank.",
+      "reach": "Recruiters report hiring people without NHS experience regularly, and the staff bank is a known way in.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: why am I not getting the NHS admin role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5071152-why-am-i-not-getting-the-nhs-admin-role?page=2"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    },
+    {
+      "id": "overseasQualification",
+      "title": "A qualification from outside the UK",
+      "spot": "Your qualification is from outside the UK, so a panel may not know what level it is.",
+      "panel": "A panel cannot score what it cannot place. Renaming it as a UK degree would be false; giving its real name and level is accepted.",
+      "alternative": "My [qualification] is from [country], awarded in [year]. I can provide the certificate[, and a UK ENIC Statement of Comparability].",
+      "action": "Write the qualification by its real name and result as awarded. If a post makes a degree essential, consider a UK ENIC Statement of Comparability, and ask the named contact what they accept.",
+      "reach": "Giving the real name with proof is all that is asked; nothing about it needs to change.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "UK ENIC: Statement of Comparability",
+          "url": "https://www.enic.org.uk/qualifications/soc"
+        },
+        {
+          "title": "GRB: how to explain international qualifications to UK employers",
+          "url": "https://www.grb.uk.com/career-advice/international-graduate-careers/how-to-explain-international-qualifications-to-uk-employers/"
+        }
+      ]
+    },
+    {
+      "id": "thinEvidence",
+      "title": "Answers that list duties, not results",
+      "spot": "Several of your answers say what the job involved but not what you did or what came of it.",
+      "panel": "Shortlisters score what you did and its effect. A list of responsibilities scores little, because anyone in the post could write it.",
+      "alternative": "Instead of 'responsible for booking appointments': 'I booked [about how many] appointments a week and [what changed because of how you did it].'",
+      "action": "Go back to one answer and add what you did yourself and what changed. The follow-ups in the profile interview ask for exactly this.",
+      "reach": "The examples are already in your work; this is about writing them down, which the follow-ups walk you through.",
+      "evidence": "strong",
+      "sources": [
+        {
+          "title": "Department for Business and Trade digital blog: what a good job application looks like",
+          "url": "https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        }
+      ]
+    },
+    {
+      "id": "supportOnly",
+      "title": "Your part is hard to see",
+      "spot": "Your lines say you helped or supported, but not which part was yours.",
+      "panel": "A panel wants to know what you did, not what the team did. 'Helped with' leaves them unable to score your part.",
+      "alternative": "I supported [who] with [what] by [the steps you did yourself], which meant [what changed].",
+      "action": "For one example, name two or three steps you did yourself, starting each with 'I'.",
+      "reach": "Supporting work is real work; naming your steps is enough, and it stays honest.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: applying for an SEO role within the Civil Service ('I', not 'we')",
+          "url": "https://www.mumsnet.com/talk/work/4644199-applying-for-seo-role-within-civil-service-application-form"
+        },
+        {
+          "title": "OPSS blog: 8 tips for a great Civil Service application",
+          "url": "https://opss.blog.gov.uk/2023/04/27/8-tips-for-a-great-civil-service-application/"
+        }
+      ]
+    },
+    {
+      "id": "bandStep",
+      "title": "Applying a band up",
+      "spot": "The role is a band above the work you do now.",
+      "panel": "Panels shortlist on the essential criteria. Where they are met and evidenced one by one, a band step is normal; where one is missing, it is likely to be scored low.",
+      "alternative": "I meet [criteria]. For [criterion] my evidence is partial: [example]. I am keen to build this further.",
+      "action": "Look for above-band evidence you already have: an audit, an improvement you made, shadowing, or acting without being asked. Ask your manager about shadowing or a secondment.",
+      "reach": "Recruiters say candidates who evidence every essential criterion are usually interviewed, whatever their current band.",
+      "evidence": "moderate",
+      "sources": [
+        {
+          "title": "Mumsnet: is it worth applying for a band 4 role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5463227-is-it-worth-applying-for-a-band-4-nhs-role-when-i-didnt-get-shortlisted-for-a-band-3-role"
+        },
+        {
+          "title": "Mumsnet: after missing a band 6 role",
+          "url": "https://www.mumsnet.com/talk/work/5521314-struggling-after-missing-band-6-role-and-unsure-how-to-progress"
+        }
+      ]
+    },
+    {
+      "id": "manyDirections",
+      "title": "Several directions at once",
+      "spot": "Your target roles point in several directions.",
+      "panel": "There is no panel research on this. Recruiters say they worry when an applicant may not stay; a generic statement makes that worry likelier.",
+      "alternative": "For this role: [one headline, such as 'accurate records and systems work'], with your other experience as supporting evidence.",
+      "action": "For each application, choose one headline story for that role and tailor the statement to it.",
+      "reach": "Tailoring each application is a writing step, not a change to your experience.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Mumsnet: NHS shortlisting process",
+          "url": "https://www.mumsnet.com/talk/work/5542627-nhs-shortlisting-process-and-should-i-follow-up"
+        }
+      ]
+    },
+    {
+      "id": "rightToWork",
+      "title": "A visa or right-to-work question",
+      "spot": "Your right to work has conditions or an end date, and a form may ask about it.",
+      "panel": "Official guidance from one NHS board says candidates who need sponsorship should be treated the same and shortlisted if they meet the essentials. Other employers may differ.",
+      "alternative": "I have permission to work in the UK as [your status], valid until [date]. I can provide a share code.",
+      "action": "Answer each form question truthfully. For your own visa conditions, check GOV.UK or ask a regulated immigration adviser.",
+      "reach": "A true, clear answer is all a form asks for.",
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Lothian: recruitment FAQ on candidates who need sponsorship",
+          "url": "https://www.nhslothian.scot/errs/?p=869"
+        },
+        {
+          "title": "GOV.UK: employer's guide to right to work checks",
+          "url": "https://www.gov.uk/government/publications/right-to-work-checks-employers-guide/employers-guide-to-right-to-work-checks-26-june-2025-accessible"
+        }
+      ]
+    },
+    {
+      "id": "essentialUnmet",
+      "title": "An essential criterion with no evidence",
+      "spot": "This advert has an essential criterion your answers and evidence do not show yet.",
+      "panel": "Shortlisters score only what is written. An essential criterion with no evidence is likely to be scored low, and it can stop the application at shortlisting.",
+      "alternative": "If you meet it: [criterion as a heading] and one true example under it. If you do not meet it yet: say so to yourself plainly, and apply where you meet the essentials, or through a role that leads here.",
+      "action": "Answer the profile interview question that fits this criterion, or ask the named contact how strict it is. Ways in that recruiters mention: the trust's staff bank, a band below, or a temporary post.",
+      "reach": "Most criteria are met by examples you already have once they are written down; the rest can be built.",
+      "evidence": "strong",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "id": "admin",
+      "title": "Band 4 or 5 administration and coordination",
+      "match": "\\b(admin|administrator|administration|administrative|clerk|clerical|receptionist|secretary|secretarial|scheduler|co-?ordinator|co-?ordination|medical records|patient services|pathway (co-?ordinator|navigator|tracker)|(admin|administration|administrative|booking|appointments|records|office|support|clerical) officer)\\b",
+      "about": "Typical criteria drafted by Udyoga, not taken from any one person specification and not checked against panels. A real person specification will differ: open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "admin.qualification",
+          "text": "A level 3 qualification, such as A levels or an NVQ level 3, or experience at that level",
+          "essential": true,
+          "learn": true,
+          "build": "Check the exact wording in a real advert: many accept experience instead of the qualification."
+        },
+        {
+          "id": "admin.office",
+          "text": "Administration experience in a busy office, ideally in healthcare",
+          "essential": true,
+          "learn": false,
+          "build": "Write down the admin parts of the work you do now: records, bookings, letters, queries."
+        },
+        {
+          "id": "admin.it",
+          "text": "Accurate keyboard skills and Microsoft Office: Word, Excel and Outlook",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to keep a shared spreadsheet or tracker for your team."
+        },
+        {
+          "id": "admin.workload",
+          "text": "Organising your own workload to deadlines with little supervision",
+          "essential": true,
+          "learn": false,
+          "build": "Take on one regular task from start to finish and note the deadlines you kept."
+        },
+        {
+          "id": "admin.communication",
+          "text": "Clear, polite communication with patients, staff and the public, in person, on the phone and in writing",
+          "essential": true,
+          "learn": false,
+          "build": "Note a difficult call or query you handled and how it ended."
+        },
+        {
+          "id": "admin.confidentiality",
+          "text": "Keeping information confidential: data protection and information governance",
+          "essential": true,
+          "learn": true,
+          "build": "Keep your information governance training up to date and note when you applied it."
+        },
+        {
+          "id": "admin.coordination",
+          "text": "Coordinating meetings, diaries, rotas or a service for other people",
+          "essential": false,
+          "learn": false,
+          "build": "Offer to arrange a regular meeting or keep a rota for your team."
+        },
+        {
+          "id": "admin.minutes",
+          "text": "Taking and typing up minutes and following up actions",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to take the minutes at a team meeting."
+        },
+        {
+          "id": "admin.system",
+          "text": "Using a patient administration or records system",
+          "essential": false,
+          "learn": false,
+          "build": "Ask to be trained on the system your team uses, or to cover someone who uses it."
+        },
+        {
+          "id": "admin.supervising",
+          "text": "Training, supervising or checking the work of others",
+          "essential": false,
+          "learn": false,
+          "build": "Offer to show a new starter the ropes, and note what you covered."
+        },
+        {
+          "id": "admin.improving",
+          "text": "Spotting a problem in a process and helping to improve it",
+          "essential": false,
+          "learn": true,
+          "build": "Pick one small thing that often goes wrong, suggest a fix to your manager and note what changed."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A Band 3 administration or reception role in the service you want",
+          "why": "Advice from coaches, not from panels. Some hiring managers worry a person from a higher band will soon leave, so say why you want this post."
+        },
+        {
+          "role": "The trust's staff bank, for temporary admin shifts",
+          "why": "Recruiters on Mumsnet mention the staff bank as a way to get known; one says many people get permanent jobs from it."
+        },
+        {
+          "role": "A temporary or fixed-term post, or acting up or a secondment where you are",
+          "why": "A few posters describe shadowing and acting up helping them step up. A temporary post as a way in is unverified."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        },
+        {
+          "title": "Mumsnet: is it worth applying for a band 4 role (recruiters' replies)",
+          "url": "https://www.mumsnet.com/talk/work/5463227-is-it-worth-applying-for-a-band-4-nhs-role-when-i-didnt-get-shortlisted-for-a-band-3-role"
+        },
+        {
+          "title": "Mumsnet: how to get an NHS interview (staff bank)",
+          "url": "https://www.mumsnet.com/talk/work/4761663-how-to-get-an-nhs-interview"
+        }
+      ]
+    },
+    {
+      "id": "digital",
+      "title": "Epic and NHS digital",
+      "match": "\\b(epic|epr|ehr|informatics|clinical systems?|systems? (support|administrator|officer|trainer|analyst)|it support|super-?user|data quality|configuration analyst|digital (health|support|champion|systems?|transformation|services?|clinical|officer|trainer|analyst|project|lead))\\b",
+      "about": "Typical criteria drafted by Udyoga from a few closed EPR and digital adverts, which could not all be re-checked. This shows a pattern only: open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "digital.office",
+          "text": "Good Microsoft Office skills and confidence learning new IT systems",
+          "essential": true,
+          "learn": true,
+          "build": "Note each new system you learned at work and how quickly you got going."
+        },
+        {
+          "id": "digital.record",
+          "text": "Using a patient record or clinical system in daily work",
+          "essential": true,
+          "learn": false,
+          "build": "Ask to be a super-user or digital champion for the system your team uses."
+        },
+        {
+          "id": "digital.explaining",
+          "text": "Explaining a system or process clearly to someone who is not confident with IT",
+          "essential": true,
+          "learn": false,
+          "build": "Offer to show a colleague how to do something on the system, and note it."
+        },
+        {
+          "id": "digital.data",
+          "text": "Accurate data entry and checking data quality",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to check a report or a list for errors, and note what you found and fixed."
+        },
+        {
+          "id": "digital.issues",
+          "text": "Logging, tracking and following up issues or requests until they are resolved",
+          "essential": true,
+          "learn": false,
+          "build": "Keep a simple log of the IT problems your team reports and follow each one up."
+        },
+        {
+          "id": "digital.epic",
+          "text": "Epic certification or credentials",
+          "essential": false,
+          "learn": false,
+          "build": "Usually only available through an employer that uses Epic: look for adverts that say training is provided."
+        },
+        {
+          "id": "digital.workflows",
+          "text": "Understanding how wards, clinics or outpatients work day to day",
+          "essential": false,
+          "learn": true,
+          "build": "Ask to spend time with a clinic or ward team to see how they use the system."
+        },
+        {
+          "id": "digital.testing",
+          "text": "Testing a system change or supporting a go-live",
+          "essential": false,
+          "learn": false,
+          "build": "Volunteer to test the next system update or help at a go-live."
+        },
+        {
+          "id": "digital.training",
+          "text": "Training or supporting users on a new system",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to run a short how-to for your team on one part of the system."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A Band 4 or 5 EPR or systems support role",
+          "why": "Udyoga's own suggestion from a few closed adverts, not from panels: support roles may be a realistic step before analyst or trainer posts."
+        },
+        {
+          "role": "Super-user or digital champion in your current team",
+          "why": "It gives you real system evidence without changing job."
+        },
+        {
+          "role": "Adverts that say training is provided, or rate Epic credentials as desirable rather than essential",
+          "why": "In the closed adverts Udyoga looked at, some trainer posts required existing credentials and others said training was provided. Check each advert."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "NHS Health Careers: digital, data and informatics roles",
+          "url": "https://www.healthcareers.nhs.uk/explore-roles/digital-data-and-informatics/roles-digital-data-informatics"
+        },
+        {
+          "title": "NHS Jobs: a closed EPR advert (could not be re-opened to check; unverified)",
+          "url": "https://www.jobs.nhs.uk/candidate/jobadvert/C9282-26-0326"
+        },
+        {
+          "title": "NHS England: what is digital literacy",
+          "url": "https://digital-transformation.hee.nhs.uk/support-for-organisations/what-is-digital-literacy"
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "title": "Project coordination and support",
+      "match": "\\b(project|programme|pmo|change support|transformation)\\b",
+      "about": "Typical criteria drafted by Udyoga; there is no published NHS method for this. The project method criterion (such as PRINCE2, APM or Agile) is Udyoga's guess and is not backed by research. Open a real advert on its job page for an exact check.",
+      "criteria": [
+        {
+          "id": "project.tracking",
+          "text": "Keeping project plans, logs, action lists and trackers up to date",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to keep the action list or tracker for a piece of work in your team."
+        },
+        {
+          "id": "project.meetings",
+          "text": "Organising meetings, taking minutes and chasing actions",
+          "essential": true,
+          "learn": false,
+          "build": "Offer to arrange and minute a regular meeting, and follow up the actions."
+        },
+        {
+          "id": "project.teams",
+          "text": "Working with several teams or suppliers to deadlines",
+          "essential": true,
+          "learn": false,
+          "build": "Note a time you got several people or teams to deliver something on time."
+        },
+        {
+          "id": "project.office",
+          "text": "Good Microsoft Office skills, especially Excel and PowerPoint",
+          "essential": true,
+          "learn": true,
+          "build": "Build a simple tracker or a short update slide for your team."
+        },
+        {
+          "id": "project.reports",
+          "text": "Writing clear updates and reports for managers",
+          "essential": true,
+          "learn": true,
+          "build": "Offer to write the weekly or monthly update for a piece of work."
+        },
+        {
+          "id": "project.method",
+          "text": "A project qualification or method, such as PRINCE2 Foundation, an APM course or Agile",
+          "essential": false,
+          "learn": true,
+          "build": "Ask whether your employer funds a foundation course."
+        },
+        {
+          "id": "project.risks",
+          "text": "Keeping risk, issue or change logs",
+          "essential": false,
+          "learn": true,
+          "build": "Offer to keep a risk or issue log for a small piece of work."
+        },
+        {
+          "id": "project.rollout",
+          "text": "Supporting a go-live, a rollout or an office move",
+          "essential": false,
+          "learn": false,
+          "build": "Volunteer to help with the next rollout or move in your area."
+        }
+      ],
+      "feeders": [
+        {
+          "role": "A project support or project administrator role",
+          "why": "Support roles build the tracking and reporting evidence coordinator posts ask for."
+        },
+        {
+          "role": "An administration role in a team that runs projects",
+          "why": "Keeping the team's action log or tracker gives you project evidence where you are."
+        },
+        {
+          "role": "Coordinating a small improvement project at work",
+          "why": "It gives one complete example from start to finish."
+        }
+      ],
+      "evidence": "weak",
+      "sources": [
+        {
+          "title": "Government Digital and Data Profession Capability Framework",
+          "url": "https://ddat-capability-framework.service.gov.uk/"
+        },
+        {
+          "title": "NHS Business Services Authority: how to score applications in NHS Jobs",
+          "url": "https://www.nhsbsa.nhs.uk/sites/default/files/2024-01/How%20to%20score%20applications%20in%20NHS%20Jobs%20user%20guide.pdf"
+        }
+      ]
+    }
+  ]
+}

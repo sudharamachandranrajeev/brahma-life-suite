@@ -8,14 +8,18 @@ import '../domain/book.dart';
 import '../domain/ai.dart';
 import '../domain/background.dart';
 import '../domain/career_data.dart';
+import '../domain/career_file.dart';
 import '../domain/career_file_sync.dart';
 import '../domain/feeds.dart';
 import '../domain/gemini.dart';
 import '../domain/n8n.dart';
 import '../domain/recipes.dart';
+import '../domain/search_plans.dart';
 import '../domain/subscription.dart';
 import '../domain/update.dart';
+import '../ui/research_ui.dart';
 import '../ui/accounts_page.dart';
+import '../ui/activity_ui.dart' show ProblemReportsCard;
 import '../ui/common.dart';
 import '../ui/interview_lab_page.dart';
 import '../ui/preferences_page.dart';
@@ -245,7 +249,9 @@ class SettingsPage extends ConsumerWidget {
         const _CareerFileCard(),
         if (ref.watch(handoffFolderProvider) != null) const _HandoffCard(),
         const _RecipesCard(),
-        if (ref.watch(updaterProvider) case final updater?) _UpdateCard(updater),
+        const ResearchModeCard(),
+        const ProblemReportsCard(),
+        if (ref.watch(updaterProvider) case final updater?) UpdateCard(updater),
         const AppLockCard(),
         const HintsCard(),
         const SyncCard(),
@@ -671,14 +677,26 @@ final _careerFileProvider = FutureProvider<CareerFileStatus>((ref) {
   return CareerFileSync(ref.watch(sessionProvider).book).status();
 });
 
+/// The keys of the career file applied here that Udyoga does not use.
+final _careerFileUnknownProvider = FutureProvider<List<String>>((ref) {
+  ref.watch(revisionProvider);
+  return CareerFile.unknownKeysApplied(ref.watch(sessionProvider).book);
+});
+
 /// Where the career file in force came from: this device's folder, or
-/// another device through sync. Removing it from sync tombstones every row.
+/// another device through sync, and any keys in it Udyoga does not use.
+/// Removing it from sync tombstones every row.
 class _CareerFileCard extends ConsumerWidget {
   const _CareerFileCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(_careerFileProvider).value;
+    final unknown = ref.watch(_careerFileUnknownProvider).value ?? const <String>[];
+    final filePlans = [
+      for (final p in ref.watch(searchPlansProvider).value ?? const <SearchPlan>[])
+        if (p.origin == PlanOrigin.file) p,
+    ];
     if (s == null) return const SizedBox.shrink();
     final updated = DateTime.tryParse(s.updated ?? '')?.toLocal();
     final when = updated == null ? '' : DateFormat('d MMM y, HH:mm').format(updated);
@@ -698,6 +716,22 @@ class _CareerFileCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(line),
+          if (s.origin != CareerFileOrigin.none)
+            Text(
+              filePlans.isEmpty
+                  ? 'Search plans from it: none (write them under "targets", "plans").'
+                  : 'Search plans from it: ${filePlans.map((p) => p.places.isEmpty ? p.name : '${p.name} (${p.places.map((a) => a.place).join(', ')})').join('; ')}.',
+              key: const ValueKey('careerfile.plans'),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          if (unknown.isNotEmpty && s.origin != CareerFileOrigin.none) ...[
+            const SizedBox(height: 4),
+            Text(
+              unknownKeysLine(unknown),
+              key: const ValueKey('careerfile.unknown'),
+              style: TextStyle(color: Status.warning.color),
+            ),
+          ],
           const SizedBox(height: 4),
           Text(
             s.sharing
@@ -828,9 +862,10 @@ final _updateOnStartProvider = FutureProvider<bool>((ref) {
   return ref.watch(sessionProvider).book.updateOnStart();
 });
 
-/// This version, and a newer one when GitHub has it, installed from here.
-class _UpdateCard extends ConsumerWidget {
-  const _UpdateCard(this.updater);
+/// This version with its channel, a newer one when GitHub has it, installed
+/// from here, the test-build switch and the way back to stable.
+class UpdateCard extends ConsumerWidget {
+  const UpdateCard(this.updater, {super.key});
   final Updater updater;
 
   @override
@@ -839,6 +874,8 @@ class _UpdateCard extends ConsumerWidget {
     final release = update.value;
     final onStart = ref.watch(_updateOnStartProvider).value ?? true;
     final asked = ref.watch(updateAskedProvider);
+    final channel = ref.watch(updateChannelProvider).value ?? UpdateChannel.stable;
+    final current = versionLabel(updater.current);
     return SectionCard(
       title: 'Updates',
       trailing: TextButton(
@@ -854,11 +891,13 @@ class _UpdateCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(switch (update) {
-            AsyncLoading() => 'Udyoga ${updater.current}. Looking for a newer version…',
-            AsyncError(:final error) => 'Udyoga ${updater.current}. Could not check: $error',
-            _ when release == null && !asked && !onStart => 'Udyoga ${updater.current}.',
-            _ when release == null => 'Udyoga ${updater.current} is the newest version.',
-            _ => 'Udyoga ${release.version} is out (this is ${updater.current}).',
+            AsyncLoading() => 'Udyoga $current. Looking for a newer version…',
+            AsyncError(:final error) =>
+              'Udyoga $current. Could not check: $error Check the internet connection, then press '
+                  'Check again.',
+            _ when release == null && !asked && !onStart => 'Udyoga $current.',
+            _ when release == null => 'Udyoga $current is the newest version.',
+            _ => 'Udyoga ${versionLabel(release.version)} is out (this is $current).',
           }),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -867,6 +906,32 @@ class _UpdateCard extends ConsumerWidget {
             value: onStart,
             onChanged: (v) => ref.mutate((s) => s.book.setUpdateOnStart(v)),
           ),
+          SwitchListTile(
+            key: const ValueKey('update.testBuilds'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Get test builds'),
+            subtitle: const Text(
+              'Try new features before everyone else. A test build can have rough edges; Go back to stable '
+              'returns you to the normal versions at any time.',
+            ),
+            value: channel == UpdateChannel.test,
+            onChanged: (v) async {
+              await ref.mutate((s) => s.book.setUpdateChannel(v ? UpdateChannel.test : UpdateChannel.stable));
+              ref.read(updateAskedProvider.notifier).ask();
+              ref.invalidate(updateProvider);
+            },
+          ),
+          if (channel == UpdateChannel.test || isTestBuild(updater.current))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('update.backToStable'),
+                onPressed: () => goBackToStable(context, ref, updater),
+                icon: const Icon(Icons.undo),
+                label: const Text('Go back to stable'),
+              ),
+            ),
+          const SizedBox(height: 8),
           if (release != null && !update.isLoading) ...[
             if (release.notes.isNotEmpty) ...[
               Text(release.notes, maxLines: 8, overflow: TextOverflow.ellipsis),
@@ -918,6 +983,98 @@ Future<void> offerUpdate(BuildContext context, Updater updater, Release release)
     ),
   );
   if (go == true && context.mounted) await installUpdate(context, updater, release);
+}
+
+/// Turns test builds off and, on Windows and Linux, offers the newest stable
+/// version even when it is older than this test build, installed through the
+/// same checked path as an update. A phone cannot install an older version
+/// over a newer one, so Android waits for the next stable version, which
+/// installs as a normal update. Nothing is uninstalled.
+Future<void> goBackToStable(BuildContext context, WidgetRef ref, Updater updater) async {
+  Future<void> stable() async {
+    await ref.mutate((s) => s.book.setUpdateChannel(UpdateChannel.stable));
+    ref.invalidate(updateProvider);
+  }
+
+  Future<void> tell(String title, String message) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(width: 480, child: Text(message)),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
+
+  if (!isTestBuild(updater.current)) {
+    await stable();
+    if (context.mounted) {
+      await tell(
+        'Test builds are off',
+        'You already have a stable version (${updater.current}), so nothing needs installing. Udyoga will '
+            'offer only stable versions from now on.',
+      );
+    }
+    return;
+  }
+  if (updater.os == 'android') {
+    await stable();
+    if (context.mounted) {
+      await tell(
+        'Back to stable updates',
+        'Test builds are off. You keep ${versionLabel(updater.current)} for now, because a phone cannot '
+            'install an older version over a newer one. The next stable version is newer than this test '
+            'build, so it will install as a normal update when it comes out. Nothing is uninstalled and your '
+            'data stays as it is.',
+      );
+    }
+    return;
+  }
+  final Release? found;
+  try {
+    found = await updater.newestStable();
+  } on Object catch (e) {
+    if (context.mounted) {
+      showMessage(
+        context,
+        'Could not find the stable version: ${describeError(e)} Nothing was changed. Check the internet '
+        'connection and try again.',
+      );
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  if (found == null) {
+    return showMessage(
+      context,
+      'GitHub lists no stable version for this device yet, so nothing was changed. Try again later.',
+    );
+  }
+  final release = found;
+  final older = isNewer(updater.current, release.version);
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Go back to Udyoga ${release.version}?'),
+      content: SizedBox(
+        width: 480,
+        child: Text(
+          'This installs the stable version ${release.version} in place of ${versionLabel(updater.current)}'
+          '${older ? ', even though it is older' : ''}. It is checked against its published checksum first. '
+          'Your data stays as it is, and test builds are turned off.',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text('Install ${release.version}'),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  await stable();
+  if (context.mounted) await installUpdate(context, updater, release);
 }
 
 /// Downloads, checks and installs [release], then offers a restart on Linux.

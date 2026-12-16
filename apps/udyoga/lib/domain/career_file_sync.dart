@@ -18,6 +18,8 @@ import 'package:drift/drift.dart';
 import '../db/database.dart';
 import 'book.dart';
 import 'career_file.dart';
+import 'feeds.dart' show Posting;
+import 'listing_check.dart' show isJobAdvert;
 
 /// The largest file that is synced; a bigger one is skipped and reported.
 const careerFileMaxBytes = 512 * 1024;
@@ -30,6 +32,72 @@ final _plan = RegExp(r'^settings/vidya-[A-Za-z0-9._-]+\.json$');
 final _recipe = RegExp(r'^recipes/[A-Za-z0-9._-]+\.json$');
 
 /// Kinds of synced career-file rows.
+/// A Vidya plan with its links to single job adverts taken out, and those
+/// adverts as postings for Jobs. Adverts close, so they are not study
+/// material: Vidya would keep a closed one as "next up" for ever, while
+/// Jobs checks and tracks it. Looks in every `items` list (objects with a
+/// `url`) and `resources` list (lines holding a link) in the plan. Each
+/// posting is titled by its item, or by the enclosing topic when the item
+/// has no title of its own. Text that is not a JSON object comes back as is.
+({String plan, List<Posting> adverts}) splitPlanAdverts(String text) {
+  Object? json;
+  try {
+    json = jsonDecode(text);
+  } on FormatException {
+    return (plan: text, adverts: const []);
+  }
+  if (json is! Map) return (plan: text, adverts: const []);
+  final adverts = <Posting>[];
+  final seen = <String>{};
+  void keep(String url, String title, String context) {
+    if (!seen.add(url)) return;
+    final t = title.trim().isNotEmpty && !title.trim().startsWith('http') ? title.trim() : context.trim();
+    adverts.add(Posting(source: 'career-file', sourceId: url, title: t.isEmpty ? url : t, url: url));
+  }
+
+  final link = RegExp(r'https?://[^\s<>"]+');
+  Object? walk(Object? v, String context) {
+    if (v is List) return [for (final x in v) walk(x, context)];
+    if (v is! Map) return v;
+    final here = v['title'] is String ? v['title'] as String : context;
+    final out = <String, Object?>{};
+    for (final MapEntry(:key, :value) in v.entries) {
+      if (key == 'items' && value is List) {
+        final kept = <Object?>[];
+        for (final i in value) {
+          final url = i is Map && i['url'] is String ? i['url'] as String : '';
+          if (isJobAdvert(url)) {
+            keep(url, (i as Map)['title'] is String ? i['title'] as String : '', here);
+          } else {
+            kept.add(walk(i, here));
+          }
+        }
+        out['$key'] = kept;
+      } else if (key == 'resources' && value is List) {
+        final kept = <Object?>[];
+        for (final r in value) {
+          final url = r is String ? (link.firstMatch(r)?.group(0) ?? '') : '';
+          if (isJobAdvert(url)) {
+            final rest = (r as String)
+                .replaceFirst(url, '')
+                .replaceAll(RegExp(r'^[\s—–:\-|]+|[\s—–:\-|]+$'), '');
+            keep(url, rest, here);
+          } else {
+            kept.add(walk(r, here));
+          }
+        }
+        out['$key'] = kept;
+      } else {
+        out['$key'] = walk(value, here);
+      }
+    }
+    return out;
+  }
+
+  final plan = walk(json, '');
+  return adverts.isEmpty ? (plan: text, adverts: const []) : (plan: jsonEncode(plan), adverts: adverts);
+}
+
 abstract final class CareerFileKinds {
   static const settings = 'settings';
   static const vidyaPlan = 'vidya-plan';
@@ -231,8 +299,8 @@ class CareerFileSync {
   Future<void> share() => book.setPref(careerFileSharePref, true);
 
   /// Keeps the Vidya plan rows (bridge_study_plans) in step with the synced
-  /// plans: one row per `settings/vidya-*.json`, written only when its plan
-  /// differs, so devices that all run this write nothing twice; a removed
+  /// plans: one row per `settings/vidya-*.json`, without its job adverts
+  /// (they are added to Jobs instead), written only when its plan differs, so devices that all run this write nothing twice; a removed
   /// file's plan row is tombstoned. Returns how many rows changed.
   Future<int> syncPlans({required String now}) async {
     var changed = 0;
@@ -253,13 +321,18 @@ class CareerFileSync {
         }
         continue;
       }
-      if (row != null && !row.deleted && row.plan == doc.content) continue;
+      // Job adverts go to Jobs, the rest to Vidya (see [splitPlanAdverts]).
+      final (:plan, :adverts) = splitPlanAdverts(doc.content);
+      if (adverts.isNotEmpty) {
+        await book.importPostings(adverts, await book.profile(), today: now.substring(0, 10));
+      }
+      if (row != null && !row.deleted && row.plan == plan) continue;
       await book.save(
         db.bridgeStudyPlans,
         BridgeStudyPlansCompanion.insert(
           id: id,
           source: 'udyoga',
-          plan: doc.content,
+          plan: plan,
           updated: doc.updated,
           deleted: const Value(false),
         ),

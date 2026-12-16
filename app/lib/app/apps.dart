@@ -24,10 +24,10 @@ final suiteApps = <SuiteApp>[
 /// and verified by `app/test/managed_apps_test.dart`).
 const suiteAppVersions = <String, String>{
   'artha': '0.2.0-beta.15',
-  'udyoga': '0.11.0',
+  'udyoga': '0.12.3',
   'anveshana': '0.17.0',
   'vahana': '0.2.1',
-  'vidya': '0.5.0',
+  'vidya': '0.6.1',
   'bhojana': '0.9.1',
   'vani': '0.2.0',
 };

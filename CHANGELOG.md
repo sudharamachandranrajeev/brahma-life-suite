@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.20.0 (2026-12-16)
+
+- **Built-in module upgrades**: pulled the latest upstream `main` releases for **Udyoga (`0.11.0` → `0.12.3`)** (Case Studies, Profile Interview, Question Inventory, Employer Notes, Form Fill, Research Mode, Learn Use) and **Vidya (`0.5.0` → `0.6.1`)** (Work Log, Work Topics, spoken interview improvements), and refreshed bundled version badges in Home and **Settings → Manage apps**.
+
 ## 1.19.0 (2026-12-16)
 
 - **Android native in-suite APK installer**: added `dev.brahma.app/update` (`installApk`) in `MainActivity.kt` with a strictly scoped `FileProvider` (`update_paths.xml`) and `REQUEST_INSTALL_PACKAGES` permission, enabling SHA-256-verified in-app companion APK installs and updates on Android.

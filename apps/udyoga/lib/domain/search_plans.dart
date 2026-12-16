@@ -113,6 +113,7 @@ class SearchPlan {
     this.paused = false,
     this.origin = PlanOrigin.user,
     this.seed = '',
+    this.order,
   });
 
   /// The profile's own search, as the default plan.
@@ -159,6 +160,12 @@ class SearchPlan {
   /// The career file's version of it, so the file only overwrites it when
   /// the file changes.
   final String seed;
+
+  /// Where the plan sits among plans of the same priority: its place in
+  /// the career file's list, or after them for one added in the app
+  /// ([userPlanOrder] on). Null for a plan stored before plans had an
+  /// order; those come last, by name.
+  final int? order;
 
   bool get immediate => priority == PlanPriority.immediate;
   bool get isDefault => id == defaultPlanId;
@@ -217,6 +224,7 @@ class SearchPlan {
       paused: j['paused'] == true,
       origin: str(j['origin']).isNotEmpty ? str(j['origin']) : origin,
       seed: str(j['seed']),
+      order: intOf(j['order']),
     );
   }
 
@@ -237,13 +245,15 @@ class SearchPlan {
     'paused': paused,
     'origin': origin,
     'seed': seed,
+    if (order != null) 'order': order,
   };
 
   /// What the career file said, as a short fingerprint.
   String get fingerprint {
     final j = toJson()
       ..remove('seed')
-      ..remove('origin');
+      ..remove('origin')
+      ..remove('order');
     return 'seed:${_fnv(jsonEncode(j))}';
   }
 
@@ -265,6 +275,7 @@ class SearchPlan {
     bool? paused,
     String? origin,
     String? seed,
+    int? order,
   }) => SearchPlan(
     id: id,
     name: name ?? this.name,
@@ -282,6 +293,7 @@ class SearchPlan {
     paused: paused ?? this.paused,
     origin: origin ?? this.origin,
     seed: seed ?? this.seed,
+    order: order ?? this.order,
   );
 
   /// The countries searched, given the profile [p].
@@ -432,10 +444,22 @@ class PlanRun {
       !plan.paused && !nextFor(plan, now, background: background).isAfter(now);
 }
 
-/// The plans in run order: immediate ones first, then by name.
+/// The order of the first plan added in the app: after any career-file
+/// plan (those are numbered from 0 in file order).
+const userPlanOrder = 1000;
+
+/// The plans in run order: immediate ones first, then in the person's order
+/// (the career file's, then plans added in the app as they were added),
+/// then by name for plans stored before plans had an order.
 List<SearchPlan> inRunOrder(Iterable<SearchPlan> plans) => [...plans]
   ..sort((a, b) {
     if (a.immediate != b.immediate) return a.immediate ? -1 : 1;
+    final (x, y) = (a.order, b.order);
+    if (x != y) {
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return x.compareTo(y);
+    }
     return a.name.toLowerCase().compareTo(b.name.toLowerCase());
   });
 
@@ -484,6 +508,13 @@ extension PlanBook on CareerBook {
   /// keeps its seed, so the file overwrites it only when the file changes.
   Future<void> savePlan(SearchPlan plan) async {
     final key = '$prefix${plan.id}';
+    if (plan.order == null && plan.origin == PlanOrigin.user) {
+      // A plan made in the app goes after the others.
+      final stored = await _stored();
+      final known = stored[plan.id]?.plan.order;
+      final last = stored.values.map((s) => s.plan.order ?? -1).fold(userPlanOrder - 1, math.max);
+      plan = plan.copyWith(order: known ?? last + 1);
+    }
     await save(
       db.prefs,
       PrefsCompanion.insert(id: key, value: jsonEncode(plan.toJson()), deleted: const Value(false)),
@@ -515,8 +546,19 @@ extension PlanBook on CareerBook {
       if (s.id.isEmpty || s.isDefault || !ids.add(s.id)) continue;
       final mark = s.fingerprint;
       final known = stored[s.id];
-      if (known != null && (known.deleted || known.plan.seed == mark)) continue;
-      await savePlan(s.copyWith(origin: PlanOrigin.file, seed: mark, paused: known?.plan.paused ?? s.paused));
+      final order = ids.length - 1;
+      if (known != null && !known.deleted && known.plan.seed == mark) {
+        // Same plan, moved in the file: only its place changes.
+        if (known.plan.order != order) {
+          await savePlan(known.plan.copyWith(order: order));
+          wrote++;
+        }
+        continue;
+      }
+      if (known != null && known.deleted) continue;
+      await savePlan(
+        s.copyWith(origin: PlanOrigin.file, seed: mark, paused: known?.plan.paused ?? s.paused, order: order),
+      );
       wrote++;
     }
     for (final MapEntry(key: id, value: s) in stored.entries) {
@@ -556,5 +598,31 @@ List<String> livePlansOf(Job j, Iterable<SearchPlan> plans) {
   return [
     for (final id in planIdsOf(j.plans))
       if (known.contains(id)) id,
+  ];
+}
+
+/// The plans picked by [ids], in [plans]' order; ids of plans that are
+/// gone are left out. Empty means none is picked.
+List<SearchPlan> pickedOf(List<SearchPlan> plans, Set<String> ids) => [
+  for (final p in plans)
+    if (ids.contains(p.id)) p,
+];
+
+/// The plans a search on the job sites uses: the [picked] ones, else every
+/// plan that is not paused (all of them when every plan is paused).
+List<SearchPlan> plansToSearch(List<SearchPlan> plans, List<SearchPlan> picked) {
+  if (picked.isNotEmpty) return picked;
+  final live = plans.where((p) => !p.paused).toList();
+  return live.isEmpty ? plans : live;
+}
+
+/// The areas of [plans] together, for the profile [p]: each place once
+/// (the first plan's radius and country win).
+List<HomeArea> areasOfPlans(Iterable<SearchPlan> plans, CandidateProfile p) {
+  final seen = <String>{};
+  return [
+    for (final pl in plans)
+      for (final a in pl.areasFor(p))
+        if (seen.add('${a.place.trim().toLowerCase()}|${a.country}')) a,
   ];
 }

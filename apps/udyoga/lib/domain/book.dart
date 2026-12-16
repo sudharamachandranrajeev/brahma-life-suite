@@ -6,6 +6,7 @@ import 'package:interview_engine/interview_engine.dart' show CoachPrefs, Intervi
 
 import '../db/database.dart';
 import 'ai.dart';
+import 'career_maps.dart' show mapsToPrune;
 import 'companion_book.dart';
 import 'conversations.dart';
 import 'eligibility.dart';
@@ -26,6 +27,7 @@ import 'resume.dart';
 import 'saved_searches.dart';
 import 'search_plans.dart' show withPlan;
 import 'subscription.dart';
+import 'update.dart' show UpdateChannel;
 import 'vidya_link.dart';
 import 'work_rights.dart';
 
@@ -81,6 +83,9 @@ abstract final class PrefKeys {
 abstract final class LocalKeys {
   static const feedsChecked = 'udyoga.feeds.checked';
 
+  /// The search plans picked on the Jobs page (a JSON list of plan ids).
+  static const pickedPlans = 'udyoga.jobs.pickedPlans';
+
   /// When the employer and site watches and the recipes last answered.
   static const extrasChecked = 'udyoga.extras.checked';
   static const aiChecked = 'udyoga.ai.checked';
@@ -94,6 +99,9 @@ abstract final class LocalKeys {
 
   /// 'off' when Udyoga should not look for a new version at start.
   static const updateOnStart = 'udyoga.update.on_start';
+
+  /// 'test' when this device takes test builds; stable otherwise.
+  static const updateChannel = 'udyoga.update.channel';
 
   /// Folders on this device to read documents from, JSON list of paths.
   static const documentFolders = 'udyoga.documents.folders';
@@ -125,6 +133,10 @@ abstract final class LocalKeys {
   /// The fingerprint of the career file's settings last applied here, so
   /// the profile takes the file's values only when the file changes.
   static const careerFile = 'udyoga.careerfile.applied';
+
+  /// The keys in the career file last applied here that Udyoga does not
+  /// use, JSON list, so Settings can name them.
+  static const careerFileUnknown = 'udyoga.careerfile.unknown';
 
   /// The spoken round's settings on this device (RoundSettings as JSON).
   static const roundSettings = 'udyoga.interview.round';
@@ -439,6 +451,13 @@ class CareerBook {
   Future<bool> updateOnStart() async => await db.localSetting(LocalKeys.updateOnStart) != 'off';
 
   Future<void> setUpdateOnStart(bool on) => db.setLocalSetting(LocalKeys.updateOnStart, on ? 'on' : 'off');
+
+  /// Which releases this device takes (stable unless the user asked for
+  /// test builds). Kept on this device only.
+  Future<UpdateChannel> updateChannel() async =>
+      UpdateChannel.of(await db.localSetting(LocalKeys.updateChannel));
+
+  Future<void> setUpdateChannel(UpdateChannel c) => db.setLocalSetting(LocalKeys.updateChannel, c.name);
 
   /// The folders this device reads documents from.
   Future<List<String>> documentFolders() async =>
@@ -1223,7 +1242,9 @@ class CareerBook {
   }
 
   /// How many reports of a kind are kept; older ones are deleted. Employer
-  /// research keeps the newest per employer, up to the cap.
+  /// research keeps the newest per employer, up to the cap. Career maps
+  /// keep the cap per objective, and pinned maps on top
+  /// (lib/domain/career_maps.dart).
   static const reportCaps = {'assessment': 12, 'career_map': 12, 'employer': 100};
 
   /// The cap for the other kinds (LinkedIn drafts and the like).
@@ -1245,6 +1266,8 @@ class CareerBook {
         final name = str(decodeObject(r.content)['employer']).toLowerCase().trim();
         if (!seen.add(name) || seen.length > cap) drop.add(r);
       }
+    } else if (kind == 'career_map') {
+      drop.addAll(mapsToPrune(rows, cap: cap));
     } else {
       drop.addAll(rows.skip(cap));
     }

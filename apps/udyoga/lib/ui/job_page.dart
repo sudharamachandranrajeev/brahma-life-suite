@@ -8,6 +8,7 @@ import '../app/providers.dart';
 import '../db/database.dart';
 import '../domain/countries.dart';
 import '../domain/insights.dart';
+import '../domain/interview_help.dart' show HelpPoint;
 import '../domain/expiry.dart';
 import '../domain/json.dart';
 import '../domain/listing_check.dart';
@@ -15,12 +16,15 @@ import '../domain/matching.dart';
 import '../domain/n8n.dart';
 import '../domain/pipeline.dart';
 import '../domain/resume.dart';
+import '../domain/skip_reasons.dart';
 import '../domain/vidya_link.dart';
 import 'applications_page.dart';
 import 'area_profile_card.dart';
 import 'common.dart';
+import 'employer_notes_ui.dart';
 import 'contacts_page.dart';
 import 'eligibility_view.dart';
+import 'help_me.dart';
 import 'sponsor_route_view.dart';
 import 'care_finder_page.dart' show JobStanceLine;
 import 'employer_cards.dart';
@@ -30,6 +34,7 @@ import 'kit/kit.dart';
 import 'look.dart';
 import 'resume_page.dart';
 import 'site_page.dart';
+import 'skip_reasons_ui.dart';
 import 'vidya_practice_ui.dart' show JobReadinessCard;
 
 const _verdicts = {
@@ -45,6 +50,11 @@ const _severity = {
   'major': ('Major gap', Status.serious),
   'minor': ('Minor gap', Status.warning),
 };
+
+/// Jobs whose application is starting ("Apply for this job" or "Already
+/// applied?" pressed and not yet done), so a double press opens one set of
+/// pages.
+final _starting = <String>{};
 
 /// Notes that the job page was opened, once a day, for the archive's
 /// "viewed only" (domain/expiry.dart).
@@ -182,6 +192,7 @@ class JobPage extends ConsumerWidget {
             ),
           ),
         EligibilityCard(j),
+        AdvertMapCard(j),
         SponsorRouteCard(j),
         JobStanceLine(j),
         Wrap(
@@ -194,17 +205,38 @@ class JobPage extends ConsumerWidget {
                 icon: const Icon(Icons.bookmark_outline),
                 label: const Text('Save'),
               ),
-            if (j.status == 'new' || j.status == 'saved')
+            if (j.status == 'new' || j.status == 'saved') ...[
               OutlinedButton.icon(
-                onPressed: () => ref.mutate((s) => s.book.setJobStatus(id, 'dismissed')),
+                key: const Key('job-not-for-me'),
+                onPressed: () => markJobsAndAsk(context, ref, [j], SkipKind.notForMe),
                 icon: const Icon(Icons.thumb_down_outlined),
                 label: const Text('Not for me'),
               ),
+              Tooltip(
+                message: 'Mark that you did not apply, and say why if you like',
+                child: OutlinedButton.icon(
+                  key: const Key('job-didnt-apply'),
+                  onPressed: () => markJobsAndAsk(context, ref, [j], SkipKind.didntApply),
+                  icon: const Icon(Icons.do_not_disturb_on_outlined),
+                  label: const Text("Didn't apply"),
+                ),
+              ),
+            ],
             if (j.status == 'dismissed')
               OutlinedButton.icon(
-                onPressed: () => ref.mutate((s) => s.book.setJobStatus(id, 'saved')),
+                key: const Key('job-restore'),
+                onPressed: () => ref.mutate((s) => s.book.undoMarking(id)),
                 icon: const Icon(Icons.undo),
                 label: const Text('Restore'),
+              ),
+            if (application == null)
+              Tooltip(
+                message: 'Record an application you sent or started outside Udyoga',
+                child: TextButton(
+                  key: const Key('job-already-applied'),
+                  onPressed: () => _alreadyApplied(context, ref, j),
+                  child: const Text('Already applied?'),
+                ),
               ),
             if (j.status == 'saved' || application != null)
               OutlinedButton.icon(
@@ -228,6 +260,7 @@ class JobPage extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 16),
+        SkipReasonsCard(j),
         JobReadinessCard(id),
         if (j.notes.isNotEmpty) SectionCard(title: 'Notes', child: SelectableText(j.notes)),
         SectionCard(
@@ -246,12 +279,13 @@ class JobPage extends ConsumerWidget {
                   'The AI reads the advert, researches the employer and the pay, and tells you honestly how '
                   'you match: what you meet, the gaps, your real chances and how to apply.',
                 )
-              : FitView(fit),
+              : FitView(fit, job: j),
         ),
         if (ref.watch(profileProvider).value case final p? when fit == null && j.fitBy == 'local')
           SectionCard(title: 'Why ${j.fit ?? 0}%', child: QuickMatchView(fitOf(j, p))),
         PayChangeCard(j),
         EmployerCard(j),
+        if (j.company.isNotEmpty) EmployerNotesCard(j.company, jobId: j.id),
         AreaProfileCard(j),
         SectionCard(
           title: 'Tailored CV',
@@ -408,11 +442,38 @@ class JobPage extends ConsumerWidget {
     if (context.mounted) showMessage(context, n == 0 ? 'No new contacts found.' : 'Added $n contacts.');
   }
 
+  /// "Apply for this job": starts the application as Preparing and opens
+  /// the job's site in Udyoga with the side panel beside it. The site page
+  /// notices the confirmation page and asks "Application sent?". Closing
+  /// the site lands on the application.
   Future<void> _apply(BuildContext context, WidgetRef ref, Job j) async {
+    // A second press while the first is still starting opens nothing more.
+    if (!_starting.add(j.id)) return;
+    try {
+      final appId = await ref.mutate((s) => s.book.applyFor(j, today: today()));
+      if (!context.mounted) return;
+      final nav = Navigator.of(context);
+      unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
+      if (j.url.isEmpty) {
+        showMessage(
+          context,
+          'This job has no web address. Your answers are on the application, ready to copy.',
+        );
+        return;
+      }
+      unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+    } finally {
+      _starting.remove(j.id);
+    }
+  }
+
+  /// "Already applied?": the application was sent, or started, outside
+  /// Udyoga.
+  Future<void> _alreadyApplied(BuildContext context, WidgetRef ref, Job j) async {
     final sent = await showDialog<bool>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Apply'),
+        title: const Text('Already applied?'),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, true),
@@ -433,15 +494,19 @@ class JobPage extends ConsumerWidget {
         ],
       ),
     );
-    if (sent == null || !context.mounted) return;
-    final appId = await ref.mutate((s) => s.book.applyFor(j, today: today(), sent: sent));
-    if (!context.mounted) return;
-    final nav = Navigator.of(context);
-    unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
-    // Preparing: the site opens in Udyoga with the answers beside it, and
-    // closing it lands on the application.
-    if (j.url.isNotEmpty && !sent) {
-      unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+    if (sent == null || !context.mounted || !_starting.add(j.id)) return;
+    try {
+      final appId = await ref.mutate((s) => s.book.applyFor(j, today: today(), sent: sent));
+      if (!context.mounted) return;
+      final nav = Navigator.of(context);
+      unawaited(nav.push(MaterialPageRoute(builder: (_) => ApplicationPage(appId))));
+      // Preparing: the site opens in Udyoga with the answers beside it, and
+      // closing it lands on the application.
+      if (j.url.isNotEmpty && !sent) {
+        unawaited(openSite(context, url: j.url, title: j.title, applicationId: appId));
+      }
+    } finally {
+      _starting.remove(j.id);
     }
   }
 
@@ -469,7 +534,10 @@ class JobPage extends ConsumerWidget {
     )) {
       return;
     }
-    await ref.mutate((s) => s.book.remove(s.db.jobListings, j.id));
+    await ref.mutate((s) async {
+      await s.book.deleteSkipsOf(j.id);
+      await s.book.remove(s.db.jobListings, j.id);
+    });
     if (context.mounted) Navigator.of(context).maybePop();
   }
 }
@@ -579,8 +647,11 @@ class QuickMatchView extends StatelessWidget {
 
 /// A fit assessment, laid out to read top-down.
 class FitView extends StatelessWidget {
-  const FitView(this.fit, {super.key});
+  const FitView(this.fit, {super.key, this.job});
   final FitAssessment fit;
+
+  /// The job assessed, for "Help me" on each gap.
+  final Job? job;
 
   @override
   Widget build(BuildContext context) {
@@ -617,6 +688,19 @@ class FitView extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 20, top: 2),
                       child: SelectableText(str(g['mitigation'])),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: HelpMeButton(
+                      HelpPoint(
+                        'help.fit.gap',
+                        asks: str(g['requirement']),
+                        detail: str(g['mitigation']),
+                        jobTitle: job?.title ?? '',
+                        employer: job?.company ?? '',
+                        advert: job?.description ?? '',
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

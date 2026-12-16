@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:udyoga/app/page_tools.dart' show recipesProvider;
 import 'package:udyoga/db/database.dart';
 import 'package:udyoga/domain/ats.dart';
 import 'package:udyoga/domain/employers.dart';
@@ -38,7 +40,9 @@ void main() {
     await h.open(seed: (b) => b.saveProfile(sampleProfile));
     await h.run();
     await openPage(h, tester);
-    await h.tap(find.byTooltip('Read this page'));
+    // Less used tools are under More.
+    await h.tap(find.byKey(const ValueKey('site.more')));
+    await h.tapText('Read this page');
     expect(find.text('Found on this page'), findsOneWidget);
     expect(find.text('Job: Records Clerk'), findsOneWidget);
     expect(find.text('Person: Sam Placeholder'), findsOneWidget);
@@ -87,7 +91,14 @@ void main() {
     await h.run();
     await openPage(h, tester);
     await h.settle();
-    await h.tap(find.byTooltip('Fill a text box'));
+    // The recipes are read from disk: More lists Fill a text box once they are.
+    final scope = ProviderScope.containerOf(tester.element(find.byType(SitePage)));
+    for (var i = 0; i < 20 && !scope.read(recipesProvider).hasValue; i++) {
+      await h.settle();
+    }
+    expect(scope.read(recipesProvider).value?.recipes, isNotEmpty);
+    await h.tap(find.byKey(const ValueKey('site.more')));
+    await h.tapText('Fill a text box');
     await tester.enterText(find.byType(TextField).last, 'Hello Sam, a short note.');
     await h.tapText('Preview');
     expect(find.text('Dry run: nothing is filled yet'), findsOneWidget);

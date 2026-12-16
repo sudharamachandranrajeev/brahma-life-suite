@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.19.0';
+const latestReleaseVersion = '1.20.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.20.0',
+    date: '2026-12-16',
+    highlights: [
+      'Built-in module upgrades (Udyoga v0.12.3 & Vidya v0.6.1): pulled the latest upstream releases for Udyoga (Case Studies, Profile Interview, Question Inventory, Employer Notes, Form Fill, Research Mode, Learn Use) and Vidya (Work Log, Work Topics, spoken interview polish) with updated Home & Manage apps version badges.',
+    ],
+  ),
   ReleaseNote(
     version: '1.19.0',
     date: '2026-12-16',

@@ -137,7 +137,7 @@ void main() {
       final r = await Refresher(book, quietClient(), feeds: [feed]).run(today: today);
       expect(r.plansRun, ['Near home']);
       feed.asked.clear();
-      final now = await Refresher(book, quietClient(), feeds: [feed]).run(today: today, onlyPlan: 'gulf');
+      final now = await Refresher(book, quietClient(), feeds: [feed]).run(today: today, onlyPlans: {'gulf'});
       expect(now.plansRun, ['Gulf backup'], reason: 'Search now runs a paused plan too');
       expect(feed.asked.every((q) => q.country == 'AE'), isTrue);
     });
@@ -170,7 +170,7 @@ void main() {
       );
       await Refresher(book, quietClient(), feeds: [adzuna]).run(today: today);
       expect(adzuna.asked.length, first);
-      await Refresher(book, quietClient(), feeds: [adzuna]).run(today: today, onlyPlan: 'near');
+      await Refresher(book, quietClient(), feeds: [adzuna]).run(today: today, onlyPlans: {'near'});
       expect(adzuna.asked.length, greaterThan(first));
     });
 

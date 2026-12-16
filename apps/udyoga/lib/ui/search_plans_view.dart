@@ -32,18 +32,19 @@ int newOnPlan(SearchPlan plan, Iterable<Job> jobs) =>
     jobs.where((j) => j.status == 'new' && j.expired == null && planIdsOf(j.plans).contains(plan.id)).length;
 
 /// The search plans on the Jobs page: each with its priority, when it last
-/// ran and runs next, and how many new matches it has. Tap a plan to show
-/// only its jobs; its menu searches now, edits, pauses or removes it.
+/// ran and runs next, and how many new matches it has. Tap plans to pick
+/// one or more: the list shows their jobs, and the job-site search and
+/// "Search job sites" links use their places. A plan's menu searches now,
+/// edits, pauses or removes it.
 class SearchPlansSection extends ConsumerWidget {
-  const SearchPlansSection({super.key, required this.selected, required this.onSelect});
-
-  /// The plan whose jobs are shown, or null for all.
-  final String? selected;
-  final ValueChanged<String?> onSelect;
+  const SearchPlansSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plans = ref.watch(searchPlansProvider).value ?? const <SearchPlan>[];
+    final picked = pickedOf(plans, ref.watch(pickedPlansProvider));
+    final pickedIds = {for (final p in picked) p.id};
+    final pick = ref.read(pickedPlansProvider.notifier);
     final runs = ref.watch(planRunsProvider).value ?? const <String, PlanRun>{};
     final jobs = ref.watch(jobsProvider).value ?? const <Job>[];
     final running = ref.watch(refreshProvider).running;
@@ -61,9 +62,13 @@ class SearchPlansSection extends ConsumerWidget {
               const Subhead('Search plans'),
               TextButton.icon(
                 key: const Key('plans-search-all'),
-                onPressed: running ? null : () => _search(context, ref, null),
+                onPressed: running ? null : () => _search(context, ref, picked.isEmpty ? null : pickedIds),
                 icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Search all now'),
+                label: Text(switch (picked.length) {
+                  0 => 'Search all now',
+                  1 => 'Search this plan now',
+                  _ => 'Search ${picked.length} plans now',
+                }),
               ),
               TextButton.icon(
                 key: const Key('plans-add'),
@@ -77,12 +82,12 @@ class SearchPlansSection extends ConsumerWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (plans.length > 1 || selected != null)
+              if (plans.length > 1 || picked.isNotEmpty)
                 ChoiceChip(
                   key: const Key('plan-all'),
                   label: const Text('All plans'),
-                  selected: selected == null,
-                  onSelected: (_) => onSelect(null),
+                  selected: picked.isEmpty,
+                  onSelected: (_) => pick.set(const {}),
                 ),
               for (final p in plans)
                 _PlanChip(
@@ -90,13 +95,21 @@ class SearchPlansSection extends ConsumerWidget {
                   run: runs[p.id] ?? const PlanRun(),
                   fresh: newOnPlan(p, jobs),
                   now: now,
-                  selected: selected == p.id,
-                  onTap: () => onSelect(selected == p.id ? null : p.id),
+                  selected: pickedIds.contains(p.id),
+                  onTap: () => pick.toggle(p.id),
                   onMenu: () => _menu(context, ref, p),
                 ),
             ],
           ),
           const SizedBox(height: 4),
+          if (picked.isNotEmpty)
+            Text(
+              'Showing jobs from ${picked.map((p) => p.name).join(', ')}. '
+              'Searches use ${picked.length == 1 ? 'its' : 'their'} places: '
+              '${areasOfPlans(picked, ref.watch(profileProvider).value ?? const CandidateProfile()).map((a) => a.place).join(', ')}.',
+              key: const Key('plans-picked-line'),
+              style: t.bodySmall,
+            ),
           Text(
             'While Udyoga is open, plans are searched on their own timing (5 minutes at the shortest). '
             'In the background, phones allow 15 minutes at the shortest, and often wait longer.',
@@ -107,9 +120,10 @@ class SearchPlansSection extends ConsumerWidget {
     );
   }
 
-  Future<void> _search(BuildContext context, WidgetRef ref, SearchPlan? p) async {
+  /// Searches [plans] now (every plan when null).
+  Future<void> _search(BuildContext context, WidgetRef ref, Set<String>? plans) async {
     try {
-      final r = await ref.read(refreshProvider.notifier).run(force: p == null, plan: p?.id);
+      final r = await ref.read(refreshProvider.notifier).run(force: plans == null, plans: plans);
       if (r != null && context.mounted) showMessage(context, r.summary);
     } catch (e) {
       if (context.mounted) showError(context, e);
@@ -150,7 +164,7 @@ class SearchPlansSection extends ConsumerWidget {
     if (!context.mounted) return;
     switch (choice) {
       case 'now':
-        await _search(context, ref, p);
+        await _search(context, ref, {p.id});
       case 'edit':
         await editSearchPlan(context, ref, p);
       case 'pause' || 'resume':

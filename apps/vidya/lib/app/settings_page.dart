@@ -15,6 +15,8 @@ import '../domain/review.dart';
 import '../ui/common.dart';
 import '../ui/dialogs.dart';
 import '../ui/video_review_page.dart' show videoTakePrivacy;
+import '../ui/work_log_page.dart';
+import '../domain/work_log.dart';
 import '../domain/udyoga_link.dart';
 import 'interview_providers.dart';
 import 'providers.dart';
@@ -34,6 +36,7 @@ class SettingsPage extends StatelessWidget {
       _SchedulerCard(),
       _RemindersCard(),
       _CareerFileCard(),
+      _WorkLogCard(),
       _VideoTakesCard(),
       _HistoryCard(),
       _DataSourcesCard(),
@@ -467,6 +470,91 @@ class _CareerFileCard extends ConsumerWidget {
       onChanged: (v) => ref.mutate((s) => s.book.setAutoAddCareerFile(v), report: false),
     ),
   );
+}
+
+final _workLogPathProvider = FutureProvider<String?>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(sessionProvider).book.workLogPath();
+});
+
+/// Sachiva's work log: the file picked on this device (read again when it
+/// changes) or the synced row. Read only; suggestions wait on Home.
+class _WorkLogCard extends ConsumerWidget {
+  const _WorkLogCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = ref.watch(_workLogPathProvider).value;
+    final r = ref.watch(workLogProvider).value;
+    final muted = Theme.of(context).textTheme.bodySmall;
+    final status = switch (r?.file) {
+      WorkLogFileRead.missing => 'The picked file is not there any more. Pick it again.',
+      WorkLogFileRead.unreadable => 'The picked file is not a Sachiva work log.',
+      WorkLogFileRead.newerVersion => 'The file comes from a newer Sachiva: update Vidya to read it.',
+      _ => '',
+    };
+    final source = r == null ? '' : workLogSource(r.now);
+    return SectionCard(
+      key: const Key('worklog-settings'),
+      title: "Sachiva's work log",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Vidya reads what you logged at work in Sachiva and suggests topics to learn. It only suggests: '
+            'nothing changes a course until you tap Add. Sachiva\'s log arrives through sync with the same '
+            'account, or as the file Sachiva shares (sachiva-work-log.json).',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            path == null ? 'No file picked on this device.' : 'File on this device: $path',
+            key: const Key('worklog-path'),
+            style: muted,
+          ),
+          if (source.isNotEmpty) Text(source, style: muted),
+          if (status.isNotEmpty) Text(status, style: muted?.copyWith(color: StatusColors.warning)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('worklog-pick'),
+                icon: const Icon(Icons.file_open_outlined),
+                label: Text(path == null ? "Read Sachiva's work log" : 'Pick another file'),
+                onPressed: () async {
+                  final file = await FilePicker.pickFile(
+                    dialogTitle: "Sachiva's work log",
+                    type: FileType.custom,
+                    allowedExtensions: const ['json'],
+                  );
+                  final p = file?.path;
+                  if (p == null) return;
+                  await ref.mutate((s) => s.book.setWorkLogPath(p), report: false);
+                  final read = (await ref.refresh(workLogProvider.future)).file;
+                  if (context.mounted) {
+                    notify(
+                      context,
+                      read == WorkLogFileRead.read
+                          ? 'Work log read.'
+                          : 'That file could not be read as a work log.',
+                    );
+                  }
+                },
+              ),
+              if (path != null)
+                TextButton(
+                  key: const Key('worklog-forget'),
+                  onPressed: () => ref.mutate((s) => s.book.setWorkLogPath(null), report: false),
+                  child: const Text('Forget the file'),
+                ),
+              TextButton(onPressed: () => openWorkLog(context), child: const Text('From your work')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The weekly time target: progress on Home, never a penalty. Synced, so

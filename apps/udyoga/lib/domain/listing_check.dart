@@ -36,6 +36,29 @@ bool officialSite(String url) {
   return host.isNotEmpty && _officialHosts.any((h) => host == h || host.endsWith('.$h'));
 }
 
+/// Whether [url] is a single job advert (NHS Jobs, Trac, LinkedIn, Indeed,
+/// a trust's vacancy page…), not a search or a careers home page. The same
+/// rule as Vidya's, which leaves adverts out of courses.
+bool isJobAdvert(String url) {
+  final u = Uri.tryParse(url.trim());
+  if (u == null || u.host.isEmpty) return false;
+  final host = u.host.toLowerCase();
+  final path = u.path.toLowerCase();
+  final query = u.query.toLowerCase();
+  bool on(String h) => host == h || host.endsWith('.$h');
+  if (on('jobs.nhs.uk')) return path.contains('/jobadvert/') || path.contains('/vacancy/');
+  if (on('linkedin.com')) return path.startsWith('/jobs/view/');
+  if (host.contains('indeed.')) return path.startsWith('/viewjob') || RegExp(r'(^|&)jk=').hasMatch(query);
+  if (on('trac.jobs')) return path.contains('/job-advert/') || path.contains('/job/');
+  if (on('healthjobsuk.com')) return path.startsWith('/job/');
+  if (on('findajob.dwp.gov.uk')) return path.startsWith('/details/');
+  if (on('civilservicejobs.service.gov.uk')) return RegExp(r'(^|&)jcode=').hasMatch(query);
+  if (RegExp(r'(^|&)(jobid|vacancyid|vacancy_id|job_id)=\w').hasMatch(query)) return true;
+  // ".../job/12345", ".../vacancy/abc-12345", ".../job/jobdetail"
+  return RegExp(r'/(job|jobs|vacancy|vacancies)/(jobdetail|job-detail|details?/|view/|[^/?#]*\d{4,})')
+      .hasMatch(path);
+}
+
 /// Signs from job-scam warnings: paying to apply, talking on a messaging app,
 /// handing over bank details, a personal email address.
 final _signs = <(RegExp, String)>[
