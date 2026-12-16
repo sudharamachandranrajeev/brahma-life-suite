@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.21.1 (2026-12-16)
+
+- **Windows MSVC build fix**: added `webview_windows_plugin` to `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` in `app/windows/CMakeLists.txt` so Windows release builds compile cleanly on Visual Studio 2026 / MSVC 14.52+.
+
 ## 1.21.0 (2026-12-16)
 
 - **In-suite App Manager polish**: added **Check for updates** (`clearLinkedReleasesCache` + live refresh) and **Update all (N)** in **Settings → Choose & manage apps**, and updated the in-app **Help & FAQ** and `README.md` guides for the in-suite App Store & Manager, passphrase strength meter, and storage breakdowns.
