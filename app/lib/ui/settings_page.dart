@@ -6,6 +6,7 @@ import 'backup_page.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
 import 'storage_page.dart';
+import 'whats_new_page.dart';
 
 /// The suite's own settings. Each app keeps its own under its Settings page.
 class SettingsPage extends StatelessWidget {
@@ -23,6 +24,7 @@ class SettingsPage extends StatelessWidget {
       AppLockCard(),
       HintsCard(),
       HelpCard(),
+      WhatsNewCard(),
       SecurityCard(
         network:
             'Brahma itself talks only to your sync server, if you sign in, to GitHub to look for '

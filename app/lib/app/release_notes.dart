@@ -1,0 +1,123 @@
+import 'package:brahma_core/brahma_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Current Brahma Suite release version shown in "What's new".
+/// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
+const latestReleaseVersion = '1.7.0';
+
+/// One release's plain-English highlights for the in-app "What's new" screen.
+class ReleaseNote {
+  const ReleaseNote({required this.version, required this.date, required this.highlights});
+
+  final String version;
+  final String date;
+  final List<String> highlights;
+}
+
+/// Curated plain-English release notes for Brahma Suite, newest first.
+const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.7.0',
+    date: '2026-12-15',
+    highlights: [
+      'In-app "What\'s new" screen shown once after each Brahma update and available any time under Settings → What\'s new or Quick Search (Ctrl+K).',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.6.0',
+    date: '2026-12-15',
+    highlights: [
+      'Automated backup reminder: Sentinel and the Home glance strip now alert you if no encrypted local backup has been created within your chosen interval (default 14 days; configurable to 7 / 14 / 30 days in Settings → Backup & restore).',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.5.0',
+    date: '2026-12-15',
+    highlights: [
+      'Sentinel posture history: keeps a privacy-safe local timeline of security scans and resolved findings (up to 90 entries, IDs and counts only) and includes it in exported Markdown & JSON reports.',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.4.0',
+    date: '2026-12-15',
+    highlights: [
+      'Backup file picker: import any .brahma-backup file from USB or Downloads to verify or restore, and save an encrypted copy to any folder.',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.3.0',
+    date: '2026-12-15',
+    highlights: [
+      'Cross-device portable backups: seals your local database encryption key inside the passphrase-protected .brahma-backup archive by default so you can restore on a new PC or after a fresh install.',
+      'Scheduled Sentinel security digest banner on Home (Daily or Weekly in Sentinel → Settings).',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.2.0',
+    date: '2026-12-15',
+    highlights: [
+      'Live Home glance strip with interactive pills for Sentinel, active/pinned apps, local backups, and Quick Search.',
+      'Per-app Quick Actions menu (⋮) on every built-in app card to open, pin/unpin, hide (with Undo), or jump to Sentinel and Backup.',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.1.0',
+    date: '2026-12-15',
+    highlights: [
+      'Sentinel security report export: preview, copy, or save redacted Markdown and JSON reports.',
+      'Encrypted local backup & restore wizard (Argon2id + XChaCha20-Poly1305) with automatic pre-restore snapshots.',
+    ],
+  ),
+  ReleaseNote(
+    version: '1.0.0',
+    date: '2026-12-15',
+    highlights: [
+      'Brahma Suite 1.0.0 milestone across Windows, Linux, and Android.',
+      'Windows interactive uninstall now offers an optional clean-data removal prompt (default No, leaving standalone apps untouched).',
+    ],
+  ),
+];
+
+/// Returns true only when the user upgraded from an older seen version to [currentVersion].
+/// Fresh installs (`lastSeenVersion == null`) return false so first-launch onboarding stays calm.
+bool shouldShowWhatsNew({required String? lastSeenVersion, required String currentVersion}) {
+  final cur = currentVersion.trim();
+  if (cur.isEmpty) return false;
+  final prev = lastSeenVersion?.trim();
+  if (prev == null || prev.isEmpty) return false;
+  return prev != cur;
+}
+
+/// Tracks whether the user has seen the release notes for [latestReleaseVersion].
+class WhatsNewNotifier extends AsyncNotifier<bool> {
+  static const _key = 'suite.whats_new.seen_version';
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
+
+  @override
+  Future<bool> build() async {
+    final db = ref.watch(coreSessionProvider).db;
+    final saved = await db.localSetting(_key);
+    if (!ref.mounted) return false;
+    if (saved == null || saved.trim().isEmpty) {
+      // Fresh install: record current version silently without interrupting first-launch onboarding.
+      await db.setLocalSetting(_key, latestReleaseVersion);
+      return false;
+    }
+    return shouldShowWhatsNew(lastSeenVersion: saved, currentVersion: latestReleaseVersion);
+  }
+
+  Future<void> dismiss() => _serialized(() async {
+    if (!ref.mounted) return;
+    await ref.read(coreSessionProvider).db.setLocalSetting(_key, latestReleaseVersion);
+    if (!ref.mounted) return;
+    state = const AsyncData(false);
+  });
+}
+
+final whatsNewAvailableProvider = AsyncNotifierProvider<WhatsNewNotifier, bool>(WhatsNewNotifier.new);
