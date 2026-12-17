@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -10,6 +11,7 @@ import 'package:brahma/app/session.dart';
 import 'package:brahma/ui/manage_apps_page.dart';
 import 'package:brahma_core/brahma_core.dart';
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' show Ed25519;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -420,6 +422,133 @@ void main() {
       expect(vaniDb.existsSync(), isTrue);
       expect(brahmaDb.existsSync(), isTrue);
     });
+
+    test(
+      'installOrUpdateCompanionApp verifies Ed25519 SHA256SUMS.txt.sig before downloading binary',
+      () async {
+        final seed = List<int>.generate(32, (i) => i + 7);
+        final pair = await Ed25519().newKeyPairFromSeed(seed);
+        final pubB64 = base64Encode((await pair.extractPublicKey()).bytes);
+
+        final signedApp = LinkedApp(
+          id: 'vastra',
+          name: 'Vastra',
+          tagline: 'Fashion and personal care',
+          icon: Icons.checkroom_outlined,
+          color: const Color(0xFFB0507A),
+          page: Uri.parse('https://github.com/o/vastra/releases'),
+          repo: 'o/vastra',
+          updateKeys: [pubB64],
+        );
+
+        final zip = _makeZip({
+          'vastra/vastra.exe': [1, 2, 3, 4],
+        });
+        const assetName = 'Vastra-0.11.0-windows-x64-portable.zip';
+        final assetUrl = Uri.parse('https://github.com/o/vastra/releases/download/v0.11.0/$assetName');
+        final sumsUrl = Uri.parse('https://github.com/o/vastra/releases/download/v0.11.0/SHA256SUMS.txt');
+        final sigUrl = Uri.parse('https://github.com/o/vastra/releases/download/v0.11.0/SHA256SUMS.txt.sig');
+
+        expect(findChecksumsSignatureAssetUrl([(name: 'SHA256SUMS.txt.sig', url: sigUrl, size: 90)]), sigUrl);
+
+        final sum = sha256.convert(zip).toString();
+        final goodSums = utf8.encode('${signedChecksumsHeader('vastra', '0.11.0')}$sum  $assetName\n');
+        final goodSig = await signChecksums(goodSums, seed);
+
+        // 1. Valid Ed25519 signature -> succeeds with signatureVerified == true.
+        var assetDownloads = 0;
+        final goodClient = MockClient((req) async {
+          if (req.url == sumsUrl) return http.Response.bytes(goodSums, 200);
+          if (req.url == sigUrl) return http.Response(goodSig, 200);
+          if (req.url == assetUrl) {
+            assetDownloads++;
+            return http.Response.bytes(zip, 200);
+          }
+          return http.Response('not found', 404);
+        });
+        final installed = await installOrUpdateCompanionApp(
+          app: signedApp,
+          release: LinkedReleaseInfo(
+            repo: 'o/vastra',
+            tag: 'v0.11.0',
+            version: '0.11.0',
+            asset: LinkedReleaseAsset(
+              name: assetName,
+              url: assetUrl,
+              size: zip.length,
+              kind: CompanionAssetKind.portableZip,
+            ),
+            checksumsUrl: sumsUrl,
+            checksumsSignatureUrl: sigUrl,
+          ),
+          dataDir: tempDir,
+          client: goodClient,
+          os: 'windows',
+        );
+        expect(installed.signatureVerified, isTrue);
+        expect(assetDownloads, 1);
+        expect((await loadManagedAppsRegistry(tempDir))['vastra']?.signatureVerified, isTrue);
+
+        // 2. Missing .sig -> fails closed BEFORE downloading binary.
+        assetDownloads = 0;
+        await expectLater(
+          installOrUpdateCompanionApp(
+            app: signedApp,
+            release: LinkedReleaseInfo(
+              repo: 'o/vastra',
+              tag: 'v0.11.0',
+              version: '0.11.0',
+              asset: LinkedReleaseAsset(
+                name: assetName,
+                url: assetUrl,
+                size: zip.length,
+                kind: CompanionAssetKind.portableZip,
+              ),
+              checksumsUrl: sumsUrl,
+            ),
+            dataDir: tempDir,
+            client: goodClient,
+            os: 'windows',
+          ),
+          throwsA(isA<ManagedAppException>()),
+        );
+        expect(assetDownloads, 0);
+
+        // 3. Forged .sig -> fails closed BEFORE downloading binary.
+        final forgedClient = MockClient((req) async {
+          if (req.url == sumsUrl) return http.Response.bytes(goodSums, 200);
+          if (req.url == sigUrl) return http.Response('${base64Encode(List.filled(64, 0))}\n', 200);
+          if (req.url == assetUrl) {
+            assetDownloads++;
+            return http.Response.bytes(zip, 200);
+          }
+          return http.Response('not found', 404);
+        });
+        await expectLater(
+          installOrUpdateCompanionApp(
+            app: signedApp,
+            release: LinkedReleaseInfo(
+              repo: 'o/vastra',
+              tag: 'v0.11.0',
+              version: '0.11.0',
+              asset: LinkedReleaseAsset(
+                name: assetName,
+                url: assetUrl,
+                size: zip.length,
+                kind: CompanionAssetKind.portableZip,
+              ),
+              checksumsUrl: sumsUrl,
+              checksumsSignatureUrl: sigUrl,
+            ),
+            dataDir: tempDir,
+            client: forgedClient,
+            os: 'windows',
+          ),
+          throwsA(isA<ManagedAppException>()),
+        );
+        expect(assetDownloads, 0);
+      },
+    );
   });
 
   testWidgets('ManageAppsPage shows versions, Get/Update/Open/Uninstall buttons, and Uninstall dialog', (

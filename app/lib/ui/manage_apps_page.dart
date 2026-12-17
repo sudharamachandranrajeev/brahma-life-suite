@@ -454,6 +454,13 @@ class _CompanionAppTile extends StatelessWidget {
                             ),
                           ),
                         ],
+                        if (installed?.signatureVerified == true) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: 'Ed25519 signature verified',
+                            child: Icon(Icons.verified_outlined, size: 16, color: Status.good.color),
+                          ),
+                        ],
                       ],
                     ),
                     Text(

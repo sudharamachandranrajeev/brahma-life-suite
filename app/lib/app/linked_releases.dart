@@ -46,6 +46,7 @@ class LinkedReleaseInfo {
     required this.version,
     this.asset,
     this.checksumsUrl,
+    this.checksumsSignatureUrl,
   });
 
   final String repo;
@@ -53,6 +54,7 @@ class LinkedReleaseInfo {
   final String version;
   final LinkedReleaseAsset? asset;
   final Uri? checksumsUrl;
+  final Uri? checksumsSignatureUrl;
 
   bool get canInstall => asset != null;
 
@@ -62,6 +64,7 @@ class LinkedReleaseInfo {
     'version': version,
     if (asset != null) 'asset': asset!.toJson(),
     if (checksumsUrl != null) 'checksumsUrl': checksumsUrl.toString(),
+    if (checksumsSignatureUrl != null) 'checksumsSignatureUrl': checksumsSignatureUrl.toString(),
   };
 
   static LinkedReleaseInfo? fromJson(Object? raw) {
@@ -79,7 +82,20 @@ class LinkedReleaseInfo {
       final parsed = Uri.tryParse(sumsRaw);
       if (parsed != null && isAllowedReleaseAssetUrl(parsed, repo)) sumsUrl = parsed;
     }
-    return LinkedReleaseInfo(repo: repo, tag: tag, version: version, asset: asset, checksumsUrl: sumsUrl);
+    final sigRaw = raw['checksumsSignatureUrl'];
+    Uri? sigUrl;
+    if (sigRaw is String && sigRaw.isNotEmpty) {
+      final parsed = Uri.tryParse(sigRaw);
+      if (parsed != null && isAllowedReleaseAssetUrl(parsed, repo)) sigUrl = parsed;
+    }
+    return LinkedReleaseInfo(
+      repo: repo,
+      tag: tag,
+      version: version,
+      asset: asset,
+      checksumsUrl: sumsUrl,
+      checksumsSignatureUrl: sigUrl,
+    );
   }
 }
 
@@ -201,6 +217,15 @@ Uri? findChecksumsAssetUrl(List<({String name, Uri url, int size})> assets) {
   for (final a in assets) {
     final lower = a.name.toLowerCase();
     if (lower == 'sha256sums.txt' || lower == 'sha256sums') return a.url;
+  }
+  return null;
+}
+
+/// Finds `SHA256SUMS.txt.sig` or `SHA256SUMS.sig` in a release's assets.
+Uri? findChecksumsSignatureAssetUrl(List<({String name, Uri url, int size})> assets) {
+  for (final a in assets) {
+    final lower = a.name.toLowerCase();
+    if (lower == 'sha256sums.txt.sig' || lower == 'sha256sums.sig') return a.url;
   }
   return null;
 }
@@ -363,6 +388,7 @@ Future<({bool ok, bool rateLimited, LinkedReleaseInfo? info})> _fetchLatestRelea
         version: chosenVersion,
         asset: pickCompanionAsset(assets, os),
         checksumsUrl: findChecksumsAssetUrl(assets),
+        checksumsSignatureUrl: findChecksumsSignatureAssetUrl(assets),
       ),
     );
   } on Object {

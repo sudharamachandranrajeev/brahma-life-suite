@@ -1,7 +1,7 @@
 name: brahma
 description: "Brahma - one app for every part of life the Brahma apps look after: money, property, career, social media and learning (Linux, Windows, Android)."
 publish_to: 'none'
-version: 1.22.0+36
+version: 1.23.0+37
 
 environment:
   sdk: ^3.13.5
@@ -63,6 +63,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  cryptography: ^2.9.0
   drift_dev: ^2.35.1
   build_runner: ^2.16.2
 
