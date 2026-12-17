@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.22.0';
+const latestReleaseVersion = '1.23.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.23.0',
+    date: '2026-12-16',
+    highlights: [
+      'Companion app Ed25519 signature verification: Brahma\'s in-suite App Manager now verifies SHA256SUMS.txt.sig against an app\'s Ed25519 update keys before downloading the installer, failing closed on missing or forged signatures and displaying a verified badge in Manage apps.',
+    ],
+  ),
   ReleaseNote(
     version: '1.22.0',
     date: '2026-12-16',

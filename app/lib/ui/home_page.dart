@@ -782,7 +782,7 @@ class _LinkedCard extends ConsumerWidget {
 
   Future<void> _installOrUpdate(BuildContext context, WidgetRef ref, LinkedReleaseInfo rel) async {
     var allowUnverified = false;
-    if (rel.checksumsUrl == null) {
+    if (app.updateKeys.isEmpty && rel.checksumsUrl == null) {
       final ok = await confirmUnverifiedReleaseDialog(context, appName: app.name, tag: rel.tag);
       if (!ok || !context.mounted) return;
       allowUnverified = true;

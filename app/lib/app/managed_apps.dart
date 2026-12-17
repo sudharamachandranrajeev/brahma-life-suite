@@ -23,6 +23,7 @@ const _registryFileName = 'registry.json';
 const _pendingPurgeFileName = 'pending_module_purge.json';
 const maxManagedDownloadBytes = 512 * 1024 * 1024; // 512 MB cap
 const _maxChecksumsBytes = 1024 * 1024; // 1 MB cap for SHA256SUMS files
+const _maxSignatureBytes = 16 * 1024; // 16 KB cap for SHA256SUMS.txt.sig files
 const maxManagedArchiveEntries = 10000;
 const _maxRegistryBytes = 512 * 1024;
 const _maxRedirectHops = 5;
@@ -67,6 +68,7 @@ class InstalledAppRecord {
     required this.installMode,
     required this.installedAtUtc,
     this.executableRelativePath,
+    this.signatureVerified = false,
   });
 
   final String id;
@@ -79,6 +81,9 @@ class InstalledAppRecord {
   /// Relative path inside `<dataDir>/managed_apps/<id>/` to the launchable binary.
   final String? executableRelativePath;
 
+  /// True when `SHA256SUMS.txt.sig` verified against one of the app's Ed25519 update keys.
+  final bool signatureVerified;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -87,6 +92,7 @@ class InstalledAppRecord {
     'installMode': installMode.name,
     'installedAtUtc': installedAtUtc,
     if (executableRelativePath != null) 'executableRelativePath': executableRelativePath,
+    if (signatureVerified) 'signatureVerified': true,
   };
 
   static InstalledAppRecord? fromJson(Object? raw) {
@@ -121,6 +127,7 @@ class InstalledAppRecord {
       installMode: mode,
       installedAtUtc: installedAt,
       executableRelativePath: exe,
+      signatureVerified: raw['signatureVerified'] == true,
     );
   }
 }
@@ -486,10 +493,79 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
   if (!isAllowedReleaseAssetUrl(asset.url, release.repo)) {
     throw ManagedAppException('Refusing to download from an untrusted URL.');
   }
+  if (app.updateKeys.isNotEmpty && release.checksumsUrl == null) {
+    throw ManagedAppException(unsignedUpdateMessage(app.name));
+  }
   if (release.checksumsUrl == null && !allowUnverified) {
     throw ManagedAppException(
       '${app.name} ${release.tag} publishes no SHA256SUMS checksums, so it was not installed.',
     );
+  }
+
+  // 1. Fail-fast: fetch & verify SHA256SUMS (+ Ed25519 signature when app has updateKeys)
+  // BEFORE downloading the installer binary.
+  String? expectedSha256;
+  var signatureVerified = false;
+  if (release.checksumsUrl != null) {
+    onProgress?.call(
+      ManagedAppJob(
+        phase: ManagedAppPhase.verifying,
+        message: app.updateKeys.isNotEmpty
+            ? 'Verifying Ed25519 release signature…'
+            : 'Fetching release checksums…',
+      ),
+    );
+    try {
+      final sumsRes = await _sendValidatedDownload(client, release.checksumsUrl!, repo: release.repo);
+      final sumBuf = BytesBuilder(copy: false);
+      await for (final chunk in sumsRes.stream.timeout(const Duration(seconds: 30))) {
+        if (sumBuf.length + chunk.length > _maxChecksumsBytes) {
+          throw ManagedAppException('Checksums file exceeds maximum allowed size.');
+        }
+        sumBuf.add(chunk);
+      }
+      final sumsBytes = sumBuf.takeBytes();
+
+      if (app.updateKeys.isNotEmpty) {
+        String? sigText;
+        if (release.checksumsSignatureUrl != null) {
+          final sigRes = await _sendValidatedDownload(
+            client,
+            release.checksumsSignatureUrl!,
+            repo: release.repo,
+          );
+          final sigBuf = BytesBuilder(copy: false);
+          await for (final chunk in sigRes.stream.timeout(const Duration(seconds: 30))) {
+            if (sigBuf.length + chunk.length > _maxSignatureBytes) {
+              throw ManagedAppException('Signature file exceeds maximum allowed size.');
+            }
+            sigBuf.add(chunk);
+          }
+          sigText = utf8.decode(sigBuf.takeBytes(), allowMalformed: true);
+        }
+        final problem = await signedReleaseProblem(
+          sums: sumsBytes,
+          signature: sigText,
+          keys: app.updateKeys,
+          appId: app.id,
+          appName: app.name,
+          version: release.version,
+          assetName: asset.name,
+        );
+        if (problem != null) throw ManagedAppException(problem);
+        signatureVerified = true;
+      }
+
+      final sums = parseChecksums(utf8.decode(sumsBytes, allowMalformed: true));
+      expectedSha256 = sums[asset.name];
+      if (expectedSha256 == null) {
+        throw ManagedAppException('${asset.name} is missing from SHA256SUMS, so it was not installed.');
+      }
+    } on ManagedAppException {
+      rethrow;
+    } on Object {
+      throw ManagedAppException('Could not verify release checksums. Please try again.');
+    }
   }
 
   final root = await _managedRootDir(dataDir);
@@ -506,7 +582,7 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
     throw ManagedAppException('Refusing to overwrite symlinked temp download.');
   }
 
-  // 1. Stream download with validated HTTPS redirects, size limit, and live progress.
+  // 2. Stream download with validated HTTPS redirects, size limit, and live progress.
   onProgress?.call(
     ManagedAppJob(
       phase: ManagedAppPhase.downloading,
@@ -544,27 +620,14 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
     throw ManagedAppException('Download interrupted. Please try again.');
   }
 
-  // 2. Verify SHA-256 against SHA256SUMS(.txt) with 1 MB size cap.
-  if (release.checksumsUrl != null) {
+  // 3. Verify downloaded file SHA-256 against the verified expected checksum.
+  if (expectedSha256 != null) {
     onProgress?.call(
       const ManagedAppJob(phase: ManagedAppPhase.verifying, message: 'Verifying SHA-256 checksum…'),
     );
     try {
-      final sumsRes = await _sendValidatedDownload(client, release.checksumsUrl!, repo: release.repo);
-      final sumBuf = BytesBuilder(copy: false);
-      await for (final chunk in sumsRes.stream.timeout(const Duration(seconds: 30))) {
-        if (sumBuf.length + chunk.length > _maxChecksumsBytes) {
-          throw ManagedAppException('Checksums file exceeds maximum allowed size.');
-        }
-        sumBuf.add(chunk);
-      }
-      final sums = parseChecksums(utf8.decode(sumBuf.takeBytes()));
-      final expected = sums[asset.name];
-      if (expected == null) {
-        throw ManagedAppException('${asset.name} is missing from SHA256SUMS, so it was not installed.');
-      }
       final actual = (await sha256.bind(partFile.openRead()).first).toString().toLowerCase();
-      if (actual != expected.toLowerCase()) {
+      if (actual != expectedSha256.toLowerCase()) {
         throw ManagedAppException('Checksum mismatch — download rejected for safety.');
       }
     } on Object catch (e) {
@@ -632,6 +695,7 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
         installMode: ManagedInstallMode.managedFolder,
         installedAtUtc: nowUtc,
         executableRelativePath: exeRel,
+        signatureVerified: signatureVerified,
       );
       await _withRegistryLock(() async {
         final current = await loadManagedAppsRegistry(dataDir);
@@ -693,6 +757,7 @@ Future<InstalledAppRecord> installOrUpdateCompanionApp({
       version: release.version,
       installMode: ManagedInstallMode.systemInstaller,
       installedAtUtc: nowUtc,
+      signatureVerified: signatureVerified,
     );
     await _withRegistryLock(() async {
       final current = await loadManagedAppsRegistry(dataDir);

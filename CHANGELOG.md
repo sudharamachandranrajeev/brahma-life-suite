@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.23.0 (2026-12-16)
+
+- **Companion app Ed25519 signature verification**: wired `brahma_core`'s `signedReleaseProblem` verifier into the in-suite App Manager (`LinkedApp.updateKeys`, `LinkedReleaseInfo.checksumsSignatureUrl`, fail-fast checksum + Ed25519 signature verification before downloading the installer binary, and a verified badge in **Settings → Choose & manage apps**).
+
 ## 1.22.0 (2026-12-16)
 
 - **Sentinel per-check freshness & status dashboard**: added a **Security feeds & freshness** card to Sentinel displaying last-checked timestamps and counts for Ed25519-signed maintainer rules, CISA KEV active threats, OSV.dev bundled library advisories, and local security checks, with individual one-tap **Refresh** buttons that preserve cached offline data on failure.

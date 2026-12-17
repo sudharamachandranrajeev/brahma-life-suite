@@ -43,6 +43,7 @@ class LinkedApp {
     required this.color,
     required this.page,
     this.repo,
+    this.updateKeys = const [],
   });
 
   /// Stable lowercase identifier used for managed install folders and registry keys.
@@ -55,6 +56,10 @@ class LinkedApp {
 
   /// Optional GitHub `owner/repo` slug used to check and install releases.
   final String? repo;
+
+  /// Optional base64 Ed25519 public keys used to verify `SHA256SUMS.txt.sig`.
+  /// When non-empty, Brahma refuses any release whose checksums do not verify.
+  final List<String> updateKeys;
 }
 
 const _ownerSlug = 'sudharamachandranrajeev';
