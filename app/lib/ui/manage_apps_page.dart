@@ -108,7 +108,7 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
     LinkedReleaseInfo release,
   ) async {
     var allowUnverified = false;
-    if (release.checksumsUrl == null) {
+    if (app.updateKeys.isEmpty && release.checksumsUrl == null) {
       final ok = await confirmUnverifiedReleaseDialog(context, appName: app.name, tag: release.tag);
       if (!ok || !context.mounted) return;
       allowUnverified = true;
