@@ -91,6 +91,10 @@ mixin SyncedDatabase on GeneratedDatabase {
   /// Child tables that travel with their parent, keyed by parent table.
   Map<String, ChildRows> get childRows => const {};
 
+  /// Minimum schema version another device of the same app must have before
+  /// applying or pushing synced changes. Defaults to 0 (no restriction).
+  int get minSyncSchema => 0;
+
   TableInfo<Table, dynamic>? tableNamed(String name) {
     for (final t in allTables) {
       if (t.actualTableName == name) return t;

@@ -12,6 +12,19 @@ class SyncException implements Exception {
   String toString() => message;
 }
 
+/// Another device of the same app uses a newer synced data format that this
+/// device cannot safely write against.
+class SyncSchemaTooOldException extends SyncException {
+  SyncSchemaTooOldException({required this.requiredSchema, required this.localSchema})
+    : super(
+        'Update this app before syncing: another device uses a newer data format '
+        '(needs version $requiredSchema, this device has $localSchema).',
+      );
+
+  final int requiredSchema;
+  final int localSchema;
+}
+
 class RemoteChange {
   RemoteChange(this.seq, this.payload);
   final int seq;
@@ -49,12 +62,21 @@ class SyncResult {
 /// other device's batches are applied in order, the newest write (by HLC)
 /// winning per row; the cursor moves in the same transaction.
 class SyncEngine {
-  SyncEngine(this.store, this.remote, this.dataKey, this.owner);
+  SyncEngine(this.store, this.remote, this.dataKey, this.owner, {this.appId = '', this.minSchema = 0});
 
   final Store store;
   final SyncRemote remote;
   final List<int> dataKey;
   final String owner;
+
+  /// Identifier of the app that owns this database (e.g. `vidya`, `udyoga`).
+  /// When set, outgoing envelopes tag `app`/`schema` (and `minSchema` if > 0),
+  /// and incoming envelopes from the same app with `minSchema` above this
+  /// database's `schemaVersion` halt sync with [SyncSchemaTooOldException].
+  final String appId;
+
+  /// Minimum `schemaVersion` required for another device of the same app.
+  final int minSchema;
   SyncedDatabase get db => store.db;
 
   static const batchSize = 200;
@@ -89,7 +111,17 @@ class SyncEngine {
       final seq = await _nextBatch();
       if (seq == null) return pushed;
       final rows = await _collect(seq);
-      final payload = await VaultCrypto.seal({'v': 1, 'rows': rows}, dataKey, _aad(me, seq));
+      final payload = await VaultCrypto.seal(
+        {
+          'v': 1,
+          if (appId.isNotEmpty) 'app': appId,
+          if (appId.isNotEmpty) 'schema': db.schemaVersion,
+          if (appId.isNotEmpty && minSchema > 0) 'minSchema': minSchema,
+          'rows': rows,
+        },
+        dataKey,
+        _aad(me, seq),
+      );
       if (!await remote.push(me, seq, payload) && !await _sameAsServer(seq, rows)) {
         // The slot holds something else (e.g. from a since-restored copy of
         // this device): move the batch to a fresh number and try again.
@@ -192,7 +224,15 @@ class SyncEngine {
           if (change.seq != cursor + 1) break stream;
           final data = await VaultCrypto.open(change.payload, dataKey, _aad(device, change.seq));
           final rows = data is Map && data['rows'] is List ? data['rows'] as List : null;
-          if (rows == null) throw SyncException('A change from another device is malformed');
+          if (rows == null || data is! Map) {
+            throw SyncException('A change from another device is malformed');
+          }
+          if (appId.isNotEmpty && data['app'] == appId) {
+            final req = data['minSchema'] is int ? data['minSchema'] as int : 0;
+            if (req > db.schemaVersion) {
+              throw SyncSchemaTooOldException(requiredSchema: req, localSchema: db.schemaVersion);
+            }
+          }
           await db.transaction(() async {
             for (final r in rows) {
               await _apply(r);

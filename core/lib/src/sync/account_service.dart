@@ -274,7 +274,14 @@ class AccountService {
       await api.addDevice(ownerId, store.deviceId, platform);
       await store.db.setLocalSetting('sync.registered', server);
     }
-    return SyncEngine(store, api.remote(ownerId), dek, ownerId);
+    return SyncEngine(
+      store,
+      api.remote(ownerId),
+      dek,
+      ownerId,
+      appId: vault.app.id,
+      minSchema: store.db.minSyncSchema,
+    );
   }
 
   /// Follows the account to a server that moved (Adisthanam's move-out, then
