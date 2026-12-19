@@ -13,6 +13,10 @@ import 'package:drift/drift.dart';
 //   class BridgeStudyProgress extends Table with SyncedRow, StudyProgressColumns {}
 //   @DataClassName('WorkLogRow')
 //   class BridgeWorkLog extends Table with SyncedRow, WorkLogColumns {}
+//   @DataClassName('SharedLearningNoteRow')
+//   class BridgeLearningNotes extends Table with SyncedRow, LearningNoteBridgeColumns {}
+//   @DataClassName('TodaySummaryRow')
+//   class BridgeTodaySummary extends Table with SyncedRow, TodaySummaryColumns {}
 //
 // One app writes each table; the other only reads it. A row is the whole
 // message, as JSON, so an older app that does not know a field ignores it,
@@ -643,6 +647,160 @@ class WealthSnapshot {
     ],
     'exposure': [
       for (final e in exposure) {'kind': e.kind, 'key': e.key, 'value': e.value},
+    ],
+  });
+}
+
+// ---- shared learning vault & cross-app Today summary ----
+
+/// `bridge_learning_notes`: learning notes shared into Vidya's vault by any
+/// Brahma app (`vidya`, `udyoga`, `sachiva`). The same JSON shape travels as
+/// an offline file (`shared-learning-notes.json`).
+mixin LearningNoteBridgeColumns on Table {
+  /// The app that wrote the note (`vidya`, `udyoga`, `sachiva`).
+  TextColumn get source => text()();
+
+  /// Local calendar day (`yyyy-MM-dd`).
+  TextColumn get day => text()();
+
+  TextColumn get title => text()();
+
+  /// Markdown body (already checked/sanitised for confidentiality by the sender).
+  TextColumn get body => text().withDefault(const Constant(''))();
+
+  /// JSON array of tag strings (e.g. `["learned","interview"]`).
+  TextColumn get tags => text().withDefault(const Constant('[]'))();
+
+  /// Optional source link (`https://...`).
+  TextColumn get url => text().withDefault(const Constant(''))();
+
+  /// When the note was last updated (UTC ISO 8601).
+  TextColumn get updated => text()();
+}
+
+/// One learning note exchanged via `bridge_learning_notes` or
+/// `shared-learning-notes.json`.
+class SharedLearningNote {
+  const SharedLearningNote({
+    required this.id,
+    required this.source,
+    required this.day,
+    required this.title,
+    this.body = '',
+    this.tags = const [],
+    this.url = '',
+    required this.updated,
+  });
+
+  final String id;
+  final String source;
+  final String day;
+  final String title;
+  final String body;
+  final List<String> tags;
+  final String url;
+  final String updated;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'source': source,
+    'day': day,
+    'title': title,
+    'body': body,
+    'tags': tags,
+    'url': url,
+    'updated': updated,
+  };
+
+  static SharedLearningNote? fromMap(Map<Object?, Object?> m) {
+    final id = _str(m['id']).trim();
+    final title = _str(m['title']).trim();
+    if (id.isEmpty || title.isEmpty) return null;
+    final rawTags = m['tags'];
+    final tags = <String>[
+      if (rawTags is List)
+        for (final t in rawTags)
+          if (_str(t).trim().isNotEmpty) _str(t).trim(),
+    ];
+    return SharedLearningNote(
+      id: id,
+      source: _str(m['source']).trim(),
+      day: _str(m['day']).trim(),
+      title: title,
+      body: _str(m['body']),
+      tags: tags,
+      url: _str(m['url']).trim(),
+      updated: _str(m['updated']).trim(),
+    );
+  }
+}
+
+/// Encodes [notes] as `shared-learning-notes.json` (version 1).
+String encodeSharedNotes(List<SharedLearningNote> notes, {String source = ''}) => jsonEncode({
+  'format': 'brahma-shared-notes',
+  'version': 1,
+  if (source.isNotEmpty) 'source': source,
+  'notes': [for (final n in notes) n.toJson()],
+});
+
+/// Parses `shared-learning-notes.json` (version 1). Damaged or unknown fields
+/// are skipped rather than throwing.
+List<SharedLearningNote> parseSharedNotes(String text) {
+  final obj = _object(text);
+  if (obj == null) return const [];
+  final out = <SharedLearningNote>[];
+  for (final m in _maps(obj['notes'])) {
+    final note = SharedLearningNote.fromMap(m);
+    if (note != null) out.add(note);
+  }
+  return out;
+}
+
+/// `bridge_today_summary`: one short daily status card per app (`id = source`),
+/// so any app can show a shared "Today" summary across Vidya, Udyoga & Sachiva.
+mixin TodaySummaryColumns on Table {
+  /// The app that wrote it (`vidya`, `udyoga`, `sachiva`).
+  TextColumn get source => text()();
+
+  /// Local calendar day (`yyyy-MM-dd`).
+  TextColumn get day => text()();
+
+  /// [TodaySummary] as JSON.
+  TextColumn get summary => text().withDefault(const Constant('{}'))();
+
+  /// When it last changed (UTC ISO 8601).
+  TextColumn get updated => text()();
+}
+
+/// One short line item inside a [TodaySummary].
+typedef TodayItem = ({String label, String detail, bool urgent});
+
+/// What one app wants surfaced on the shared "Today" view.
+class TodaySummary {
+  const TodaySummary({this.headline = '', this.items = const []});
+
+  final String headline;
+  final List<TodayItem> items;
+
+  factory TodaySummary.parse(String text) {
+    final obj = _object(text);
+    if (obj == null) return const TodaySummary();
+    return TodaySummary(
+      headline: _str(obj['headline']).trim(),
+      items: [
+        for (final m in _maps(obj['items']))
+          if (_str(m['label']).trim().isNotEmpty)
+            (label: _str(m['label']).trim(), detail: _str(m['detail']).trim(), urgent: m['urgent'] == true),
+      ],
+    );
+  }
+
+  /// Stable JSON encoding so writers skip no-op updates.
+  String encode() => jsonEncode({
+    'v': 1,
+    'headline': headline,
+    'items': [
+      for (final i in items) {'label': i.label, 'detail': i.detail, 'urgent': i.urgent},
     ],
   });
 }
