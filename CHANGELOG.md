@@ -3,6 +3,10 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## 1.24.0 (2026-12-17)
+
+- **Security & dependency sweep**: patched all 5 known OSV/Dependabot vulnerabilities across the monorepo (`vite` `8.3.4` → `8.4.4` in `apps/bhojana/web` fixing critical `GHSA-p4f5-76q4-ffq7`; `wrangler` `4.151.3` → `^4.173.1` in `apps/bhojana/server` and `apps/vani/hub` fixing high `ws` `GHSA-37g9-w4hg-h9qr` and medium `semver` `GHSA-rfgr-cjwv-66j6`), verified 0 vulnerabilities across all 15 lockfiles with `osv-scanner`.
+
 ## 1.23.0 (2026-12-16)
 
 - **Companion app Ed25519 signature verification**: wired `brahma_core`'s `signedReleaseProblem` verifier into the in-suite App Manager (`LinkedApp.updateKeys`, `LinkedReleaseInfo.checksumsSignatureUrl`, fail-fast checksum + Ed25519 signature verification before downloading the installer binary, and a verified badge in **Settings → Choose & manage apps**).

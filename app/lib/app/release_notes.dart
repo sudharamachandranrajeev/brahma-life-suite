@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Current Brahma Suite release version shown in "What's new".
 /// Verified against `app/pubspec.yaml` by `app/test/whats_new_test.dart`.
-const latestReleaseVersion = '1.23.0';
+const latestReleaseVersion = '1.24.0';
 
 /// One release's plain-English highlights for the in-app "What's new" screen.
 class ReleaseNote {
@@ -16,6 +16,13 @@ class ReleaseNote {
 
 /// Curated plain-English release notes for Brahma Suite, newest first.
 const brahmaReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.24.0',
+    date: '2026-12-17',
+    highlights: [
+      'Security & dependency sweep: patched all 5 known OSV/Dependabot vulnerabilities across bundled web and hub tooling (critical Vite dev-server RCE in Bhojana web, plus high-severity ws and medium-severity semver updates via Wrangler in Bhojana server and Vani hub) — 0 known vulnerabilities across all 15 repository lockfiles.',
+    ],
+  ),
   ReleaseNote(
     version: '1.23.0',
     date: '2026-12-16',
