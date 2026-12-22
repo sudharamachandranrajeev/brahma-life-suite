@@ -9,6 +9,9 @@ environment:
 dependencies:
   brahma_core:
     path: ../core
+  # Reads the text in pictures on Android.
+  sight_mlkit:
+    path: ../sight_mlkit
   # The apps, as the subtrees in ../apps hold them (scripts/pull-apps.sh).
   # Each exports its SuiteApp from lib/suite.dart.
   artha:

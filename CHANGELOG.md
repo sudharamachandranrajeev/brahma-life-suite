@@ -3,6 +3,14 @@
 Releases of Brahma, the suite app in `app/`. Each app keeps its own
 changelog in `apps/<name>`.
 
+## Unreleased
+
+- **Sight**: read the text in a picture or a window, then copy it, search it, remember it or send it to a workflow. Watch windows you pick, with a "Watching" bar and a Stop button on Home. Watching waits while the app lock is on and never starts by itself after a restart.
+- **Workflows**: a "When… and… then…" editor with a live pattern check, a test that runs nothing, a log, **Pause all**, and suggestions you can turn on or decline. Steps that copy, remember or send wait for your yes, on Home too, with the exact values shown. If what a step would do changes after your yes, it asks again, and a quick double click cannot answer the next question. What happens while a workflow is busy or at its limit for the hour has its turn afterwards, up to 20 events for each workflow. Those are lost when Brahma closes, and window changes are dropped when you stop watching or turn Sight off. A run at a time of day is skipped instead when the workflow is busy, waits for your yes or is at a limit for the hour then (its own, or the 60 automatic starts for all workflows together), and the log says so. Workflows shows how many events wait and how many were left out. A question to an AI names that AI and the learned items that go with it, and is asked again when you choose another AI. If those items change after your yes, nothing is sent.
+- **What Brahma has learned**: search, change, add, delete, save a copy or pause learning. Old guesses that are no longer used have their own section, and so do the repeated actions Brahma counts to suggest workflows. **Delete all** deletes both. Which suggestions you answered is kept, so they do not come back. Nothing goes to an online AI unless you switch it on for that item, and a local AI counts as online until you say it keeps your questions at home.
+- Sight, Workflows and What Brahma has learned open from Home, Settings and Quick Search (Ctrl+K), with new Help topics.
+- **Mantri** (Windows): **Settings → Choose & manage apps** finds the Mantri dictation app when it is installed, opens it, shows the words it has been taught and teaches it new ones.
+
 ## 1.23.0 (2026-12-16)
 
 - **Companion app Ed25519 signature verification**: wired `brahma_core`'s `signedReleaseProblem` verifier into the in-suite App Manager (`LinkedApp.updateKeys`, `LinkedReleaseInfo.checksumsSignatureUrl`, fail-fast checksum + Ed25519 signature verification before downloading the installer binary, and a verified badge in **Settings → Choose & manage apps**).

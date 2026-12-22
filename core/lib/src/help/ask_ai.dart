@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../app/providers.dart';
+import '../db/synced_database.dart' show SyncedDatabase;
+import '../sight/picture.dart' show SightException;
+import '../sight/tool.dart';
 import '../sync/pocketbase_remote.dart' show isLocalServerHost;
 
 /// Ask AI: help with finding the way around an app, from an AI the user
@@ -84,6 +87,14 @@ class HelpAiSetup {
 
   String get effectiveModel => model.isEmpty ? via.defaultModel : model;
   String get effectiveBase => base.isEmpty ? via.openAiBase ?? '' : base;
+
+  /// Whether the key kept with [saved] may be used here. A home server's key
+  /// belongs to its address: it must not reach another server.
+  bool keepsKeyOf(HelpAiSetup saved) {
+    if (via != HelpAi.local) return true;
+    String address(HelpAiSetup s) => s.effectiveBase.trim().replaceFirst(RegExp(r'/+$'), '');
+    return saved.via == via && address(saved) == address(this);
+  }
 
   factory HelpAiSetup.fromJson(Object? j) {
     if (j is! Map) return const HelpAiSetup();
@@ -204,12 +215,44 @@ String? locateTool(String name, {Map<String, String>? environment}) {
   return null;
 }
 
+/// Whether [key] holds only characters keys are made of. Any other cannot be
+/// sent, and the error from trying would quote the key.
+bool isPlainAiKey(String key) => RegExp(r'^[\x21-\x7E]+$').hasMatch(key);
+
+/// What to say about a key that fails [isPlainAiKey].
+const oddAiKey =
+    'The key holds a character that keys never have. Copy it again and paste it in Ask AI\'s settings.';
+
 /// Asks the chosen AI. [key] is the keychain's key for the ones that need it.
 class HelpAsker {
-  HelpAsker(this.setup, {this.key, http.Client? client}) : _http = client ?? http.Client();
+  /// All but [setup] and [key] stand in for the real thing in tests.
+  HelpAsker(
+    this.setup, {
+    this.key,
+    http.Client? client,
+    this._locate = locateTool,
+    this._start = startSightToolIn,
+    this._kill = killSightTool,
+    this._toolTimeout = const Duration(minutes: 5),
+  }) : _http = client ?? http.Client();
   final HelpAiSetup setup;
   final String? key;
   final http.Client _http;
+  final String? Function(String name) _locate;
+  final SightStartIn _start;
+  final SightKill _kill;
+  final Duration _toolTimeout;
+
+  /// The same with another [key], or none.
+  HelpAsker withKey(String? key) => HelpAsker(
+    setup,
+    key: key,
+    client: _http,
+    locate: _locate,
+    start: _start,
+    kill: _kill,
+    toolTimeout: _toolTimeout,
+  );
 
   static const _timeout = Duration(seconds: 90);
 
@@ -344,7 +387,12 @@ class HelpAsker {
     return _text([_map(_map(_list(j['choices']).firstOrNull)['message'])['content']]);
   }
 
+  /// The server's address without a name and password written into it.
+  String _shownBase() => setup.effectiveBase.replaceFirst(RegExp(r'//[^/?#]*@'), '//');
+
   Future<Map<String, Object?>> _send(http.Request request) async {
+    final k = (key ?? '').trim();
+    if (k.isNotEmpty && !isPlainAiKey(k)) throw AskAiException(oddAiKey);
     final http.Response r;
     try {
       r = await http.Response.fromStream(await _http.send(request).timeout(_timeout));
@@ -353,11 +401,12 @@ class HelpAsker {
     } on SocketException {
       throw AskAiException(
         setup.via == HelpAi.local
-            ? 'Nothing answers at ${setup.effectiveBase}. Is the AI server running?'
+            ? 'Nothing answers at ${_shownBase()}. Is the AI server running?'
             : 'No connection. Check the internet connection.',
       );
-    } on http.ClientException catch (e) {
-      throw AskAiException('No connection: ${e.message}');
+    } on Exception {
+      // In fixed words: errors from below can quote the key.
+      throw AskAiException('${setup.via.label} could not be reached. Check the connection.');
     }
     final Object? j;
     try {
@@ -366,11 +415,13 @@ class HelpAsker {
       throw AskAiException('${setup.via.label} answered ${r.statusCode} in an unexpected form.');
     }
     if (r.statusCode == 200 && j is Map) return j.cast<String, Object?>();
-    final said = switch (j) {
+    var said = switch (j) {
       {'error': {'message': final String m}} => m,
       {'error': final String m} => m,
       _ => '',
     };
+    // Some services repeat the key in their complaint.
+    if (k.isNotEmpty) said = said.replaceAll(k, '(key)');
     throw AskAiException(switch (r.statusCode) {
       401 || 403 => 'The key was refused. Check it in Ask AI\'s settings. $said'.trim(),
       404 => 'Not found: check the model name. $said'.trim(),
@@ -381,7 +432,7 @@ class HelpAsker {
 
   String _exe() {
     final name = setup.via == HelpAi.claudeCode ? 'claude' : 'codex';
-    return locateTool(name) ??
+    return _locate(name) ??
         (throw AskAiException(
           '${setup.via.label} needs the $name program. Install it from ${setup.via.setupPage}',
         ));
@@ -391,8 +442,8 @@ class HelpAsker {
   /// plan, with no tools, in an empty folder, keeping no session.
   Future<String> _cli(String system, List<HelpTurn> turns) async {
     final exe = _exe();
-    final dir = await Directory.systemTemp.createTemp('brahma-help-');
-    try {
+    clearOldSightFoldersOnce().ignore();
+    return inSightFolder(() => Directory.systemTemp.createTemp('brahma-help-'), (dir) async {
       final transcript = [for (final t in turns) '${t.user ? 'User' : 'You'}: ${t.text}'].join('\n\n');
       final answer = File('${dir.path}${Platform.pathSeparator}answer.txt');
       final args = setup.via == HelpAi.claudeCode
@@ -421,35 +472,47 @@ class HelpAsker {
               if (setup.model.isNotEmpty) ...['-m', setup.model],
               '-',
             ];
-      final p = await Process.start(
-        exe,
-        args,
-        workingDirectory: dir.path,
-        runInShell: Platform.isWindows && !exe.toLowerCase().endsWith('.exe'),
-      );
-      p.stdin.write(setup.via == HelpAi.claudeCode ? transcript : '$system\n\n$transcript');
-      await p.stdin.close();
-      final out = p.stdout.transform(utf8.decoder).join();
-      final err = p.stderr.transform(utf8.decoder).join();
-      final code = await p.exitCode.timeout(
-        const Duration(minutes: 5),
-        onTimeout: () {
-          p.kill();
-          throw AskAiException('${setup.via.label} did not answer in time.');
-        },
-      );
-      if (setup.via == HelpAi.codex) {
-        if (answer.existsSync()) return _text([answer.readAsStringSync()]);
-        throw _stopped(await err);
+      // Null when there is none, or none that can be read.
+      String? written() {
+        try {
+          return answer.readAsStringSync();
+        } on FileSystemException {
+          return null;
+        }
       }
-      final j = _map(_tryJson(await out));
+
+      final ({int code, List<int> out, String err}) r;
+      try {
+        r = await runSightTool(
+          exe,
+          args,
+          input: utf8.encode(setup.via == HelpAi.claudeCode ? transcript : '$system\n\n$transcript'),
+          timeout: _toolTimeout,
+          start: (exe, args) => _start(exe, args, dir.path),
+          kill: _kill,
+          tooLong: '${setup.via.label} did not answer in time.',
+        );
+      } on ProcessException {
+        // Its own words hold the whole command, the guide included.
+        throw AskAiException(
+          '${setup.via.label} could not be started. Check that it is installed and works.',
+        );
+      } on SightException catch (e) {
+        // Codex may have answered and then not ended.
+        final said = setup.via == HelpAi.codex && e is! SightStoppedException ? written() : null;
+        if (said != null && said.trim().isNotEmpty) return _text([said]);
+        throw AskAiException(e.message);
+      }
+      if (setup.via == HelpAi.codex) {
+        if (written() case final said?) return _text([said]);
+        throw _stopped(r.err);
+      }
+      final j = _map(_tryJson(utf8.decode(r.out, allowMalformed: true)));
       if (j['is_error'] == true || j['result'] is! String) {
-        throw _stopped(j['result'] is String ? j['result'] as String : await err, code: code);
+        throw _stopped(j['result'] is String ? j['result'] as String : r.err, code: r.code);
       }
       return _text([j['result']]);
-    } finally {
-      dir.delete(recursive: true).ignore();
-    }
+    });
   }
 
   AskAiException _stopped(String said, {int code = 1}) {
@@ -488,16 +551,30 @@ class HelpAiSettings extends AsyncNotifier<HelpAiSetup> {
   static const _setting = 'ai.help';
 
   @override
-  Future<HelpAiSetup> build() async {
-    final db = ref.watch(coreSessionProvider).db;
+  Future<HelpAiSetup> build() => _load(ref.watch(coreSessionProvider).db);
+
+  Future<HelpAiSetup> _load(SyncedDatabase db) async {
     final raw = await db.localSetting(_setting);
     return HelpAiSetup.fromJson(raw == null ? null : jsonDecode(raw));
   }
 
-  /// Saves [setup] and, when given, its key ('' removes it).
+  /// Saves [setup] and, when given, its key ('' removes it). Without one, the
+  /// key kept for a home server goes when the address is another, or
+  /// when what was saved cannot be read.
   Future<void> save(HelpAiSetup setup, {String? key}) async {
-    if (key != null) await ref.read(keyVaultProvider).setAiKey(setup.via.name, key.trim());
-    await ref.read(coreSessionProvider).db.setLocalSetting(_setting, jsonEncode(setup.toJson()));
+    final db = ref.read(coreSessionProvider).db;
+    final vault = ref.read(keyVaultProvider);
+    var saved = const HelpAiSetup();
+    try {
+      saved = await _load(db);
+    } on Object {
+      // Then it is as if nothing had been saved.
+    }
+    // In this order, so that a key is never beside another server's address,
+    // even when one of these fails.
+    if (!setup.keepsKeyOf(saved)) await vault.setAiKey(setup.via.name, '');
+    await db.setLocalSetting(_setting, jsonEncode(setup.toJson()));
+    if (key != null) await vault.setAiKey(setup.via.name, key.trim());
     state = AsyncData(setup);
   }
 }

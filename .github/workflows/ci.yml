@@ -5,7 +5,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths: ['core/**', 'app/**', 'apps/**', 'sync-rs/**', 'server/**', '.github/workflows/ci.yml']
+    paths: ['core/**', 'sight_mlkit/**', 'app/**', 'apps/**', 'sync-rs/**', 'server/**', '.github/workflows/ci.yml']
   pull_request:
   workflow_dispatch:
 
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [core, app]
+        package: [core, sight_mlkit, app]
     defaults:
       run:
         working-directory: ${{ matrix.package }}

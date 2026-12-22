@@ -7,6 +7,8 @@ import '../app/apps.dart';
 import '../app/linked_releases.dart';
 import '../app/managed_apps.dart';
 import '../app/providers.dart';
+import '../app/suite_events.dart';
+import 'mantri_card.dart';
 
 /// Asks the user for explicit confirmation when a companion app release has not
 /// published a `SHA256SUMS` file.
@@ -169,6 +171,7 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(appPrefsProvider).value ?? const AppPrefs();
     final notifier = ref.read(appPrefsProvider.notifier);
+    final reporter = ref.read(suiteReporterProvider);
     final allSuite = prefs.orderedSuiteApps(ref.watch(suiteProvider).apps);
     final linkedDetails =
         ref.watch(linkedReleaseDetailsProvider).value ?? const <String, LinkedReleaseInfo>{};
@@ -267,7 +270,10 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
                         color: pinned ? scheme.primary : scheme.onSurfaceVariant,
                         size: 20,
                       ),
-                      onPressed: () => notifier.togglePinned(id),
+                      onPressed: () {
+                        notifier.togglePinned(id);
+                        reporter.pinnedApp(app.identity.name, pinned: !pinned).ignore();
+                      },
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
@@ -279,6 +285,7 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
                       value: enabled,
                       onChanged: (v) async {
                         await notifier.setEnabled(id, v);
+                        reporter.showedApp(app.identity.name, shown: v).ignore();
                         if (v) {
                           try {
                             await cancelPendingModulePurge(moduleId: id, dataDir: await appDataDirectory());
@@ -337,7 +344,10 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
                     job: managed.jobs[app.id],
                     error: managed.errors[app.id],
                     shownOnHome: !prefs.isHidden(AppPrefs.linkedAppKey(app)),
-                    onToggleHome: (v) => notifier.setEnabled(AppPrefs.linkedAppKey(app), v),
+                    onToggleHome: (v) {
+                      notifier.setEnabled(AppPrefs.linkedAppKey(app), v);
+                      reporter.showedApp(app.name, shown: v).ignore();
+                    },
                     onInstallOrUpdate: (release) => _installCompanion(context, ref, app, release),
                     onLaunch: () async {
                       final messenger = ScaffoldMessenger.maybeOf(context);
@@ -355,6 +365,7 @@ class _ManageAppsPageState extends ConsumerState<ManageAppsPage> {
               ],
             ),
           ),
+        const MantriCard(),
       ],
     );
   }
