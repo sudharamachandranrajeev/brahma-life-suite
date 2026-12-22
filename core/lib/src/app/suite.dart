@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../identity.dart';
+import '../learn/workflow.dart';
 import '../security/key_vault.dart';
 import '../sentinel/sentinel.dart';
 import '../ui/widgets.dart';
@@ -38,6 +39,7 @@ class SuiteApp {
     this.onStart,
     this.securityChecks = const [],
     this.quickActions = const [],
+    this.workflowActions = const [],
   });
 
   final AppIdentity identity;
@@ -84,6 +86,11 @@ class SuiteApp {
 
   /// Optional quick actions shown in this app's Home card menu.
   final List<SuiteQuickAction> quickActions;
+
+  /// What the user's workflows may do in this app. Ids start with the app's
+  /// own id ("artha.addReceipt"); the suite hands them all to
+  /// `workflowActionsProvider`.
+  final List<WorkflowAction> workflowActions;
 }
 
 /// A home-screen card body: a few figures and, optionally, the next thing

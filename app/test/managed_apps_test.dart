@@ -6,6 +6,7 @@ import 'package:brahma/app/app_prefs.dart';
 import 'package:brahma/app/apps.dart';
 import 'package:brahma/app/linked_releases.dart';
 import 'package:brahma/app/managed_apps.dart';
+import 'package:brahma/app/mantri.dart';
 import 'package:brahma/app/providers.dart';
 import 'package:brahma/app/session.dart';
 import 'package:brahma/ui/manage_apps_page.dart';
@@ -660,6 +661,7 @@ void main() {
           suiteProvider.overrideWithValue(_FakeSuiteSession()),
           linkedReleaseDetailsProvider.overrideWith((_) async => releases),
           managedAppsProvider.overrideWith(() => _StubManagedApps(managedState)),
+          mantriProvider.overrideWithValue(null),
         ],
         child: const MaterialApp(home: ManageAppsPage()),
       ),

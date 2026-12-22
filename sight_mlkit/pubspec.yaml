@@ -1,0 +1,21 @@
+name: sight_mlkit
+description: "Reads the text in pictures on Android with Google ML Kit, for apps built on brahma_core."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.5
+  flutter: ">=3.38.0"
+
+dependencies:
+  brahma_core:
+    path: ../core
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.4.3
+  google_mlkit_text_recognition: ^1.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

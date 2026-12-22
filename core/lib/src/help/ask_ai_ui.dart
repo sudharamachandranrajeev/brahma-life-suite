@@ -323,6 +323,9 @@ class _SetupDialogState extends ConsumerState<_SetupDialog> {
     if (mounted && _via == via) setState(() => _hasKey = kept != null && kept.isNotEmpty);
   }
 
+  /// Whether the kept key belongs to the server now shown.
+  bool get _keyFits => _setup.keepsKeyOf(ref.read(helpAiProvider).value ?? const HelpAiSetup());
+
   HelpAiSetup get _setup => HelpAiSetup(via: _via!, model: _model.text.trim(), base: _base.text.trim());
 
   /// Proves the key, address or program works, and lists the models.
@@ -333,7 +336,9 @@ class _SetupDialogState extends ConsumerState<_SetupDialog> {
     });
     try {
       final typed = _key.text.trim();
-      final asker = typed.isEmpty ? await ref.read(helpAskerProvider)(_setup) : HelpAsker(_setup, key: typed);
+      final fits = _keyFits;
+      var asker = await ref.read(helpAskerProvider)(_setup);
+      if (typed.isNotEmpty || !fits) asker = asker.withKey(typed.isEmpty ? null : typed);
       if (_via!.needsKey && (asker.key ?? '').isEmpty) throw AskAiException('Paste the key first.');
       final models = await asker.models();
       if (!mounted) return;
@@ -418,6 +423,8 @@ class _SetupDialogState extends ConsumerState<_SetupDialog> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _base,
+                  // The key below may or may not belong to it.
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: 'Server address',
                     hintText: via.openAiBase,
@@ -434,9 +441,13 @@ class _SetupDialogState extends ConsumerState<_SetupDialog> {
                   autocorrect: false,
                   decoration: InputDecoration(
                     labelText: via == HelpAi.local ? 'Key (only if the server needs one)' : 'Key',
-                    helperText: _hasKey
+                    helperText: !_hasKey
+                        ? null
+                        : _keyFits
                         ? 'A key is kept in the system keychain. Paste a new one to replace it.'
-                        : null,
+                        : 'The key kept is for another address and is not sent to this one. If this server '
+                              'needs a key, paste it here. Saving removes the old one.',
+                    helperMaxLines: 3,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       tooltip: _show ? 'Hide' : 'Show',

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../identity.dart';
 import '../sentinel/releases.dart';
+import '../sight/tool.dart' show stopSightTools;
 import 'providers.dart';
 import 'update_signing.dart';
 
@@ -220,6 +221,8 @@ class AppUpdater {
         await MethodChannel(app.updateChannel).invokeMethod<bool>('installApk', {'path': file.path});
         return false;
       case 'windows':
+        // First, so that this copy closes as soon as the setup runs.
+        await stopSightTools();
         // The setup closes this copy and offers to start the new one.
         await Process.start(file.path, const ['/CURRENTUSER', '/NORESTART'], mode: ProcessStartMode.detached);
         exit(0);
@@ -246,6 +249,7 @@ class AppUpdater {
 
   /// Starts the installed copy and closes this one (Linux, after [install]).
   Future<Never> restart() async {
+    await stopSightTools();
     await Process.start(executable, const [], mode: ProcessStartMode.detached);
     exit(0);
   }

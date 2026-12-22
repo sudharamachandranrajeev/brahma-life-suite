@@ -9,13 +9,17 @@ import '../app/managed_apps.dart';
 import '../app/providers.dart';
 import '../app/recent_searches.dart';
 import '../app/release_notes.dart';
+import '../app/suite_events.dart';
 import 'backup_page.dart';
 import 'diagnostics_card.dart';
 import 'help_page.dart';
+import 'learned_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
 import 'shortcuts_dialog.dart';
+import 'sight_page.dart';
 import 'whats_new_page.dart';
+import 'workflows_page.dart';
 
 /// Opens a Raycast-style quick search dialog across every built-in app,
 /// linked app, and suite tool (Sentinel, Manage apps, Settings).
@@ -108,6 +112,30 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           Navigator.of(context).pop();
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
         },
+      ),
+      _Entry(
+        title: 'Sight',
+        subtitle: 'Read the text in a picture or window, or watch a window',
+        category: 'Suite tool',
+        icon: Icons.visibility_outlined,
+        color: scheme.primary,
+        run: () => _openTool(const SightPage()),
+      ),
+      _Entry(
+        title: 'Workflows',
+        subtitle: 'When something happens, then do something; answer what waits',
+        category: 'Suite tool',
+        icon: Icons.account_tree_outlined,
+        color: scheme.primary,
+        run: () => _openTool(const WorkflowsPage()),
+      ),
+      _Entry(
+        title: 'What Brahma has learned',
+        subtitle: 'See, change, delete or pause what Brahma knows about you',
+        category: 'Suite tool',
+        icon: Icons.lightbulb_outline,
+        color: scheme.primary,
+        run: () => _openTool(const LearnedPage()),
       ),
       _Entry(
         title: 'Backup & restore',
@@ -203,6 +231,12 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     ];
   }
 
+  void _openTool(Widget page) {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   Future<void> _openDiagnostics() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -228,6 +262,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     final trimmed = _query.trim();
     if (trimmed.isNotEmpty) {
       ref.read(recentSearchesProvider.notifier).record(trimmed).ignore();
+      ref.read(suiteReporterProvider).choseResult(trimmed, entry.title).ignore();
     }
     entry.run();
   }

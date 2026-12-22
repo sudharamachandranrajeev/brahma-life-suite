@@ -11,14 +11,19 @@ import '../app/backup_reminder.dart';
 import '../app/linked_releases.dart';
 import '../app/managed_apps.dart';
 import '../app/providers.dart';
+import '../app/suite_events.dart';
+import '../app/suite_nav.dart';
 import 'backup_page.dart';
 import 'command_palette.dart';
 import 'help_page.dart';
-import 'hosted_app.dart';
+import 'learned_page.dart';
 import 'manage_apps_page.dart';
 import 'settings_page.dart';
 import 'shortcuts_dialog.dart';
+import 'sight_page.dart';
+import 'smart_cards.dart';
 import 'whats_new_page.dart';
+import 'workflows_page.dart';
 
 /// The life dashboard: a greeting, then one card per app with its figures
 /// for today. A card opens the app.
@@ -131,20 +136,11 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _openManage() =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ManageAppsPage()));
 
-  void _open(SuiteApp app) => Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      transitionDuration: Motion.medium,
-      reverseTransitionDuration: Motion.short,
-      pageBuilder: (context, _, _) => HostedApp(app, onHome: () => Navigator.of(context).pop()),
-      transitionsBuilder: (context, animation, _, child) {
-        final eased = CurvedAnimation(parent: animation, curve: Motion.curve);
-        return FadeTransition(
-          opacity: eased,
-          child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(eased), child: child),
-        );
-      },
-    ),
-  );
+  /// Opens [app] because the user asked for it.
+  void _open(SuiteApp app) {
+    openSuiteApp(Navigator.of(context), app);
+    ref.read(suiteReporterProvider).openedApp(app.identity.name).ignore();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +172,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       onKeyEvent: (_, event) => _handleKeyEvent(event, pinnedShortcuts),
       child: Scaffold(
         body: SafeArea(
-          child: Center(
+          child: _UnderWatchingBar(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1240),
               child: ListView(
@@ -190,6 +186,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                     onManageApps: _openManage,
                     onSearch: _openSearch,
                   ),
+                  const WaitingApprovals(),
+                  const SuiteNotesCard(),
                   const SentinelDigestBanner(),
                   const WhatsNewBanner(),
                   if (showWelcome) ...[
@@ -204,10 +202,11 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ],
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-                    child: Row(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text('Your apps', style: type.titleSmall?.copyWith(color: muted)),
-                        const Spacer(),
                         TextButton.icon(
                           onPressed: _openManage,
                           icon: const Icon(Icons.tune, size: 18),
@@ -268,6 +267,20 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
     );
   }
+}
+
+/// Keeps the watching mark above the page, wherever it is scrolled to.
+class _UnderWatchingBar extends StatelessWidget {
+  const _UnderWatchingBar({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const WatchingBar(),
+      Expanded(child: Center(child: child)),
+    ],
+  );
 }
 
 /// [cards] in rows of [columns] equal-height cells, each fading in after
@@ -438,9 +451,11 @@ class _SentinelChip extends ConsumerWidget {
             children: [
               Icon(sentinelIcon(r.status), size: 18, color: color),
               const SizedBox(width: 8),
-              Text(
-                'Sentinel · ${sentinelSummary(r)}',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
+              Flexible(
+                child: Text(
+                  'Sentinel · ${sentinelSummary(r)}',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
+                ),
               ),
             ],
           ),
@@ -623,11 +638,17 @@ class _AppCardState extends ConsumerState<_AppCard> {
                             widget.onOpen(app);
                           } else if (value == 'pin') {
                             ref.read(appPrefsProvider.notifier).togglePinned(app.identity.id);
+                            ref
+                                .read(suiteReporterProvider)
+                                .pinnedApp(app.identity.name, pinned: !widget.pinned)
+                                .ignore();
                           } else if (value == 'hide') {
                             // Capture notifier before setEnabled unmounts this card so Undo is safe.
                             final prefsNotifier = ref.read(appPrefsProvider.notifier);
+                            final reporter = ref.read(suiteReporterProvider);
                             final messenger = ScaffoldMessenger.of(context);
                             prefsNotifier.setEnabled(app.identity.id, false);
+                            reporter.showedApp(app.identity.name, shown: false).ignore();
                             messenger
                               ..hideCurrentSnackBar()
                               ..showSnackBar(
@@ -635,7 +656,10 @@ class _AppCardState extends ConsumerState<_AppCard> {
                                   content: Text('Hid ${app.identity.name} from Home.'),
                                   action: SnackBarAction(
                                     label: 'Undo',
-                                    onPressed: () => prefsNotifier.setEnabled(app.identity.id, true),
+                                    onPressed: () {
+                                      prefsNotifier.setEnabled(app.identity.id, true);
+                                      reporter.showedApp(app.identity.name, shown: true).ignore();
+                                    },
                                   ),
                                 ),
                               );
@@ -918,7 +942,14 @@ class _LinkedCard extends ConsumerWidget {
                     else if (canInstall)
                       OutlinedButton(onPressed: primaryTap, child: const Text('Get'))
                     else
-                      Text('Coming soon', style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      // Two lines when the text is large, so the name keeps some room.
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          'Coming soon',
+                          style: type.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
                   ],
                 ),
                 if (job != null) ...[
@@ -1085,6 +1116,24 @@ class HomeGlanceStrip extends ConsumerWidget {
           label: 'Quick search (Ctrl+K)',
           color: scheme.onSurfaceVariant,
           onTap: onSearch,
+        ),
+        _GlancePill(
+          icon: Icons.visibility_outlined,
+          label: 'Sight',
+          color: scheme.primary,
+          onTap: () => openPage(context, const SightPage()),
+        ),
+        _GlancePill(
+          icon: Icons.account_tree_outlined,
+          label: 'Workflows',
+          color: scheme.primary,
+          onTap: () => openPage(context, const WorkflowsPage()),
+        ),
+        _GlancePill(
+          icon: Icons.lightbulb_outline,
+          label: 'What Brahma has learned',
+          color: scheme.primary,
+          onTap: () => openPage(context, const LearnedPage()),
         ),
       ],
     );

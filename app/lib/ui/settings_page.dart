@@ -6,6 +6,7 @@ import 'backup_page.dart';
 import 'diagnostics_card.dart';
 import 'help_page.dart';
 import 'manage_apps_page.dart';
+import 'smart_cards.dart';
 import 'storage_page.dart';
 import 'suite_profile_card.dart';
 import 'whats_new_page.dart';
@@ -19,6 +20,7 @@ class SettingsPage extends StatelessWidget {
     title: 'Settings',
     children: [
       ManageAppsCard(),
+      SmartFeaturesCard(),
       AppearanceCard(),
       StorageCard(),
       BackupCard(),
@@ -33,8 +35,10 @@ class SettingsPage extends StatelessWidget {
         network:
             'Brahma itself talks only to your sync server, if you sign in, to GitHub to look for '
             'new versions, to cisa.gov for active threats, and to osv.dev for library advisories '
-            '(each can be turned off under Sentinel). Each app reaches the online services its own '
-            'Settings page lists.',
+            '(each can be turned off under Sentinel). What you ask an AI goes to the AI you chose; '
+            'the text in pictures and windows is read on this device. On Android, Google ML Kit reads it '
+            'and tells Google that it was used, not what it read. Each app reaches the online services '
+            'its own Settings page lists.',
       ),
       AboutCard(
         description:

@@ -77,6 +77,51 @@ const brahmaHelpArticles = <HelpArticle>[
     keywords: ['dark mode', 'light mode', 'theme', 'appearance'],
   ),
   HelpArticle(
+    id: 'start.sight',
+    category: 'Getting started',
+    title: 'How do I read or watch a window with Sight?',
+    body:
+        'Open Sight from Home, Settings or Quick Search. Choose "Read a picture" or "Read a window" and '
+        'Brahma shows the text it finds, to copy, search, remember or send to your workflows. To watch, choose '
+        '"Pick a window to watch". Home shows "Watching" for as long as it does, with a Stop button. Watching '
+        'waits while Brahma is locked and never starts again by itself after a restart.',
+    keywords: ['sight', 'screen', 'ocr', 'picture', 'watch', 'read text'],
+  ),
+  HelpArticle(
+    id: 'start.workflows',
+    category: 'Getting started',
+    title: 'How do workflows work, and what asks me first?',
+    body:
+        'A workflow says "When this happens, and this is so, then do that". Open Workflows, choose "New '
+        'workflow", and use Test to see what it would do without doing it. Any step that sends, deletes, pays, '
+        'posts or lets data leave this device waits for your Yes and shows the exact values first. If what it '
+        'would do changes after your Yes, it asks again. Yes comes on a second after a question appears, so a '
+        'double click cannot answer the next one. What happens while a workflow is busy, waits for you, '
+        'ended less than 5 seconds ago or has reached its limit for the hour has its turn afterwards, and each '
+        'event asks its own question. At most 20 events wait for one workflow. More than that is left out for '
+        'good, and Workflows shows how many. Events that wait are lost when Brahma closes. Window changes that '
+        'wait are dropped when you stop watching that window or turn Sight off. '
+        'A run at a time of day does not wait: when the workflow is busy, waits for you or has reached its limit '
+        'for the hour then, that run is skipped. All workflows together also have a limit, '
+        '${WorkflowEngine.maxStartsPerHour} automatic starts an hour. A skipped run is '
+        'not made up later, and "What happened" says so. "Pause all" lets nothing start, stops a running workflow '
+        'before its next step, and drops questions and events that wait.',
+    keywords: ['workflow', 'automation', 'approve', 'yes', 'when then', 'pause', 'skipped', 'missed'],
+  ),
+  HelpArticle(
+    id: 'start.learned',
+    category: 'Getting started',
+    title: 'What does Brahma learn about me, and who sees it?',
+    body:
+        'Brahma learns from your own choices in the app, never from text on a screen. Open "What Brahma has '
+        'learned" to search, change, add or delete items, save a copy, or pause learning. An online AI is given '
+        'an item only when you switch on "May be sent to an online AI" for it; the switch starts off. An AI on '
+        'your own computer or network counts as online too, until you say there that it keeps your questions. '
+        'Old guesses fade: they are no longer used, but stay under "Faded" until you delete them, Brahma sees '
+        'them again or it needs the room.',
+    keywords: ['learn', 'knowledge', 'memory', 'habits', 'online ai', 'forget'],
+  ),
+  HelpArticle(
     id: 'security.encryption',
     category: 'Security',
     title: 'How is my data encrypted on this device?',
